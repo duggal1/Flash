@@ -1,0 +1,110 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 20.97s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 5 tests
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+test runtime::batch::tests::every_dependency_points_backwards ... ok
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+Decoder worker exit: Ok(ExitStatus(unix_wait_status(9)))
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 8 tests
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test literal_and_paused ... ok
+test fan_out ... ok
+test spoken_controls ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 15 tests
+test cancel_between_grant_and_dispatch ... ok
+test duplicate_scene_id_rejected ... ok
+test five_agents_and_control ... ok
+test ambiguous_labels_even_with_unique_ids ... ok
+test invalid_protocol_never_dispatches ... ok
+test limits_and_bad_paths ... ok
+test no_private_reference_in_prompt ... ok
+test scope_is_independent_of_provider ... ok
+test prior_answers_cannot_grant_control ... ok
+test soft_onset_and_quiet_tail ... ok
+test speech_precedes_action_and_end ... ok
+test split_every_boundary ... ok
+test exact_cache_digest ... ok
+test stale_action ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/early_mic.rs (engine/target/release/build/flash-engine/8c978a51c760d31f/out/early_mic-8c978a51c760d31f)
+
+running 1 test
+mock capture requested in 1.092709ms
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test capture_before_decoders_preserves_first_command ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s
+
+     Running tests/linked.rs (engine/target/release/build/flash-engine/485ca7d62affc74b/out/linked-485ca7d62affc74b)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test warm_both ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.45s
+
+     Running tests/live_input.rs (engine/target/release/build/flash-engine/41287237a68e2463/out/live_input-41287237a68e2463)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+491.38825ms {"id":0,"kind":"transcript","value":"stop"}
+491.987667ms {"id":0,"kind":"dictating","value":false}
+492.006ms {"id":0,"kind":"notice","value":"Stopped"}
+test pcm_reaches_stop_without_a_webview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
+
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 2 tests
+test five_launches_from_one_sentence_do_not_consult_a_planner ... ok
+five fixture children finished in 526.257583ms
+test four_independent_workers_join_before_dependent_fifth ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/reconnect.rs (engine/target/release/build/flash-engine/73e98845621c11a9/out/reconnect-73e98845621c11a9)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+
+thread 'missing_callbacks_restart_and_mute_cancels_retry' (8327923) panicked at tests/reconnect.rs:42:9:
+assertion failed: start.elapsed() < Duration::from_secs(4)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test missing_callbacks_restart_and_mute_cancels_retry ... FAILED
+
+failures:
+
+failures:
+    missing_callbacks_restart_and_mute_cancels_retry
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+
+error: test failed, to rerun pass `--test reconnect`

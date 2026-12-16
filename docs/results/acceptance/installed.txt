@@ -1,0 +1,15 @@
+/Users/harshitduggal/side-projects/flash/.sdk/install.ucVa91/Flash.app: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/install.ucVa91/Flash.app: valid on disk
+/Users/harshitduggal/side-projects/flash/.sdk/install.ucVa91/Flash.app: satisfies its Designated Requirement
+/Applications/Flash.app: valid on disk
+/Applications/Flash.app: satisfies its Designated Requirement
+Identifier=studio.flash.desktop
+Signature size=1741
+Authority=Flash Local Development
+TeamIdentifier=not set
+8f14c27b7364bce39efd18db9aa6c78d0a20545a437fbee70d02eb6cf12ba4b7  /Applications/Flash.app/Contents/MacOS/Flash
+3e5a78964615690217fc2c40903fb3bc3d97e16532d4ba5df30a2389e500dd15  /Applications/Flash.app/Contents/MacOS/FlashASR
+22686b4d90b743107a70634401c430e76e1e6a7b5314cb33dbb94923c0126eac  /Applications/Flash.app/Contents/MacOS/FlashInput
+f6df0c86063e9d8b010abb0203b5b78c8edc48821dc595fc72bdef13794872a5  /Applications/Flash.app/Contents/MacOS/FlashVoice
+ 78M	/Applications/Flash.app
+Backup /Users/harshitduggal/side-projects/flash/.sdk/install.ucVa91/Flash.app

@@ -1,0 +1,39 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 9.01s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 5 tests
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... ignored, requires local pinned models and stop PCM
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+test runtime::batch::tests::every_dependency_points_backwards ... ok
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 9 tests
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test fan_out ... ok
+test requests_for_navigation_are_not_literal_app_names ... ok
+test literal_and_paused ... ok
+test spoken_controls ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test digit_sequences_round_trip ... ok
+test patch_stays_separate ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 3 tests
+six fixture responses in 390.75µs
+test five_launches_from_one_sentence_do_not_consult_a_planner ... ok
+test six_independent_destinations_share_one_utterance ... ok
+five fixture children finished in 369.205084ms
+test four_independent_workers_join_before_dependent_fifth ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+

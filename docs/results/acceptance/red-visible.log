@@ -1,0 +1,57 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 2.04s
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 8 tests
+test digit_sequences_round_trip ... ok
+test explicit_chrome_search_uses_the_requested_browser ... FAILED
+test fan_out ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test literal_and_paused ... ok
+test patch_stays_separate ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+
+failures:
+
+---- explicit_chrome_search_uses_the_requested_browser stdout ----
+
+thread 'explicit_chrome_search_uses_the_requested_browser' (8322831) panicked at tests/commands.rs:200:5:
+assertion `left == right` failed
+  left: Free("Search Chrome for clean energy")
+ right: Local("chrome", "clean energy")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explicit_chrome_search_uses_the_requested_browser
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--test commands`
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 2 tests
+test five_launches_from_one_sentence_do_not_consult_a_planner ... FAILED
+test four_independent_workers_join_before_dependent_fifth ... ok
+
+failures:
+
+---- five_launches_from_one_sentence_do_not_consult_a_planner stdout ----
+
+thread 'five_launches_from_one_sentence_do_not_consult_a_planner' (8322848) panicked at tests/parallel.rs:108:13:
+assertion `left == right` failed
+  left: String("route")
+ right: "control"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    five_launches_from_one_sentence_do_not_consult_a_planner
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `--test parallel`
+error: 2 targets failed:
+    `--test commands`
+    `--test parallel`

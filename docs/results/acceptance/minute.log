@@ -1,0 +1,70 @@
+Trying to load the allocator multiple times. This is *not* supported.
+[23041:8374683:1216/214453.501793:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:188] Attempting to show IPH IPH_BatterySaverMode before browser initialization complete; IPH will not be shown.
+[23048:8374773:1216/214453.528620:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[23048:8374855:1216/214453.530181:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[23048:8374773:1216/214453.533427:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[23048:8374855:1216/214453.534613:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[23048:8374773:1216/214453.534977:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[23048:8374855:1216/214453.535117:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+verified 100 elapsed 6686.793417000001
+verified 200 elapsed 13385.328042000001
+Created TensorFlow Lite XNNPACK delegate for CPU.
+[23142:8376222:1216/214512.657502:VERBOSE1:chrome/updater/updater.cc:380] Version: 160.0.8193.0, opt, ARM_64, command line: /Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --wake-all --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[23142:8376222:1216/214512.658467:VERBOSE1:chrome/updater/updater.cc:383] OS version: 27.2.0, arch: arm64, System uptime (seconds): 207915, parent pid: 23041
+[23142:8376222:1216/214512.662119:VERBOSE1:chrome/updater/updater.cc:388] Available disk space in install directory (/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater): 2282782720B (2.126GiB) / 245075738624B (228.245GiB)
+[23142:8376222:1216/214512.662261:VERBOSE1:chrome/updater/updater.cc:392] Available disk space in temporary directory (/var/folders/ct/cwpf7vpn059fkp932tq9zm4m0000gn/T/): 2282782720B (2.126GiB) / 245075738624B (228.245GiB)
+[23142:8376222:1216/214512.662360:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS START event to the history log
+[23144:8376227:1216/214512.671890:VERBOSE1:chrome/updater/updater.cc:380] Version: 160.0.8193.0, opt, ARM_64, command line: /Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --crash-handler --database=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/Crashpad --url=https://clients2.google.com/cr/report --annotation=prod=Update4 --annotation=ver=160.0.8193.0 --attachment=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/updater.log --attachment=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/updater_history.jsonl --handshake-fd=6 --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[23144:8376227:1216/214512.672562:VERBOSE1:chrome/updater/updater.cc:383] OS version: 27.2.0, arch: arm64, System uptime (seconds): 207915, parent pid: 1
+[23144:8376227:1216/214512.674352:VERBOSE1:chrome/updater/updater.cc:388] Available disk space in install directory (/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater): 2282655744B (2.126GiB) / 245075738624B (228.245GiB)
+[23144:8376227:1216/214512.674372:VERBOSE1:chrome/updater/updater.cc:392] Available disk space in temporary directory (/var/folders/ct/cwpf7vpn059fkp932tq9zm4m0000gn/T/): 2282655744B (2.126GiB) / 245075738624B (228.245GiB)
+[23144:8376227:1216/214512.674478:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS START event to the history log
+[23142:8376222:1216/214512.674991:VERBOSE1:chrome/updater/crash_reporter.cc:121] Crash handler launched and ready.
+[23142:8376222:1216/214512.675720:VERBOSE1:chrome/updater/crash_client.cc:109] Found 0 completed crash reports
+[23142:8376222:1216/214512.675857:VERBOSE1:chrome/updater/crash_client.cc:132] Found 0 pending crash reports
+[23142:8376222:1216/214512.675982:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/RLZ/Crashpad/settings.dat: No such file or directory (2)
+[23142:8376222:1216/214512.676094:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/ChromeForTesting/Crashpad/settings.dat: No such file or directory (2)
+[23142:8376222:1216/214512.676132:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/Chrome-headless/Crashpad/settings.dat: No such file or directory (2)
+[23142:8376222:1216/214512.676179:VERBOSE1:chrome/updater/updater.cc:107] Crash reporting initialized.
+[23142:8376235:1216/214512.676656:VERBOSE1:chrome/updater/app/app_wakeall.cc:58] Launching `/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --wake`
+[23145:8376241:1216/214512.686170:VERBOSE1:chrome/updater/updater.cc:380] Version: 160.0.8193.0, opt, ARM_64, command line: /Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --wake --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[23145:8376241:1216/214512.686720:VERBOSE1:chrome/updater/updater.cc:383] OS version: 27.2.0, arch: arm64, System uptime (seconds): 207915, parent pid: 23142
+[23145:8376241:1216/214512.688572:VERBOSE1:chrome/updater/updater.cc:388] Available disk space in install directory (/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater): 2282496000B (2.126GiB) / 245075738624B (228.245GiB)
+[23145:8376241:1216/214512.688606:VERBOSE1:chrome/updater/updater.cc:392] Available disk space in temporary directory (/var/folders/ct/cwpf7vpn059fkp932tq9zm4m0000gn/T/): 2282496000B (2.126GiB) / 245075738624B (228.245GiB)
+[23145:8376241:1216/214512.688677:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS START event to the history log
+[23147:8376245:1216/214512.701377:VERBOSE1:chrome/updater/updater.cc:380] Version: 160.0.8193.0, opt, ARM_64, command line: /Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --crash-handler --database=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/Crashpad --url=https://clients2.google.com/cr/report --annotation=prod=Update4 --annotation=ver=160.0.8193.0 --attachment=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/updater.log --attachment=/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/updater_history.jsonl --handshake-fd=6 --enable-logging --vmodule=*/components/update_client/*=2,*/chrome/enterprise_companion/*=2,*/chrome/updater/*=2
+[23147:8376245:1216/214512.701902:VERBOSE1:chrome/updater/updater.cc:383] OS version: 27.2.0, arch: arm64, System uptime (seconds): 207915, parent pid: 1
+[23147:8376245:1216/214512.703761:VERBOSE1:chrome/updater/updater.cc:388] Available disk space in install directory (/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater): 2282356736B (2.126GiB) / 245075738624B (228.245GiB)
+[23147:8376245:1216/214512.703782:VERBOSE1:chrome/updater/updater.cc:392] Available disk space in temporary directory (/var/folders/ct/cwpf7vpn059fkp932tq9zm4m0000gn/T/): 2282356736B (2.126GiB) / 245075738624B (228.245GiB)
+[23147:8376245:1216/214512.703879:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS START event to the history log
+[23145:8376241:1216/214512.704325:VERBOSE1:chrome/updater/crash_reporter.cc:121] Crash handler launched and ready.
+[23145:8376241:1216/214512.704924:VERBOSE1:chrome/updater/crash_client.cc:109] Found 0 completed crash reports
+[23145:8376241:1216/214512.705017:VERBOSE1:chrome/updater/crash_client.cc:132] Found 0 pending crash reports
+[23145:8376241:1216/214512.705111:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/RLZ/Crashpad/settings.dat: No such file or directory (2)
+[23145:8376241:1216/214512.705178:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/ChromeForTesting/Crashpad/settings.dat: No such file or directory (2)
+[23145:8376241:1216/214512.705200:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /Users/harshitduggal/Library/Application Support/Google/Chrome-headless/Crashpad/settings.dat: No such file or directory (2)
+[23145:8376241:1216/214512.705216:VERBOSE1:chrome/updater/updater.cc:107] Crash reporting initialized.
+[23145:8376241:1216/214512.705399:VERBOSE1:chrome/updater/ipc/update_service_internal_proxy_mojo.cc:64] Run
+verified 300 elapsed 20052.22925
+verified 400 elapsed 26819.053083
+file:///Users/harshitduggal/side-projects/Flash/tests/click-rate.mjs:21
+browser.on('exit',(code,signal)=>{for(const req of waiting.values()) req.reject(Error('Browser exited '+(code ?? signal)))})
+                                                                                ^
+
+Error: Browser exited 0
+    at ChildProcess.<anonymous> (file:///Users/harshitduggal/side-projects/Flash/tests/click-rate.mjs:21:81)
+    at ChildProcess.emit (node:events:509:20)
+    at ChildProcess._handle.onexit (node:internal/child_process:294:12)
+
+Node.js v26.4.0
+[23145:8376241:1216/214525.236723:VERBOSE1:chrome/updater/app/app.cc:52] Shutdown: 0
+[23145:8376241:1216/214525.237025:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS END event to the history log
+[23145:8376241:1216/214525.237038:VERBOSE1:chrome/updater/updater.cc:425] UpdaterMain (--wake) returned 0.
+[23142:8376235:1216/214525.450236:VERBOSE1:chrome/updater/app/app_wakeall.cc:68] `/Users/harshitduggal/Library/Application Support/Google/GoogleUpdater/160.0.8193.0/GoogleUpdater.app/Contents/MacOS/GoogleUpdater --wake` exited 0
+[23142:8376222:1216/214525.450417:VERBOSE1:chrome/updater/app/app.cc:52] Shutdown: 0
+[23142:8376222:1216/214525.450714:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS END event to the history log
+[23142:8376222:1216/214525.450734:VERBOSE1:chrome/updater/updater.cc:425] UpdaterMain (--wake-all) returned 0.
+[23147:8376245:1216/214602.789144:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS END event to the history log
+[23147:8376245:1216/214602.789481:VERBOSE1:chrome/updater/updater.cc:425] UpdaterMain (--crash-handler) returned 0.
+[23144:8376227:1216/214602.791170:VERBOSE2:chrome/updater/event_history.cc:266] Emitted a UPDATER_PROCESS END event to the history log
+[23144:8376227:1216/214602.791209:VERBOSE1:chrome/updater/updater.cc:425] UpdaterMain (--crash-handler) returned 0.

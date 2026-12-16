@@ -1,0 +1,53 @@
+npm notice run flash-mac@0.1.0 test
+npm notice run node --test tests/*.test.mjs
+✖ the native pill receives meter events without a WebKit round trip (2.263042ms)
+✔ The window has no borders, outlines or purple (1.061625ms)
+✔ The window stays one small panel without a dashboard (1.447875ms)
+✔ All four cursor paths have closed geometry and generated Swift output (2.2715ms)
+✔ Model downloads are pinned by immutable revision and digest (1.326041ms)
+✔ Paired benchmark rejects unmatched or duplicated results and charges failures (0.457334ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97.3075
+
+✖ failing tests:
+
+test at tests/bridge.test.mjs:5:1
+✖ the native pill receives meter events without a WebKit round trip (2.263042ms)
+  AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /v\["kind"\] != "level"/. Input:
+  
+  '\n' +
+    '    fn emit(&self, v: Value) {\n' +
+    '        if matches!(v["kind"].as_str(), Some("listen" | "speak")) {\n' +
+    '            let started = STARTED.lock().unwrap();\n' +
+    '            if !*started {\n' +
+    '                let slot = usize::from(v["kind"] == "speak");\n' +
+    '                if v["value"]["ready"] == true {\n' +
+    '                    // Model I/O overlaps WebKit. Capture waits for the saved preferences and event subscribers.\n' +
+    '                    drop(BOOT.wait_while(started, |ready| !*ready).unwrap());\n' +
+    '                } else {\n' +
+    '                    TRANSFERS.lock().unwrap()[slot] = Some(v);\n' +
+    '                    return;\n' +
+    '                }\n' +
+    '            }\n' +
+    '        }\n' +
+    '        if v["kind"] != "level" {\n' +
+    '            '
+  
+      at TestContext.<anonymous> (file:///Users/harshitduggal/side-projects/Flash/tests/bridge.test.mjs:8:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '\n    fn emit(&self, v: Value) {\n        if matches!(v["kind"].as_str(), Some("listen" | "speak")) {\n            let started = STARTED.lock().unwrap();\n            if !*started {\n                let slot = usize::from(v["kind"] == "speak");\n                if v["value"]["ready"] == true {\n                    // Model I/O overlaps WebKit. Capture waits for the saved preferences and event subscribers.\n                    drop(BOOT.wait_while(started, |ready| !*ready).unwrap());\n                } else {\n                    TRANSFERS.lock().unwrap()[slot] = Some(v);\n                    return;\n                }\n            }\n        }\n        if v["kind"] != "level" {\n            ',
+    expected: /v\["kind"\] != "level"/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }

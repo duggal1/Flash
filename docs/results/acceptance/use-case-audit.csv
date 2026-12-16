@@ -1,0 +1,501 @@
+Case,Domain,Spoken request,Route,Dispatch µs,Effects blocked,Errors,Independent check,Fault variant,Offline navigation verified,Desktop verified
+1,Startup and access,Open Flash at login,Free,130,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+2,Startup and access,Launch Flash without opening a window,Local,17,1,Desktop isolated,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+3,Startup and access,Start listening after I grant access,Free,13,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+4,Startup and access,Restore my last microphone,Free,16,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+5,Startup and access,Use my headset,Free,14,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+6,Startup and access,Switch to the built-in mic,Free,15,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+7,Startup and access,Show microphone permissions,Local,0,1,Desktop isolated,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+8,Startup and access,Open Accessibility settings,Access,1,1,Desktop isolated,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+9,Startup and access,Show Flash in Finder,Local,0,1,Desktop isolated,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+10,Startup and access,Read the setup steps aloud,Free,12,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+11,Startup and access,Tell me the download progress,Free,15,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+12,Startup and access,Resume the interrupted download,Free,15,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+13,Startup and access,Use the already downloaded voice,Free,11,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+14,Startup and access,Start with slow internet,Free,15,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+15,Startup and access,Continue without a speaker,Free,15,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+16,Startup and access,Test the microphone level,Free,11,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+17,Startup and access,Check Claude availability,Free,11,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+18,Startup and access,Explain which permissions are missing,Free,13,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+19,Startup and access,Reopen the permission helper,Free,9,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+20,Startup and access,Close settings without stopping listening,Free,12,0,Missing home,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,,False
+21,Speech controls,Pause listening,Pause,0,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+22,Speech controls,Resume listening,Wake,0,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+23,Speech controls,Mute microphone,Mute,13,1,Desktop isolated,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+24,Speech controls,Stop speaking,Hush,0,1,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+25,Speech controls,Read that again,Repeat,0,0,No matching task,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+26,Speech controls,Speak more slowly,Free,13,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+27,Speech controls,Speak faster,Free,11,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+28,Speech controls,Use the other voice,Local,1,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+29,Speech controls,Turn spoken replies off,Local,1,1,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+30,Speech controls,Turn spoken replies on,Local,0,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+31,Speech controls,Listen only after I say Flash,Free,12,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+32,Speech controls,Listen without a wake word,Free,14,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+33,Speech controls,Repeat what you heard,Free,15,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+34,Speech controls,Cancel that request,Free,14,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+35,Speech controls,Stop everything,Stop,1,2,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+36,Speech controls,Interrupt the current response,Hush,0,1,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+37,Speech controls,Use a softer voice,Free,13,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+38,Speech controls,Lower the microphone threshold,Local,1,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+39,Speech controls,Increase noise rejection,Local,1,0,,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+40,Speech controls,Return to command mode,Free,13,0,Missing home,Observe capture and speech engine transitions,Play the same phrase through the speaker,,False
+41,Multitasking,List running tasks,Status,0,0,,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+42,Multitasking,Stop task three,Stop,1,0,,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+43,Multitasking,Stop the mail task,Free,10,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+44,Multitasking,Pause all tasks,Free,10,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+45,Multitasking,Resume all tasks,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+46,Multitasking,Read the last result,Repeat,0,0,No matching task,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+47,Multitasking,What failed,Free,10,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+48,Multitasking,Retry the second search,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+49,Multitasking,Keep the first task running,Free,13,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+50,Multitasking,Replace the last request,Free,8,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+51,Multitasking,Do those two in parallel,Free,8,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+52,Multitasking,Finish the report after the search,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+53,Multitasking,Skip the failing step,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+54,Multitasking,Wait for all five reviews,Free,10,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+55,Multitasking,Compare the results,Free,12,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+56,Multitasking,Cancel every task except Notes,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+57,Multitasking,Tell me when the first draft is ready,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+58,Multitasking,Start another independent task,Free,9,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+59,Multitasking,Report unfinished goals,Status,0,0,,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+60,Multitasking,Stop after this batch,Free,10,0,Missing home,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,,False
+61,Dictation,Start dictation,Dictate,0,0,,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+62,Dictation,Finish dictation,Dictate,0,0,,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+63,Dictation,Type Hello world,Text,1,1,Desktop isolated,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+64,Dictation,Type my email address,Text,1,1,Desktop isolated,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+65,Dictation,Insert a comma,Free,8,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+66,Dictation,Insert a full stop,Free,8,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+67,Dictation,Start a new line,Free,11,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+68,Dictation,Start a new paragraph,Free,9,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+69,Dictation,Spell capital M A R S,Free,11,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+70,Dictation,Type the word stop,Text,1,1,Desktop isolated,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+71,Dictation,Insert a question mark,Free,10,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+72,Dictation,Insert quotation marks,Free,8,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+73,Dictation,Dictate three bullet points,Text,1,1,Desktop isolated,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+74,Dictation,Type the number twenty four,Text,1,1,Desktop isolated,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+75,Dictation,Write my name in lowercase,Free,8,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+76,Dictation,Capitalize the last word,Free,11,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+77,Dictation,Use British spelling,Free,12,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+78,Dictation,Insert a date in ISO format,Free,13,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+79,Dictation,Keep the last sentence,Free,12,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+80,Dictation,Discard my dictation,Free,12,0,Missing home,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,,False
+81,Text editing,Select all,Local,2,1,Desktop isolated,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+82,Text editing,Select the previous word,Free,10,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+83,Text editing,Select the next line,Free,12,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+84,Text editing,Cut this paragraph,Free,10,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+85,Text editing,Copy selection,Local,2,1,Desktop isolated,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+86,Text editing,Paste,Free,8,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+87,Text editing,Undo,Local,8,1,Desktop isolated,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+88,Text editing,Redo,Local,9,1,Desktop isolated,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+89,Text editing,Delete last word,Free,8,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+90,Text editing,Move to start of line,Free,10,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+91,Text editing,Move to end of line,Free,9,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+92,Text editing,Find the phrase target date,Free,10,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+93,Text editing,Replace Monday with Friday,Free,11,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+94,Text editing,Fix punctuation only,Free,11,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+95,Text editing,Shorten this by half,Free,16,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+96,Text editing,Convert this list to headings,Free,11,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+97,Text editing,Remove duplicates from my list,Free,9,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+98,Text editing,Translate the selection into Hindi,Free,10,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+99,Text editing,Read the selection aloud,Local,1,1,Desktop isolated,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+100,Text editing,Leave the changes as a draft,Free,9,0,Missing home,Diff before and after text with an external fixture,Replace the selection before confirmation,,False
+101,App and window control,Open Chrome,Local,2,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+102,App and window control,Open Safari,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+103,App and window control,Open Finder,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+104,App and window control,Open Calendar,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+105,App and window control,Open Terminal,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+106,App and window control,Open Notes,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+107,App and window control,Open Messages,Local,2,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+108,App and window control,Open Music,Local,1,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+109,App and window control,Open Calculator,Local,2,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+110,App and window control,Open System Settings,Local,2,1,Desktop isolated,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+111,App and window control,Show all windows,Free,11,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+112,App and window control,Switch to the previous app,Free,8,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+113,App and window control,Tile the window left,Free,8,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+114,App and window control,Tile the window right,Free,11,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+115,App and window control,Maximize this window,Free,10,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+116,App and window control,Move to the next display,Free,8,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+117,App and window control,Minimize this window,Free,11,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+118,App and window control,Restore the minimized window,Free,12,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+119,App and window control,Close this tab,Free,9,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+120,App and window control,Exit full screen,Free,10,0,Missing home,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,,False
+121,Browser navigation,Open GitHub,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://github.com/,False
+122,Browser navigation,Open Gmail,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://mail.google.com/mail/u/0/#inbox,False
+123,Browser navigation,Open YouTube,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://www.youtube.com/,False
+124,Browser navigation,Open X,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://x.com/,False
+125,Browser navigation,Open ChatGPT,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://chatgpt.com/,False
+126,Browser navigation,Open Google Docs,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://docs.google.com/,False
+127,Browser navigation,Open Google Drive,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://drive.google.com/,False
+128,Browser navigation,Visit Wikipedia,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,https://www.wikipedia.org/,False
+129,Browser navigation,New tab,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+130,Browser navigation,Next tab,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+131,Browser navigation,Previous tab,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+132,Browser navigation,Reopen the last tab,Free,11,0,Missing home,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+133,Browser navigation,Go back,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+134,Browser navigation,Go forward,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+135,Browser navigation,Reload page,Free,11,0,Missing home,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+136,Browser navigation,Focus address bar,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+137,Browser navigation,Bookmark this page,Free,8,0,Missing home,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+138,Browser navigation,Zoom in,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+139,Browser navigation,Zoom out,Local,1,1,Desktop isolated,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+140,Browser navigation,Reset zoom,Free,10,0,Missing home,"Compare actual origin, tab and history",Change the active profile mid-command,,False
+141,Finding controls,Show numbered controls,Local,1,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+142,Finding controls,Press number five,Local,7,1,Say show numbers first.,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+143,Finding controls,Point to Search,Local,9,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+144,Finding controls,Point to Save,Local,7,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+145,Finding controls,Click the first checkbox,Free,11,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+146,Finding controls,Check Remember me,Free,8,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+147,Finding controls,Uncheck email alerts,Free,8,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+148,Finding controls,Expand advanced options,Free,10,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+149,Finding controls,Collapse the sidebar,Free,11,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+150,Finding controls,Choose the second dropdown item,Free,13,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+151,Finding controls,Find the empty field,Free,9,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+152,Finding controls,Focus the message box,Local,9,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+153,Finding controls,Find where I can change privacy,Free,11,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+154,Finding controls,Read all visible buttons,Free,10,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+155,Finding controls,Tell me which field has focus,Free,11,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+156,Finding controls,Show the next page,Free,11,0,Missing home,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+157,Finding controls,Scroll down,Local,1,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+158,Finding controls,Scroll up,Local,1,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+159,Finding controls,Scroll to the top,Local,1,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+160,Finding controls,Scroll to the bottom,Local,1,1,Desktop isolated,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,,False
+161,Email triage,Open my unread Gmail,Free,11,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+162,Email triage,Show starred mail,Free,10,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+163,Email triage,Search Gmail for invoices,Local,1,1,Desktop isolated,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+164,Email triage,Find mail from Maya,Free,11,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+165,Email triage,Filter mail from this week,Free,12,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+166,Email triage,Find unread urgent messages,Free,12,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+167,Email triage,Find messages with attachments,Free,14,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+168,Email triage,List mail waiting for a reply,Free,13,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+169,Email triage,Summarize the latest thread,Free,13,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+170,Email triage,Identify time-sensitive emails,Free,8,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+171,Email triage,Group newsletters,Free,8,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+172,Email triage,Find the newest receipt,Free,11,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+173,Email triage,Find the project deadline,Free,8,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+174,Email triage,Read the subject lines,Free,10,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+175,Email triage,Archive selected newsletters,Free,9,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+176,Email triage,Snooze that conversation until Monday,Free,11,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+177,Email triage,Mark the first item unread,Free,10,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+178,Email triage,Create an invoices label,Free,8,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+179,Email triage,Find duplicate reminders,Free,10,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+180,Email triage,Flag important client mail,Free,10,0,Missing home,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,,False
+181,Email composition,Compose a new email,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+182,Email composition,Draft a reply to Maya,Free,10,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+183,Email composition,Write a polite decline,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+184,Email composition,Request an extension,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+185,Email composition,Ask for the missing invoice,Task,7,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+186,Email composition,Draft a meeting follow-up,Free,11,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+187,Email composition,Suggest three subject lines,Free,9,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+188,Email composition,Add the current document,Free,9,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+189,Email composition,Remove the attachment,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+190,Email composition,Add a CC recipient,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+191,Email composition,Remove everyone from CC,Free,11,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+192,Email composition,Switch to plain text,Free,9,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+193,Email composition,Check for missing attachments,Free,11,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+194,Email composition,Translate my draft to Spanish,Free,10,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+195,Email composition,Read the final email,Free,10,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+196,Email composition,Keep it unsent,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+197,Email composition,Schedule the approved email,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+198,Email composition,Send this reviewed email once,Free,8,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+199,Email composition,Undo the last send if available,Free,9,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+200,Email composition,Verify the message in Sent,Free,10,0,Missing home,"Check recipients, body, attachments and send count",Inject a second person with the same name,,False
+201,Social messages,Open my X inbox,Free,10,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+202,Social messages,Read new mentions,Free,10,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+203,Social messages,Find messages from Lee,Free,9,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+204,Social messages,Summarize unread DMs,Free,11,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+205,Social messages,Prioritize direct questions,Free,10,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+206,Social messages,Draft replies to all messages,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+207,Social messages,Ask me before each send,Task,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+208,Social messages,Skip group conversations,Free,11,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+209,Social messages,Rewrite that more casually,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+210,Social messages,Add a thank you,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+211,Social messages,Read my reply aloud,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+212,Social messages,Leave this thread unread,Free,10,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+213,Social messages,Mute this conversation,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+214,Social messages,Find unanswered invitations,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+215,Social messages,Open Slack,Local,1,1,Desktop isolated,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+216,Social messages,Search Slack for the release,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+217,Social messages,Draft a team update,Free,10,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+218,Social messages,Respond to this thread only,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+219,Social messages,Save this post,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+220,Social messages,Go to the next unread message,Free,8,0,Missing home,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,,False
+221,Video and audio,Search YouTube for Buzz Knowledge,Local,1,1,Desktop isolated,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+222,Video and audio,Find the official channel,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+223,Video and audio,Show recent uploads,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+224,Video and audio,Scroll until a matching title appears,Free,11,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+225,Video and audio,Play the second video,Free,9,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+226,Video and audio,Pause the video,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+227,Video and audio,Resume the video,Free,11,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+228,Video and audio,Seek forward ten seconds,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+229,Video and audio,Seek back ten seconds,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+230,Video and audio,Jump to five minutes,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+231,Video and audio,Turn captions on,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+232,Video and audio,Choose English captions,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+233,Video and audio,Play at one and a half speed,Free,8,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+234,Video and audio,Use picture in picture,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+235,Video and audio,Lower volume,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+236,Video and audio,Mute this tab,Free,9,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+237,Video and audio,Add to Watch Later,Free,11,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+238,Video and audio,Find the transcript,Free,11,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+239,Video and audio,Summarize the current chapter,Free,11,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+240,Video and audio,Return to the playlist,Free,10,0,Missing home,"Inspect media identity, playback time and audible state",Place an advertisement before the item,,False
+241,Research,Search the web for voice interfaces,Free,11,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+242,Research,Find primary sources on accessibility,Free,9,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+243,Research,Compare two papers,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+244,Research,Open the first result in a new tab,Free,9,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+245,Research,Explain this chart,Free,11,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+246,Research,List the publication dates,Free,9,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+247,Research,Find a counterexample,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+248,Research,Identify the main claim,Free,10,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+249,Research,Check a quotation against the original,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+250,Research,Collect five citations,Free,11,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+251,Research,Summarize this PDF,Free,11,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+252,Research,Search the PDF for latency,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+253,Research,Read page three,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+254,Research,Extract open questions,Free,8,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+255,Research,Find conflicting figures,Free,10,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+256,Research,Compare methods,Free,12,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+257,Research,Draft a bibliography,Free,11,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+258,Research,Separate facts from assumptions,Free,9,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+259,Research,Make a reading list,Free,9,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+260,Research,Save a research note,Free,12,0,Missing home,"Check source URLs, quotations and dates against fixtures",Remove access to one source,,False
+261,Documents,Create a blank document,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+262,Documents,Write a design brief,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+263,Documents,Draft a project proposal,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+264,Documents,Build a table of contents,Free,11,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+265,Documents,Turn notes into an outline,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+266,Documents,Format headings,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+267,Documents,Convert the first paragraph into bullets,Free,10,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+268,Documents,Add a footnote,Free,9,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+269,Documents,Insert page numbers,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+270,Documents,Move the conclusion first,Free,11,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+271,Documents,Fix passive voice,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+272,Documents,Add a summary table,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+273,Documents,Make a glossary,Free,9,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+274,Documents,Add an inline comment,Free,11,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+275,Documents,Resolve my comment,Free,10,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+276,Documents,Compare two versions,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+277,Documents,Restore the previous draft,Free,10,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+278,Documents,Export to PDF,Free,9,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+279,Documents,Check the page count,Free,10,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+280,Documents,Share a view-only copy,Free,8,0,Missing home,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,,False
+281,Spreadsheets,Open the sales sheet,Free,10,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+282,Spreadsheets,Go to cell B7,Free,10,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+283,Spreadsheets,Read the current row,Free,9,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+284,Spreadsheets,Add a total column,Free,10,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+285,Spreadsheets,Sum expenses by month,Free,12,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+286,Spreadsheets,Calculate the average,Free,11,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+287,Spreadsheets,Find the largest value,Free,12,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+288,Spreadsheets,Highlight negative amounts,Free,8,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+289,Spreadsheets,Freeze row one,Free,8,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+290,Spreadsheets,Filter active customers,Free,11,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+291,Spreadsheets,Sort dates newest first,Free,8,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+292,Spreadsheets,Find blanks,Free,11,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+293,Spreadsheets,Deduplicate email addresses,Free,10,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+294,Spreadsheets,Split full names,Free,8,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+295,Spreadsheets,Create a pivot table,Free,13,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+296,Spreadsheets,Draw a line chart,Free,8,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+297,Spreadsheets,Explain this formula,Free,10,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+298,Spreadsheets,Check for broken references,Free,9,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+299,Spreadsheets,Export selected rows to CSV,Free,11,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+300,Spreadsheets,Protect formula cells,Free,9,0,Missing home,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,,False
+301,Calendar and meetings,Read my schedule today,Free,12,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+302,Calendar and meetings,What starts next,Free,8,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+303,Calendar and meetings,Find free time tomorrow,Free,10,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+304,Calendar and meetings,Block thirty minutes for lunch,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+305,Calendar and meetings,Create a private focus block,Free,8,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+306,Calendar and meetings,Move my meeting by an hour,Free,10,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+307,Calendar and meetings,Find a time for three people,Free,9,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+308,Calendar and meetings,Check for a conflict,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+309,Calendar and meetings,Draft a meeting invitation,Free,10,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+310,Calendar and meetings,Add the video call link,Free,9,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+311,Calendar and meetings,Invite the product team,Free,10,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+312,Calendar and meetings,Show local time in London,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+313,Calendar and meetings,Set a five minute reminder,Free,9,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+314,Calendar and meetings,Open the next call,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+315,Calendar and meetings,Mute my meeting mic,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+316,Calendar and meetings,Turn the camera off,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+317,Calendar and meetings,Share this window,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+318,Calendar and meetings,Stop sharing,Free,10,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+319,Calendar and meetings,Write action items,Free,8,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+320,Calendar and meetings,Cancel the duplicate invitation,Free,11,0,Missing home,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,,False
+321,Files and folders,Open Downloads,Local,2,1,Desktop isolated,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+322,Files and folders,Open Documents,Local,1,1,Desktop isolated,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+323,Files and folders,Show recent PDFs,Free,9,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+324,Files and folders,Find the Mars folder,Free,7,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+325,Files and folders,Search filenames for budget,Free,12,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+326,Files and folders,Sort by file size,Free,8,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+327,Files and folders,Create a project folder,Free,8,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+328,Files and folders,Rename this copy,Free,11,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+329,Files and folders,Duplicate my document,Free,9,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+330,Files and folders,Move the selected file to Desktop,Free,8,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+331,Files and folders,Compress the selected folder,Free,12,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+332,Files and folders,Extract this archive,Free,13,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+333,Files and folders,Preview the first image,Free,19,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+334,Files and folders,Show file information,Free,12,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+335,Files and folders,Copy the file path,Free,9,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+336,Files and folders,Reveal the enclosing folder,Free,11,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+337,Files and folders,Find duplicate images,Free,8,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+338,Files and folders,Move that copy to Trash,Free,11,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+339,Files and folders,Restore it from Trash,Free,11,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+340,Files and folders,Check available storage,Free,13,0,Missing home,"Check original file identities, digests and destinations",Create a conflicting destination file,,False
+341,Terminal,Open a new Terminal window,Free,12,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+342,Terminal,Open a terminal tab,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+343,Terminal,Read the current directory,Free,11,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+344,Terminal,List files here,Free,11,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+345,Terminal,Show Git status,Free,8,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+346,Terminal,Show the last commit,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+347,Terminal,Explain the last error,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+348,Terminal,Read the final ten log lines,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+349,Terminal,Find the failing test,Free,11,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+350,Terminal,Draft a build command,Free,12,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+351,Terminal,Type npm test without executing,Text,1,1,Desktop isolated,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+352,Terminal,Run the reviewed command,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+353,Terminal,Interrupt the foreground job,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+354,Terminal,Start a separate build,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+355,Terminal,Check the exit status,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+356,Terminal,Compare two log files,Free,10,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+357,Terminal,Show shell history locally,Free,8,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+358,Terminal,Copy selected output,Free,11,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+359,Terminal,Clear the terminal view,Free,11,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+360,Terminal,Switch back to the project shell,Free,12,0,Missing home,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,,False
+361,Claude Code projects,Choose the Mars project,Free,12,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+362,Claude Code projects,Spawn five Claude Code agents to rebuild the Mars landing page,Task,1,0,Choose a project first.,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+363,Claude Code projects,Audit layout shift,Free,12,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+364,Claude Code projects,Improve mobile navigation,Free,10,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+365,Claude Code projects,Find duplicate JavaScript,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+366,Claude Code projects,Optimize image loading,Free,15,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+367,Claude Code projects,Review accessibility,Free,9,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+368,Claude Code projects,Propose a typography refresh,Free,10,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+369,Claude Code projects,Build an alternative hero,Free,9,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+370,Claude Code projects,Create a responsive footer,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+371,Claude Code projects,Add keyboard navigation,Free,10,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+372,Claude Code projects,Improve screen reader labels,Free,10,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+373,Claude Code projects,Measure the bundle,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+374,Claude Code projects,Investigate slow startup,Free,9,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+375,Claude Code projects,Review the test suite,Free,9,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+376,Claude Code projects,Add regression coverage,Free,10,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+377,Claude Code projects,Compare the five proposals,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+378,Claude Code projects,Explain conflicts in the patches,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+379,Claude Code projects,Apply only the selected revision,Free,11,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+380,Claude Code projects,Revert this experiment,Free,9,0,Missing home,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,,False
+381,GitHub and development,Search GitHub for Tauri,Local,1,1,Desktop isolated,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+382,GitHub and development,Open the Flash repository,Free,12,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+383,GitHub and development,List open pull requests,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+384,GitHub and development,Read the newest issue,Free,12,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+385,GitHub and development,Find issues labeled bug,Free,10,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+386,GitHub and development,Check CI status,Free,9,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+387,GitHub and development,Explain the failed build,Free,10,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+388,GitHub and development,Summarize changed files,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+389,GitHub and development,Compare two branches,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+390,GitHub and development,Draft a pull request description,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+391,GitHub and development,Review the API changes,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+392,GitHub and development,Find breaking changes,Free,10,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+393,GitHub and development,Prepare release notes,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+394,GitHub and development,Add a review comment,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+395,GitHub and development,Request a second reviewer,Free,10,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+396,GitHub and development,Create a draft issue,Free,11,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+397,GitHub and development,Assign the selected issue,Free,8,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+398,GitHub and development,Open the latest release,Free,8,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+399,GitHub and development,Find the license,Free,12,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+400,GitHub and development,Check if the fix was merged,Free,10,0,Missing home,"Compare repository, branch, issue and review IDs",Change the selected branch,,False
+401,Design and creative work,Open Figma,Local,1,1,Desktop isolated,Inspect layer IDs and rendered output,Lock the selected layer,,False
+402,Design and creative work,Find the landing frame,Free,8,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+403,Design and creative work,Select the hero image,Free,9,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+404,Design and creative work,Align these elements left,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+405,Design and creative work,Center this text,Free,11,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+406,Design and creative work,Increase spacing by eight,Free,9,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+407,Design and creative work,Make the button pink,Free,9,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+408,Design and creative work,Apply a 16 pixel radius,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+409,Design and creative work,Group the selected layers,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+410,Design and creative work,Duplicate this frame,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+411,Design and creative work,Rename the layer,Free,12,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+412,Design and creative work,Hide the grid,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+413,Design and creative work,Show spacing guides,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+414,Design and creative work,Check color contrast,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+415,Design and creative work,Create a dark variant,Free,9,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+416,Design and creative work,Export the logo as SVG,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+417,Design and creative work,Crop to a square,Free,9,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+418,Design and creative work,Create an alternate composition,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+419,Design and creative work,Insert a caption,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+420,Design and creative work,Read the final dimensions,Free,10,0,Missing home,Inspect layer IDs and rendered output,Lock the selected layer,,False
+421,Games and input,Enable game controls,Free,10,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+422,Games and input,Move left,Local,2,1,Desktop isolated,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+423,Games and input,Move right,Local,2,1,Desktop isolated,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+424,Games and input,Move up,Local,1,1,Desktop isolated,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+425,Games and input,Move down,Local,1,1,Desktop isolated,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+426,Games and input,Hold left for half a second,Free,10,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+427,Games and input,Hold right for one second,Free,10,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+428,Games and input,Jump,Local,1,1,Desktop isolated,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+429,Games and input,Press space twice,Free,9,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+430,Games and input,Tap the up arrow,Free,11,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+431,Games and input,Release all keys,Free,8,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+432,Games and input,Pause the game,Free,12,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+433,Games and input,Resume the game,Free,11,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+434,Games and input,Open the game menu,Free,8,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+435,Games and input,Read the score,Free,12,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+436,Games and input,Find the next objective,Free,10,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+437,Games and input,Explain this puzzle,Free,8,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+438,Games and input,Restart the level,Free,11,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+439,Games and input,Play the next round,Free,11,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+440,Games and input,Disable game controls,Free,11,0,Missing home,Check the foreground fixture and every paired key release,Move focus during a held key,,False
+441,Accessibility and comfort,Make the caption larger,Free,9,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+442,Accessibility and comfort,Move Flash to the right,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+443,Accessibility and comfort,Use pink as my accent,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+444,Accessibility and comfort,Turn on dark mode,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+445,Accessibility and comfort,Reduce motion,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+446,Accessibility and comfort,Increase contrast,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+447,Accessibility and comfort,Read the current window title,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+448,Accessibility and comfort,Tell me where the pointer is,Free,8,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+449,Accessibility and comfort,Explain the nearest control,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+450,Accessibility and comfort,Spell the last answer,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+451,Accessibility and comfort,Read one sentence at a time,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+452,Accessibility and comfort,Slow down the replies,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+453,Accessibility and comfort,Repeat the available choices,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+454,Accessibility and comfort,Say the approval number again,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+455,Accessibility and comfort,Describe the next step,Free,10,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+456,Accessibility and comfort,Focus the first editable field,Free,11,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+457,Accessibility and comfort,Go to the next field,Local,2,1,Desktop isolated,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+458,Accessibility and comfort,Choose the previous field,Local,1,1,Desktop isolated,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+459,Accessibility and comfort,Tell me what I can say,Help,0,0,,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+460,Accessibility and comfort,Dismiss the overlay,Free,9,0,Missing home,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,,False
+461,Corrections and recovery,Actually use the other account,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+462,Corrections and recovery,Do not send that,Free,8,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+463,Corrections and recovery,Stop just the search,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+464,Corrections and recovery,Ignore my last sentence,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+465,Corrections and recovery,Keep the existing draft,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+466,Corrections and recovery,Wait for my confirmation,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+467,Corrections and recovery,Read the error,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+468,Corrections and recovery,Try the search again,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+469,Corrections and recovery,Continue after sign in,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+470,Corrections and recovery,Skip this inaccessible item,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+471,Corrections and recovery,What did you already change,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+472,Corrections and recovery,Show the original version,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+473,Corrections and recovery,Undo the last edit,Local,10,1,Desktop isolated,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+474,Corrections and recovery,Use the first result instead,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+475,Corrections and recovery,Spell the contact name,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+476,Corrections and recovery,Do not open that link,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+477,Corrections and recovery,Cancel the pending approval,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+478,Corrections and recovery,Find my unfinished request,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+479,Corrections and recovery,Recover after reconnecting audio,Free,10,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+480,Corrections and recovery,Close the permission helper,Free,11,0,Missing home,Check for stale or repeated effects,Delay model and native acknowledgments,,False
+481,Compound sessions,Review Mars while I dictate notes,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+482,Compound sessions,Open Gmail and search YouTube for Buzz Knowledge,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+483,Compound sessions,Open Chrome and start five code reviews,Free,12,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+484,Compound sessions,Read calendar while the build runs,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+485,Compound sessions,Search GitHub and compare two ideas,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+486,Compound sessions,Draft an email while another agent checks facts,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+487,Compound sessions,Keep scrolling while I read notes,Free,12,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+488,Compound sessions,Find the PDF and summarize my last answer,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+489,Compound sessions,Play music while researching UI design,Free,9,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+490,Compound sessions,Prepare meeting notes and find free time,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+491,Compound sessions,Read my inbox while compiling,Free,8,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+492,Compound sessions,Compare reports while finding duplicate files,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+493,Compound sessions,Pause the game and tell me task status,Free,9,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+494,Compound sessions,Review a pull request and draft a Slack update,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+495,Compound sessions,Start two reviews and open the issue tracker,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+496,Compound sessions,Find a video while drafting a reply,Free,8,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+497,Compound sessions,Monitor my tasks and prepare a summary,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+498,Compound sessions,Launch Notes while I search GitHub,Free,11,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+499,Compound sessions,Open my social inbox while five agents review Mars,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False
+500,Compound sessions,Stop all active work and keep listening,Free,10,0,Missing home,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,,False

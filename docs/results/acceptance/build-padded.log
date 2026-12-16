@@ -1,0 +1,67 @@
+npm notice run flash-mac@0.1.0 tauri
+npm notice run tauri build --no-bundle
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+npm notice run flash-mac@0.1.0 build
+npm notice run tsc --noEmit && vite build
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 36 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                     0.39 kB │ gzip:  0.27 kB
+dist/assets/instrument-sans-latin-ext-wght-normal-B5bTHO_g.woff2   11.14 kB
+dist/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2       30.09 kB
+dist/assets/index-CzhZnfLf.css                                      7.96 kB │ gzip:  2.70 kB
+dist/assets/index-BVD0p_ho.js                                     216.08 kB │ gzip: 67.42 kB
+✓ built in 528ms
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+   Compiling flash v0.1.0 (/Users/harshitduggal/side-projects/Flash/src-tauri)
+    Finished `release` profile [optimized] target(s) in 1m 08s
+       Built application at: /Users/harshitduggal/side-projects/Flash/src-tauri/target/release/flash
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashASR: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashInput: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashVoice: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app: replacing existing signature
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashInput
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashInput
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashVoice
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashVoice
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashASR
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/MacOS/FlashASR
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_asr_c.2.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_asr_c.2.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libllama.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libllama.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libsherpa-onnx-c-api.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libsherpa-onnx-c-api.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-blas.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-blas.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-base.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-base.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-cpu.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-cpu.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_speechlm.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_asr.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_speechlm.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_asr.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-metal.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libggml-metal.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_text_normalization.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libnemo_speech_text_normalization.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libllama-common.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/.sdk/verified.QqsDbM/Flash.app/Contents/Frameworks/libllama-common.0.dylib
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app: valid on disk
+/Users/harshitduggal/side-projects/flash/.sdk/verified.QqsDbM/Flash.app: satisfies its Designated Requirement
+Flash.app: valid on disk
+Flash.app: satisfies its Designated Requirement
+ 78M	Flash.app
+total 13552
+-rwxr-xr-x@ 1 harshitduggal  staff  6820096 Dec 16 22:00 Flash
+-rwxr-xr-x@ 1 harshitduggal  staff    35920 Dec 16 22:00 FlashASR
+-rwxr-xr-x@ 1 harshitduggal  staff    36912 Dec 16 22:00 FlashInput
+-rwxr-xr-x@ 1 harshitduggal  staff    36000 Dec 16 22:00 FlashVoice

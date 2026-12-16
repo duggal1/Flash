@@ -1,0 +1,71 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 23.80s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 5 tests
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+test runtime::batch::tests::every_dependency_points_backwards ... ok
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+Decoder worker exit: Ok(ExitStatus(unix_wait_status(9)))
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 8 tests
+test literal_and_paused ... ok
+test fan_out ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_controls ... ok
+test digit_sequences_round_trip ... ok
+test patch_stays_separate ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 15 tests
+test ambiguous_labels_even_with_unique_ids ... ok
+test cancel_between_grant_and_dispatch ... ok
+test limits_and_bad_paths ... ok
+test no_private_reference_in_prompt ... ok
+test invalid_protocol_never_dispatches ... ok
+test duplicate_scene_id_rejected ... ok
+test five_agents_and_control ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test soft_onset_and_quiet_tail ... ok
+test speech_precedes_action_and_end ... ok
+test stale_action ... ok
+test split_every_boundary ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+test exact_cache_digest ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/early_mic.rs (engine/target/release/build/flash-engine/8c978a51c760d31f/out/early_mic-8c978a51c760d31f)
+
+running 1 test
+mock capture requested in 995µs
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+
+thread 'capture_before_decoders_preserves_first_command' (8336953) panicked at tests/early_mic.rs:44:60:
+called `Result::unwrap()` on an `Err` value: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test capture_before_decoders_preserves_first_command ... FAILED
+
+failures:
+
+failures:
+    capture_before_decoders_preserves_first_command
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.14s
+
+error: test failed, to rerun pass `--test early_mic`

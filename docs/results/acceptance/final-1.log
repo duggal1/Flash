@@ -1,0 +1,20 @@
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+        9.59 real         3.79 user         1.24 sys
+           405766144  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               59697  page reclaims
+                3284  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                1733  voluntary context switches
+               53804  involuntary context switches
+          2245917635  instructions retired
+          2064044682  cycles elapsed
+             2113944  peak memory footprint

@@ -1,0 +1,24 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 4.29s
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 1 test
+test four_independent_workers_join_before_dependent_fifth ... FAILED
+
+failures:
+
+---- four_independent_workers_join_before_dependent_fifth stdout ----
+
+thread 'four_independent_workers_join_before_dependent_fifth' (8317387) panicked at tests/parallel.rs:46:9:
+assertion `left != right` failed: {"id":1,"kind":"error","value":"Unexpected output. Nothing executed."}
+  left: String("error")
+ right: "error"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    four_independent_workers_join_before_dependent_fifth
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+error: test failed, to rerun pass `--test parallel`

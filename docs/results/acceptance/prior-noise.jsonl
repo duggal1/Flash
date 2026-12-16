@@ -1,0 +1,66 @@
+{"ms":1706.4016669999999,"profile":"noise","stage":"both"}
+{"event":{"id":0,"kind":"transcript","value":"stop"},"id":"01","ms":1691.22375,"stage":"event"}
+{"event":{"id":0,"kind":"notice","value":"Stopped"},"id":"01","ms":1691.279583,"stage":"event"}
+{"expected":"Stop.","id":"01","stage":"asr","text":"stop"}
+{"event":{"id":0,"kind":"partial","value":"Open"},"id":"02","ms":1387.485667,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open"},"id":"02","ms":1543.071125,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"open safa"},"id":"02","ms":1606.57625,"stage":"event"}
+{"event":{"cmd":"direct","kind":"launch","value":"safa"},"id":"02","ms":1606.7935,"stage":"event"}
+{"expected":"Open Safari.","id":"02","stage":"asr","text":"open safa"}
+{"event":{"id":0,"kind":"partial","value":"O"},"id":"03","ms":1233.013375,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open"},"id":"03","ms":1381.5224580000001,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open not"},"id":"03","ms":1546.944625,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes"},"id":"03","ms":1712.260125,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and wri"},"id":"03","ms":1874.015458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write"},"id":"03","ms":2030.952375,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write down"},"id":"03","ms":2184.202458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write down by"},"id":"03","ms":2344.261,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write down by mil"},"id":"03","ms":2503.954333,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write down by milk"},"id":"03","ms":2669.281666,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Open notes and write down by milk tom"},"id":"03","ms":2829.5723329999996,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"open notes and write down by milk tomorrow"},"id":"03","ms":3006.004875,"stage":"event"}
+{"event":{"id":2,"kind":"error","value":"Missing home"},"id":"03","ms":3006.1291250000004,"stage":"event"}
+{"expected":"Open Notes and write down buy milk tomorrow.","id":"03","stage":"asr","text":"open notes and write down by milk tomorrow"}
+{"event":{"id":0,"kind":"partial","value":"What"},"id":"04","ms":1226.239,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"What is"},"id":"04","ms":1386.188166,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"What is the ca"},"id":"04","ms":1550.5152500000002,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"What is the capital"},"id":"04","ms":1713.782208,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"What is the capital of"},"id":"04","ms":1865.0130410000002,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"What is the capital of"},"id":"04","ms":2027.380166,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"what is the capital of france"},"id":"04","ms":2180.514875,"stage":"event"}
+{"event":{"id":4,"kind":"error","value":"Missing home"},"id":"04","ms":2180.600291,"stage":"event"}
+{"expected":"What is the capital of France?","id":"04","stage":"asr","text":"what is the capital of france"}
+{"event":{"id":0,"kind":"partial","value":"Appro"},"id":"05","ms":1227.11425,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Approved"},"id":"05","ms":1379.882167,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Approved"},"id":"05","ms":1539.4786250000002,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Approved two"},"id":"05","ms":1704.565042,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Approved two zero"},"id":"05","ms":1865.012125,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Approved two zero"},"id":"05","ms":2019.7241250000002,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"approved two zero five"},"id":"05","ms":2079.493417,"stage":"event"}
+{"event":{"id":6,"kind":"error","value":"Missing home"},"id":"05","ms":2079.5591670000003,"stage":"event"}
+{"expected":"Approve two zero five.","id":"05","stage":"asr","text":"approved two zero five"}
+{"event":{"id":0,"kind":"partial","value":"Sc"},"id":"06","ms":908.746291,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Sc"},"id":"06","ms":1063.796958,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Scroll"},"id":"06","ms":1234.646375,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Scroll"},"id":"06","ms":1384.8313329999999,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"scroll down"},"id":"06","ms":1501.1706660000002,"stage":"event"}
+{"event":{"cmd":"direct","kind":"key","value":"page down"},"id":"06","ms":1501.2664999999997,"stage":"event"}
+{"expected":"Scroll down.","id":"06","stage":"asr","text":"scroll down"}
+{"event":{"id":0,"kind":"partial","value":"Type"},"id":"07","ms":1275.597416,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Type"},"id":"07","ms":1415.694333,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Type Hel"},"id":"07","ms":1582.605208,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"type hello world"},"id":"07","ms":1728.293375,"stage":"event"}
+{"event":{"cmd":"direct","kind":"type","value":"hello world"},"id":"07","ms":1728.3314579999999,"stage":"event"}
+{"expected":"Type hello world.","id":"07","stage":"asr","text":"type hello world"}
+{"event":{"id":0,"kind":"partial","value":"Sum"},"id":"08","ms":1191.397542,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summa"},"id":"08","ms":1344.632542,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize"},"id":"08","ms":1505.582792,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the"},"id":"08","ms":1664.857458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the window"},"id":"08","ms":1835.183542,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the window in"},"id":"08","ms":1991.4753329999999,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the window in fron"},"id":"08","ms":2143.66875,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the window in front of"},"id":"08","ms":2305.5452499999997,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Summarize the window in front of me"},"id":"08","ms":2465.1861249999997,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"summarize the window in front of me"},"id":"08","ms":2641.3806250000002,"stage":"event"}
+{"event":{"id":10,"kind":"error","value":"Missing home"},"id":"08","ms":2641.433375,"stage":"event"}
+{"expected":"Summarize the window in front of me.","id":"08","stage":"asr","text":"summarize the window in front of me"}

@@ -1,0 +1,51 @@
+{"ms":2983.242917,"stage":"both"}
+{"event":{"id":0,"kind":"notice","value":"Stopped"},"id":"01","ms":1195.753541,"stage":"event"}
+{"expected":"Stop.","id":"01","stage":"asr","text":"stop"}
+{"event":{"id":0,"kind":"partial","value":"open"},"id":"02","ms":1399.859041,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open sa"},"id":"02","ms":1532.875041,"stage":"event"}
+{"event":{"cmd":"direct","kind":"launch","value":"Safari"},"id":"02","ms":1672.783666,"stage":"event"}
+{"expected":"Open Safari.","id":"02","stage":"asr","text":"open safari"}
+{"event":{"id":0,"kind":"partial","value":"open"},"id":"03","ms":1222.596083,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open not"},"id":"03","ms":1524.349791,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes"},"id":"03","ms":1680.864833,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and w"},"id":"03","ms":1895.668666,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write"},"id":"03","ms":2018.5282080000002,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down"},"id":"03","ms":2165.406,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down by"},"id":"03","ms":2325.928458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down by mi"},"id":"03","ms":2487.981666,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down by mil"},"id":"03","ms":2645.782166,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down by mil to"},"id":"03","ms":2814.314916,"stage":"event"}
+{"expected":"Open Notes and write down buy milk tomorrow.","id":"03","stage":"asr","text":"open notes and write down by mil tomoro"}
+{"event":{"id":0,"kind":"partial","value":"what"},"id":"04","ms":885.619875,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the"},"id":"04","ms":1207.487333,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the capit"},"id":"04","ms":1535.3436660000002,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the capital"},"id":"04","ms":1701.908458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the capital of"},"id":"04","ms":2002.076083,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the capital of fr"},"id":"04","ms":2159.202958,"stage":"event"}
+{"expected":"What is the capital of France?","id":"04","stage":"asr","text":"what is the capital of france"}
+{"event":{"id":0,"kind":"partial","value":"appro"},"id":"05","ms":1225.6353339999998,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"approve"},"id":"05","ms":1363.267459,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"approve two"},"id":"05","ms":1521.279084,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"approve two zero"},"id":"05","ms":1844.737584,"stage":"event"}
+{"event":{"id":0,"kind":"notice","value":"Review expired"},"id":"05","ms":2497.7999999999997,"stage":"event"}
+{"expected":"Approve two zero five.","id":"05","stage":"asr","text":"approve two zero five"}
+{"event":{"id":0,"kind":"partial","value":"sc"},"id":"06","ms":1053.8363749999999,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"scro"},"id":"06","ms":1204.620958,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"scroll"},"id":"06","ms":1362.214375,"stage":"event"}
+{"event":{"cmd":"direct","kind":"key","value":"page down"},"id":"06","ms":1546.848708,"stage":"event"}
+{"expected":"Scroll down.","id":"06","stage":"asr","text":"scroll down"}
+{"event":{"id":0,"kind":"partial","value":"type"},"id":"07","ms":1242.8197089999999,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"type hell"},"id":"07","ms":1547.5617499999998,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"type hello"},"id":"07","ms":1702.017042,"stage":"event"}
+{"event":{"cmd":"direct","kind":"type","value":"hello world"},"id":"07","ms":1788.672875,"stage":"event"}
+{"expected":"Type hello world.","id":"07","stage":"asr","text":"type hello world"}
+{"event":{"id":0,"kind":"partial","value":"sum"},"id":"08","ms":1045.178875,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumar"},"id":"08","ms":1201.868,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized"},"id":"08","ms":1541.33275,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the"},"id":"08","ms":1695.994,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the wind"},"id":"08","ms":1851.023541,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the window in"},"id":"08","ms":2014.505125,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the window in front"},"id":"08","ms":2174.6859999999997,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the window in front of"},"id":"08","ms":2356.83725,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"sumarized the window in front of me"},"id":"08","ms":2504.77575,"stage":"event"}
+{"expected":"Summarize the window in front of me.","id":"08","stage":"asr","text":"sumarized the window in front of me"}

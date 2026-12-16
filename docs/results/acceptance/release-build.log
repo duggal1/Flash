@@ -1,0 +1,182 @@
+/Users/harshitduggal/side-projects/flash/.sdk/stream/../nemo.tgz: OK
+/Users/harshitduggal/side-projects/flash/.sdk/stream/ryan.tar.bz2: OK
+/Users/harshitduggal/side-projects/flash/.sdk/stream/vits-piper-en_US-lessac-low.tar.bz2: OK
+/Users/harshitduggal/side-projects/flash/.sdk/stream/sherpa-onnx-v1.12.23-osx-universal2-shared.tar.bz2: OK
+lib/libsherpa-onnx-c-api.dylib: replacing existing signature
+lib/libonnxruntime.1.23.2.dylib: replacing existing signature
+   Compiling version_check v0.9.5
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling typenum v1.20.1
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.230
+   Compiling cc v1.14.0
+   Compiling libc v0.2.191
+   Compiling zmij v1.0.23
+   Compiling generic-array v0.14.7
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling itoa v1.0.19
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+   Compiling cfg-if v1.0.5
+   Compiling memchr v2.8.4
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha2-asm v0.6.4
+   Compiling syn v3.0.10
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling serde_derive v1.0.230
+warning: function `bootstrap` is never used
+  --> src/assets.rs:47:15
+   |
+47 | pub(crate) fn bootstrap(root: &Path, notify: impl Fn(u64, u64, bool)) -> Result<PathBuf> {
+   |               ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `flash-engine` (lib test) generated 1 warning (1 duplicate)
+warning: `flash-engine` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.90s
+     Running unittests src/lib.rs (engine/target/debug/build/flash-engine/b90141b802334fd4/out/flash_engine-b90141b802334fd4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/commands.rs (engine/target/debug/build/flash-engine/7181c2b49dd879f9/out/commands-7181c2b49dd879f9)
+
+running 10 tests
+test fan_out ... ok
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test requests_for_navigation_are_not_literal_app_names ... ok
+test literal_and_paused ... ok
+test grounded_controls_and_explicit_content_keep_distinct_authority ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/contracts.rs (engine/target/debug/build/flash-engine/b75f5a94536bbb16/out/contracts-b75f5a94536bbb16)
+
+running 15 tests
+test duplicate_scene_id_rejected ... ok
+test limits_and_bad_paths ... ok
+test cancel_between_grant_and_dispatch ... ok
+test no_private_reference_in_prompt ... ok
+test ambiguous_labels_even_with_unique_ids ... ok
+test five_agents_and_control ... ok
+test invalid_protocol_never_dispatches ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test speech_precedes_action_and_end ... ok
+test stale_action ... ok
+test exact_cache_digest ... ok
+test split_every_boundary ... ok
+test soft_onset_and_quiet_tail ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/early_mic.rs (engine/target/debug/build/flash-engine/e3c955df376ef8a3/out/early_mic-e3c955df376ef8a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/linked.rs (engine/target/debug/build/flash-engine/832a4b3528a7ed5a/out/linked-832a4b3528a7ed5a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/live_input.rs (engine/target/debug/build/flash-engine/478445a9710514b3/out/live_input-478445a9710514b3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parallel.rs (engine/target/debug/build/flash-engine/f5b2398fb07f1c21/out/parallel-f5b2398fb07f1c21)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reconnect.rs (engine/target/debug/build/flash-engine/d7290f2180ef7451/out/reconnect-d7290f2180ef7451)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/supervisor.rs (engine/target/debug/build/flash-engine/9b92d57bc6bbf30d/out/supervisor-9b92d57bc6bbf30d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/voice_controls.rs (engine/target/debug/build/flash-engine/2f8991293a33f29e/out/voice_controls-2f8991293a33f29e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/wire.rs (engine/target/debug/build/flash-engine/b1403353bc00958d/out/wire-b1403353bc00958d)
+
+running 1 test
+test concurrent_provider_pipes_and_interrupt ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+   Doc-tests flash_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+npm notice run flash-mac@0.1.0 tauri
+npm notice run tauri build --no-bundle
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+npm notice run flash-mac@0.1.0 build
+npm notice run tsc --noEmit && vite build
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 36 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                     0.39 kB │ gzip:  0.27 kB
+dist/assets/instrument-sans-latin-ext-wght-normal-B5bTHO_g.woff2   11.14 kB
+dist/assets/instrument-sans-latin-wght-normal-BbzFLZTg.woff2       30.09 kB
+dist/assets/index-CzhZnfLf.css                                      7.96 kB │ gzip:  2.70 kB
+dist/assets/index-BVD0p_ho.js                                     216.08 kB │ gzip: 67.42 kB
+✓ built in 642ms
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+   Compiling flash v0.1.0 (/Users/harshitduggal/side-projects/Flash/src-tauri)
+    Finished `release` profile [optimized] target(s) in 1m 17s
+       Built application at: /Users/harshitduggal/side-projects/Flash/src-tauri/target/release/flash
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libggml-base.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libggml-blas.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libggml-cpu.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libggml-metal.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libggml.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libllama-common.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libllama.0.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libnemo_speech_asr.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libnemo_speech_asr_c.2.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libnemo_speech_speechlm.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libnemo_speech_text_normalization.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/Frameworks/libsherpa-onnx-c-api.dylib: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/MacOS/FlashASR: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/MacOS/FlashInput: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app/Contents/MacOS/FlashVoice: replacing existing signature
+/Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app: replacing existing signature
+Previous bundle retained in /Users/harshitduggal/side-projects/flash/.sdk/verified.hjhR3x/Flash.app
+ 78M	Flash.app
+Built /Users/harshitduggal/side-projects/flash/Flash.app

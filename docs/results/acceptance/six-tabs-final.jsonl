@@ -1,0 +1,6 @@
+{"run": 1, "dispatcher_process_ms": 18.546, "six_tabs_ms": 702.72, "urls": ["https://github.com/", "https://www.youtube.com/", "https://docs.google.com/", "https://www.wikipedia.org/", "https://chatgpt.com/", "https://drive.google.com/"]}
+{"run": 2, "dispatcher_process_ms": 11.344, "six_tabs_ms": 234.324, "urls": ["https://github.com/", "https://www.youtube.com/", "https://chatgpt.com/", "https://docs.google.com/", "https://drive.google.com/", "https://www.wikipedia.org/"]}
+{"run": 3, "dispatcher_process_ms": 11.845, "six_tabs_ms": 263.225, "urls": ["https://github.com/", "https://www.youtube.com/", "https://chatgpt.com/", "https://docs.google.com/", "https://drive.google.com/", "https://www.wikipedia.org/"]}
+{"run": 4, "dispatcher_process_ms": 12.843, "six_tabs_ms": 245.784, "urls": ["https://github.com/", "https://chatgpt.com/", "https://www.youtube.com/", "https://docs.google.com/", "https://drive.google.com/", "https://www.wikipedia.org/"]}
+{"run": 5, "dispatcher_process_ms": 11.279, "six_tabs_ms": 233.022, "urls": ["https://github.com/", "https://chatgpt.com/", "https://docs.google.com/", "https://drive.google.com/", "https://www.youtube.com/", "https://www.wikipedia.org/"]}
+{"n": 5, "p50": 245.784, "p95": 702.72, "p99": 702.72, "sd": 183.77213717862674}

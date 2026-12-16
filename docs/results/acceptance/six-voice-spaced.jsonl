@@ -1,0 +1,34 @@
+{"ms":3305.740166,"profile":"clean","stage":"both"}
+{"event":{"id":0,"kind":"partial","value":"Could"},"id":"01","ms":944.703958,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you"},"id":"01","ms":1098.8209579999998,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you"},"id":"01","ms":1255.089542,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open"},"id":"01","ms":1424.116333,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open Git"},"id":"01","ms":1584.251417,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open Git"},"id":"01","ms":1738.727208,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub"},"id":"01","ms":1906.025958,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub"},"id":"01","ms":2051.607375,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub You"},"id":"01","ms":2225.503208,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube"},"id":"01","ms":2381.768167,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube"},"id":"01","ms":2552.93075,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat"},"id":"01","ms":2705.608583,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat"},"id":"01","ms":2858.7546669999997,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT"},"id":"01","ms":3022.016875,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT"},"id":"01","ms":3183.2932079999996,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT"},"id":"01","ms":3344.105417,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Goo"},"id":"01","ms":3504.978667,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google"},"id":"01","ms":3667.824833,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Do"},"id":"01","ms":3828.43175,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs"},"id":"01","ms":3980.6773749999998,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs"},"id":"01","ms":4142.204042,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Goo"},"id":"01","ms":4303.904958,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google"},"id":"01","ms":4472.344083,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Dr"},"id":"01","ms":4616.09575,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive"},"id":"01","ms":4786.199458,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive and"},"id":"01","ms":4940.531042,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive and Wi"},"id":"01","ms":5109.7591250000005,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive and Wiki"},"id":"01","ms":5256.999167,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive and Wikipe"},"id":"01","ms":5422.247208,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"Could you open GitHub YouTube Chat GPT Google Docs Google Drive and Wikipedia"},"id":"01","ms":5581.218625,"stage":"event"}
+{"event":{"id":0,"kind":"transcript","value":"could you open github youtube chat gpt google docs google drive and wikipedia"},"id":"01","ms":5641.273083,"stage":"event"}
+{"event":{"id":1,"kind":"error","value":"Missing home"},"id":"01","ms":5642.903208,"stage":"event"}
+{"expected":"Could you open GitHub, YouTube, ChatGPT, Google Docs, Google Drive and Wikipedia?","id":"01","input_ms":4938.375,"stage":"asr","text":"could you open github youtube chat gpt google docs google drive and wikipedia"}

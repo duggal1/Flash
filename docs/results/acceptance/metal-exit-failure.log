@@ -1,0 +1,78 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 9.12s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/e3dab7212ab2a8da/out/flash_engine-e3dab7212ab2a8da)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/114c8114cccadaed/out/commands-114c8114cccadaed)
+
+running 7 tests
+test literal_and_paused ... ok
+test spoken_controls ... ok
+test fan_out ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/0824b3a0ce14d63c/out/contracts-0824b3a0ce14d63c)
+
+running 15 tests
+test ambiguous_labels_even_with_unique_ids ... ok
+test cancel_between_grant_and_dispatch ... ok
+test no_private_reference_in_prompt ... ok
+test five_agents_and_control ... ok
+test limits_and_bad_paths ... ok
+test duplicate_scene_id_rejected ... ok
+test invalid_protocol_never_dispatches ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test speech_precedes_action_and_end ... ok
+test soft_onset_and_quiet_tail ... ok
+test stale_action ... ok
+test split_every_boundary ... ok
+test exact_cache_digest ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/linked.rs (engine/target/release/build/flash-engine/be8a364e7b63349d/out/linked-be8a364e7b63349d)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test warm_both ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.95s
+
+     Running tests/live_input.rs (engine/target/release/build/flash-engine/aa3ea8ce22a14b5d/out/live_input-aa3ea8ce22a14b5d)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test pcm_reaches_stop_without_a_webview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+
+/Users/runner/work/NeMo-Speech.cpp/NeMo-Speech.cpp/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m:1025: GGML_ASSERT([rsets->data count] == 0) failed
+WARNING: Using native backtrace. Set GGML_BACKTRACE_LLDB for more info.
+WARNING: GGML_BACKTRACE_LLDB may cause native MacOS Terminal.app to crash.
+See: https://github.com/ggml-org/llama.cpp/pull/17869
+0   libggml-base.0.dylib                0x0000000100b9d380 ggml_print_backtrace + 276
+1   libggml-base.0.dylib                0x0000000100b9d56c ggml_abort + 156
+2   libggml-metal.0.dylib               0x0000000101312e2c ggml_metal_device_id_token + 0
+3   libggml-metal.0.dylib               0x0000000101313a5c ggml_metal_device_free + 40
+4   libggml-metal.0.dylib               0x0000000101315bbc ggml_metal_device_get + 388
+5   libsystem_c.dylib                   0x0000000191959bc0 __cxa_finalize_ranges + 436
+6   libsystem_c.dylib                   0x00000001919599ac exit + 44
+7   libdyld.dylib                       0x00000001917f39ec _ZNK5dyld416LibSystemHelpers6getenvEPKc + 0
+8   dyld                                0x0000000191845250 dyld-internal + 164
+9   dyld                                0x0000000191844dac start + 6700
+error: test failed, to rerun pass `--test live_input`
+
+Caused by:
+  process didn't exit successfully: `/Users/harshitduggal/side-projects/Flash/engine/target/release/build/flash-engine/aa3ea8ce22a14b5d/out/live_input-aa3ea8ce22a14b5d --include-ignored` (signal: 6, SIGABRT: process abort signal)

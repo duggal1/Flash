@@ -1,0 +1,11 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 5.89s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 3 tests
+test runtime::supervisor::review_tests::an_embedded_approval_cannot_consume_an_existing_review ... ok
+test runtime::supervisor::review_tests::buffered_audio_cannot_approve_future_reviews ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+

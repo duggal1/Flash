@@ -1,0 +1,12 @@
+running 1 test
+test pcm_reaches_stop_without_a_webview has been running for over 60 seconds
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=CPU
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+6.189343515s {"id":0,"kind":"partial","value":"Sto"}
+7.048892046s {"id":0,"kind":"transcript","value":"stop"}
+7.048929887s {"id":0,"kind":"dictating","value":false}
+7.048934906s {"id":0,"kind":"notice","value":"Stopped"}
+test pcm_reaches_stop_without_a_webview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 70.94s
+

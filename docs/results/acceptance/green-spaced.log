@@ -1,0 +1,11 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 10.04s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 3 tests
+test commands::lists::brand_spacing_is_bounded_to_destinations_and_respects_deduplication ... ok
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+test commands::lists::spoken_lists_survive_erased_commas_without_expanding_unknown_goals ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+

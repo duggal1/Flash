@@ -1,0 +1,13 @@
+{"ready_ms":1095.195125,"stage":"listen","verify_ms":433.976209}
+{"ready_ms":2167.58775,"stage":"speak","verify_ms":902.355584}
+{"first_ms":198.199083,"run":0,"samples":23552,"stage":"tts","total_ms":198.22925}
+{"first_ms":87.49529100000001,"run":1,"samples":22016,"stage":"tts","total_ms":87.53337499999999}
+{"first_ms":86.407584,"run":2,"samples":22083,"stage":"tts","total_ms":86.448709}
+{"audio_ms":699,"decode_ms":519.771792,"expected":"Stop.","final_ms":86.690708,"id":"01","partial_input_ms":580,"stage":"asr","text":"stop"}
+{"audio_ms":1119,"decode_ms":356.02108300000003,"expected":"Open Safari.","final_ms":60.998749999999994,"id":"02","partial_input_ms":740,"stage":"asr","text":"open safari"}
+{"audio_ms":2489,"decode_ms":751.568084,"expected":"Open Notes and write down buy milk tomorrow.","final_ms":105.919625,"id":"03","partial_input_ms":580,"stage":"asr","text":"open notes and write down by milk tomorrow"}
+{"audio_ms":1813,"decode_ms":571.465833,"expected":"What is the capital of France?","final_ms":88.478167,"id":"04","partial_input_ms":420,"stage":"asr","text":"what is the capital of france"}
+{"audio_ms":1598,"decode_ms":515.675459,"expected":"Approve two zero five.","final_ms":65.334458,"id":"05","partial_input_ms":580,"stage":"asr","text":"approve two zero five"}
+{"audio_ms":989,"decode_ms":357.770041,"expected":"Scroll down.","final_ms":89.042791,"id":"06","partial_input_ms":420,"stage":"asr","text":"scroll down"}
+{"audio_ms":1242,"decode_ms":366.781042,"expected":"Type hello world.","final_ms":60.567917,"id":"07","partial_input_ms":740,"stage":"asr","text":"taipello world"}
+{"audio_ms":2115,"decode_ms":564.5198340000001,"expected":"Summarize the window in front of me.","final_ms":86.429833,"id":"08","partial_input_ms":580,"stage":"asr","text":"summarize the window in front of me"}

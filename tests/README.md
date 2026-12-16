@@ -1,0 +1,3 @@
+# Verification
+
+Run npm test, npm run build, node scripts/preview.mjs and python tests/ui.py with Playwright Chromium. Run cargo test --manifest-path engine/Cargo.toml --locked for portable checks. With FLASH_SDK set to the prepared native SDK, add --features native to run the simulated desktop and nine-worker integration test. The ignored linked test requires FLASH_MODELS pointing at the combined model folder. The live_input test also requires FLASH_STOP_PCM pointing at a mono float32 little-endian 16 kHz recording of the word stop. Run each with --test linked or --test live_input followed by -- --ignored --nocapture.

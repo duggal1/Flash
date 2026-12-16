@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/Users/harshitduggal/side-projects/Flash/tests/case_destinations.py", line 36, in <module>
+    assert target.evaluate('history.length')==1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

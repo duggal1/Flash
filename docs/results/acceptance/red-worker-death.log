@@ -1,0 +1,27 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 9.52s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/e3dab7212ab2a8da/out/flash_engine-e3dab7212ab2a8da)
+
+running 3 tests
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... FAILED
+
+failures:
+
+---- runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary stdout ----
+
+thread 'runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary' (8260582) panicked at src/metal.rs:74:43:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+Nemotron worker exit: Ok(ExitStatus(unix_wait_status(9)))
+
+
+failures:
+    runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+
+error: test failed, to rerun pass `--lib`

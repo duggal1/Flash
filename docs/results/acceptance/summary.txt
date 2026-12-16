@@ -1,0 +1,33 @@
+native_tests {"passed": 45, "failed": 0, "ignored": 0}
+minute-batches {"hits": 2000, "elapsed": 71428.523958, "verified_per_minute": 1680.0011165085818, "completed_in_first_minute_at_least": 1500}
+minute-batches_p50_ms_range [33.32287499999802, 33.40795799999978]
+minute-batches_p95_ms_range [35.640958999998475, 36.512792000000445]
+minute-batches_p99_ms_range [36.553750000000036, 50.66625000000022]
+label-minute {"hits": 2000, "elapsed": 69244.73912500001, "verified_per_minute": 1732.9836391379429, "completed_in_first_minute_at_least": 1500}
+label-minute_p50_ms_range [33.317165999999816, 33.402042000000165]
+label-minute_p95_ms_range [35.238374999998996, 36.28783400000066]
+label-minute_p99_ms_range [36.046749999999975, 38.81187500000124]
+six-tabs_ms {"n": 5, "sd": 791.4938, "p50": 326.476, "p95": 2287.363, "p99": 2287.363}
+six-tabs-final_ms {"n": 5, "sd": 183.7721, "p50": 245.784, "p95": 702.72, "p99": 702.72}
+prewarm_ready_ms {"n": 3, "sd": 1021.0599, "p50": 2817.0729, "p95": 4481.392, "p99": 4481.392}
+prewarm_probe_ms {"n": 30, "sd": 43.8023, "p50": 10.5029, "p95": 22.2673, "p99": 256.3184}
+prewarm_sum_rss_kib {"n": 3, "sd": 196557.6213, "p50": 783344, "p95": 843264, "p99": 843264}
+standby-final_ready_ms {"n": 3, "sd": 553.4521, "p50": 1654.6285, "p95": 2807.0002, "p99": 2807.0002}
+standby-final_probe_ms {"n": 30, "sd": 12.3179, "p50": 10.2439, "p95": 19.5937, "p99": 78.4849}
+standby-final_sum_rss_kib {"n": 3, "sd": 59657.4714, "p50": 727984, "p95": 792064, "p99": 792064}
+cases-initial_dispatch_us {"n": 500, "sd": 11.3812, "p50": 11, "p95": 15, "p99": 27}
+cases-initial_counts {"verified": 0, "unfinished": 0, "routes": {"Local": 56, "Free": 427, "Access": 1, "Pause": 1, "Wake": 1, "Mute": 1, "Stop": 2, "Dictate": 2, "Text": 6, "Task": 3}}
+release-cases_dispatch_us {"n": 500, "sd": 18.9002, "p50": 15, "p95": 42, "p99": 90}
+release-cases_counts {"verified": 0, "unfinished": 0, "routes": {"Free": 413, "Local": 63, "Access": 1, "Pause": 1, "Wake": 1, "Mute": 1, "Hush": 2, "Repeat": 2, "Stop": 2, "Status": 2, "Dictate": 2, "Text": 6, "Task": 3, "Help": 1}}
+final-cases_dispatch_us {"n": 500, "sd": 6.5349, "p50": 10, "p95": 13, "p99": 15}
+final-cases_counts {"verified": 0, "unfinished": 0, "routes": {"Free": 413, "Local": 63, "Access": 1, "Pause": 1, "Wake": 1, "Mute": 1, "Hush": 2, "Repeat": 2, "Stop": 2, "Status": 2, "Dictate": 2, "Text": 6, "Task": 3, "Help": 1}}
+micro_stop-parse_ns {"n": 1000, "sd": 70.403, "p50": 83, "p95": 125, "p99": 167}
+micro_five-goal-parse_ns {"n": 1000, "sd": 4184.1569, "p50": 3958, "p95": 6959, "p99": 10417}
+micro_vad-512_ns {"n": 1000, "sd": 14023.6708, "p50": 1583, "p95": 1667, "p99": 13542}
+final-micro_stop-parse_ns {"n": 1000, "sd": 46.4433, "p50": 42, "p95": 84, "p99": 125}
+final-micro_five-goal-parse_ns {"n": 1000, "sd": 404.36, "p50": 2750, "p95": 3042, "p99": 3417}
+final-micro_vad-512_ns {"n": 1000, "sd": 82.1103, "p50": 1667, "p95": 1667, "p99": 1708}
+single_session {"browser": "HeadlessChrome/160.0.8195.19", "framed": true, "attempts": 3597, "correct": 3597, "errors": 0, "ms": 60006.896208, "withinMinute": 3596, "verified_per_minute": 3596.5866198429926, "round_ms": {"mean": 16.68073578509874, "sd": 1.6378840105887216, "p50": 16.65654100000029, "p95": 19.82941700000083, "p99": 20.518624999996973}, "rust_ipc_ms": {"mean": 0.16666406533225056, "sd": 0.07600378175512117, "p50": 0.1428749999977299, "p95": 0.29054100000030303, "p99": 0.3890830000000278}, "mouse_and_verify_ms": {"mean": 16.123581613566863, "sd": 1.5905928542829035, "p50": 16.130583999998635, "p95": 19.333291000002646, "p99": 20.061792000000423}}
+standby_rss_kib {"n": 21, "sd": 382.5232, "p50": 286080, "p95": 286880, "p99": 287024}
+standby_average_cpu_percent_one_core 0.30040591974421865
+standby_cpu_percent_one_core {"n": 20, "sd": 0.462, "p50": 0.0, "p95": 1.0141, "p99": 1.0251}

@@ -1,0 +1,43 @@
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashVoice
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashInput
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashASR
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashVoice
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashInput
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/MacOS/FlashASR
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_asr_c.2.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_asr_c.2.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_speechlm.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_speechlm.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-blas.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-blas.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-base.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-base.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-metal.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-metal.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libllama.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libllama.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-cpu.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libggml-cpu.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libsherpa-onnx-c-api.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libsherpa-onnx-c-api.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_text_normalization.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_text_normalization.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libllama-common.0.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libllama-common.0.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_asr.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libnemo_speech_asr.dylib
+--prepared:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib
+--validated:/Users/harshitduggal/side-projects/Flash/Flash.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib
+Flash.app: valid on disk
+Flash.app: satisfies its Designated Requirement
+signature verified
+79836	Flash.app
+Flash.app/Contents/MacOS/Flash:
+Flash.app/Contents/MacOS/FlashASR:
+	@rpath/libnemo_speech_asr_c.2.dylib (compatibility version 2.0.0, current version 0.0.0)
+Flash.app/Contents/MacOS/FlashInput:
+	@rpath/libsherpa-onnx-c-api.dylib (compatibility version 0.0.0, current version 0.0.0)
+Flash.app/Contents/MacOS/FlashVoice:
+	@rpath/libsherpa-onnx-c-api.dylib (compatibility version 0.0.0, current version 0.0.0)

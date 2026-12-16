@@ -1,0 +1,23 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 1.86s
+     Running tests/early_mic.rs (engine/target/release/build/flash-engine/1b1860cc686ee1ab/out/early_mic-1b1860cc686ee1ab)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+
+thread 'capture_before_decoders_preserves_first_command' (8269739) panicked at tests/early_mic.rs:25:9:
+assertion `left != right` failed: microphone waits for inference {"id":0,"kind":"listen","value":{"ready":true}}
+  left: Bool(true)
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test capture_before_decoders_preserves_first_command ... FAILED
+
+failures:
+
+failures:
+    capture_before_decoders_preserves_first_command
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+error: test failed, to rerun pass `--test early_mic`

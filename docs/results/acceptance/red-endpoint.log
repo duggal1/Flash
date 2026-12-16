@@ -1,0 +1,24 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 3.73s
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 1 test
+test stationary_background_at_a_new_level_separates_nearby_commands ... FAILED
+
+failures:
+
+---- stationary_background_at_a_new_level_separates_nearby_commands stdout ----
+
+thread 'stationary_background_at_a_new_level_separates_nearby_commands' (8409207) panicked at tests/contracts.rs:280:13:
+assertion `left == right` failed: two utterances merged at 8000 Hz in 10 ms frames
+  left: 0
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    stationary_background_at_a_new_level_separates_nearby_commands
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test contracts`

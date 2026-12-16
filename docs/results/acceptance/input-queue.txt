@@ -1,0 +1,2 @@
+300 queue push + drain + check, microseconds p50 0.625 p95 1.208 p99 1.500
+PASS wrap, interleaving, invalidation, concurrent order

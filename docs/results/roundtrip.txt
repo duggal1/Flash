@@ -1,0 +1,13 @@
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=CPU
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+Load 92.98 ms
+hello.raw 14336 partial 3578.66 ms Uh
+hello.raw 16896 partial 3912.50 ms Uh hel
+hello.raw 19456 partial 4092.56 ms Uh hello
+hello.raw 22016 partial 4359.54 ms Uh hello, this
+hello.raw 24576 partial 4835.84 ms Uh hello, this is
+hello.raw 27136 partial 5180.02 ms Uh hello, this is
+hello.raw 29696 partial 5757.52 ms Uh hello, this is
+hello.raw 32256 partial 6236.69 ms Uh hello, this is Fla
+hello.raw 33280 final 6990.21 ms uh hello this is flash
+hello.raw total 6990.22 ms for 33280 samples

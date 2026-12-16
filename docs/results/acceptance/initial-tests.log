@@ -1,0 +1,53 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 1.99s
+     Running tests/commands.rs (engine/target/release/build/flash-engine/114c8114cccadaed/out/commands-114c8114cccadaed)
+
+running 7 tests
+test fan_out ... ok
+test literal_and_paused ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test independent_goal_count_and_worker_budget_are_separate ... FAILED
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+failures:
+
+---- independent_goal_count_and_worker_budget_are_separate stdout ----
+
+thread 'independent_goal_count_and_worker_budget_are_separate' (8205572) panicked at tests/commands.rs:173:13:
+assertion `left == right` failed: 9 x 1
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    independent_goal_count_and_worker_budget_are_separate
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test commands`
+     Running tests/reconnect.rs (engine/target/release/build/flash-engine/0197027525e56c87/out/reconnect-0197027525e56c87)
+
+running 1 test
+test missing_callbacks_restart_and_mute_cancels_retry ... FAILED
+
+failures:
+
+---- missing_callbacks_restart_and_mute_cancels_retry stdout ----
+
+thread 'missing_callbacks_restart_and_mute_cancels_retry' (8205580) panicked at tests/reconnect.rs:58:14:
+stalled active input was still marked live after 750 ms: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    missing_callbacks_restart_and_mute_cancels_retry
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.29s
+
+error: test failed, to rerun pass `--test reconnect`
+error: 2 targets failed:
+    `--test commands`
+    `--test reconnect`

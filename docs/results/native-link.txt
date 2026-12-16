@@ -1,0 +1,7 @@
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=CPU
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test warm_both ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.74s
+

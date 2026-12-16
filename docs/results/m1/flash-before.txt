@@ -1,0 +1,12 @@
+{"stage":"verify","role":"listen","ms":2303.47}
+{"stage":"verify","role":"speak","ms":8091.49}
+{"stage":"ear_open","ms":23143.42}
+{"stage":"ear_first_push","ms":1113.03}
+{"stage":"verify","role":"listen","ms":2202.88}
+{"stage":"verify","role":"speak","ms":7683}
+{"stage":"ear_open","ms":261.21}
+{"stage":"ear_first_push","ms":920.65}
+{"stage":"verify","role":"listen","ms":2191.18}
+{"stage":"verify","role":"speak","ms":7314.29}
+{"stage":"ear_open","ms":256.65}
+{"stage":"ear_first_push","ms":944.08}

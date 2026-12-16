@@ -1,0 +1,24 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 5.74s
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 1 test
+test grounded_controls_and_explicit_content_keep_distinct_authority ... FAILED
+
+failures:
+
+---- grounded_controls_and_explicit_content_keep_distinct_authority stdout ----
+
+thread 'grounded_controls_and_explicit_content_keep_distinct_authority' (8389945) panicked at tests/commands.rs:242:9:
+assertion `left == right` failed: click Export
+  left: Free("click Export")
+ right: Local("activate_label", "Export")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    grounded_controls_and_explicit_content_keep_distinct_authority
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test commands`

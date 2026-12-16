@@ -1,0 +1,25 @@
+{"ms":2555.467,"stage":"both"}
+{"event":{"id":0,"kind":"notice","value":"Stopped"},"id":"01","ms":1168.287375,"stage":"event"}
+{"expected":"Stop.","id":"01","stage":"asr","text":"stop"}
+{"event":{"id":0,"kind":"partial","value":"open sa"},"id":"02","ms":1407.641458,"stage":"event"}
+{"event":{"cmd":"direct","kind":"launch","value":"Safari"},"id":"02","ms":1585.989375,"stage":"event"}
+{"expected":"Open Safari.","id":"02","stage":"asr","text":"open safari"}
+{"event":{"id":0,"kind":"partial","value":"open not"},"id":"03","ms":1496.242125,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write"},"id":"03","ms":1929.418625,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"open notes and write down by mil"},"id":"03","ms":2526.327833,"stage":"event"}
+{"expected":"Open Notes and write down buy milk tomorrow.","id":"03","stage":"asr","text":"open notes and write down by mil to mor"}
+{"event":{"id":0,"kind":"partial","value":"what is the"},"id":"04","ms":1454.402375,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"what is the capital of"},"id":"04","ms":2013.259083,"stage":"event"}
+{"expected":"What is the capital of France?","id":"04","stage":"asr","text":"what is the capital of france"}
+{"event":{"id":0,"kind":"partial","value":"approved"},"id":"05","ms":1672.8070420000001,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"approvedo"},"id":"05","ms":1982.407125,"stage":"event"}
+{"expected":"Approve two zero five.","id":"05","stage":"asr","text":"approvedo five"}
+{"event":{"id":0,"kind":"partial","value":"scroll"},"id":"06","ms":1380.3126670000001,"stage":"event"}
+{"event":{"cmd":"direct","kind":"key","value":"page down"},"id":"06","ms":1471.9658749999999,"stage":"event"}
+{"expected":"Scroll down.","id":"06","stage":"asr","text":"scroll down"}
+{"event":{"id":0,"kind":"partial","value":"tight"},"id":"07","ms":1375.688583,"stage":"event"}
+{"expected":"Type hello world.","id":"07","stage":"asr","text":"tight hello world"}
+{"event":{"id":0,"kind":"partial","value":"summarize"},"id":"08","ms":1371.960875,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"summarize the window"},"id":"08","ms":1927.607916,"stage":"event"}
+{"event":{"id":0,"kind":"partial","value":"summarize the window in front of"},"id":"08","ms":2524.4865,"stage":"event"}
+{"expected":"Summarize the window in front of me.","id":"08","stage":"asr","text":"summarize the window in front of me"}

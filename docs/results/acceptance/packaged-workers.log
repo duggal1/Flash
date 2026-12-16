@@ -1,0 +1,8 @@
+FlashInput handshake b'\x00\x00\x00\x00' ms 2315.611792000709
+FlashInput exit 0 bytes 9 reply b'\x05\x00\x00\x00 stop'
+FlashVoice handshake b'\x00\x00\x00\x00' ms 1724.758500000462
+FlashVoice exit 0 bytes 68656 reply b'@\x06\x00\x00\x90,\xd8\xb8\xe9\x1f\xef\xb7X\x7f\xfc'
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+FlashASR handshake b'\x00\x00\x00\x00' ms 937.2542500204872
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+FlashASR exit 0 bytes 8 reply b'\x04\x00\x00\x00stop'

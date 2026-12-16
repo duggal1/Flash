@@ -1,0 +1,18 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> flash-mac@0.1.0 test
+> node --test tests/*.test.mjs
+
+✔ Bayer threshold covers every bin once (4.904528ms)
+✔ Sky stays within the palette at all tested times (34.881504ms)
+✔ All four cursor paths have closed geometry and generated Swift output (0.766958ms)
+✔ Model downloads are pinned by immutable revision and digest (0.556343ms)
+✔ Paired benchmark rejects unmatched or duplicated results and charges failures (1.901766ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 364.616853

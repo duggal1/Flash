@@ -1,0 +1,12 @@
+Flash.app: valid on disk
+Flash.app: satisfies its Designated Requirement
+79800	Flash.app
+total 13552
+-rwxr-xr-x@ 1 harshitduggal  staff  6820096 Dec 16 22:00 Flash
+-rwxr-xr-x@ 1 harshitduggal  staff    35920 Dec 16 22:00 FlashASR
+-rwxr-xr-x@ 1 harshitduggal  staff    36912 Dec 16 22:00 FlashInput
+-rwxr-xr-x@ 1 harshitduggal  staff    36000 Dec 16 22:00 FlashVoice
+91fc285e328f234c7f3d29a3e25475ece3ababedcba5d3cd05c920ba19915c28  Flash.app/Contents/MacOS/Flash
+470388dc3649ff9991fff9652570493ca262fb600c3ca4a89354fed16626836c  Flash.app/Contents/MacOS/FlashASR
+454ec85b0e4037596a6e23d5e4e012d5dcc3bd912c8ba85c1b3082f6d154db06  Flash.app/Contents/MacOS/FlashInput
+0fc8195888a5f60f31010fb17c66ce1c5c7fa42575369edb3ce2ff2c208db712  Flash.app/Contents/MacOS/FlashVoice

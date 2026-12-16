@@ -1,0 +1,23 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> src/supervisor.rs:387:22
+    |
+387 |                     .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some(change(v)))
+    |                      ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+387 -                     .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some(change(v)))
+387 +                     .try_update(Ordering::AcqRel, Ordering::Acquire, |v| Some(change(v)))
+    |
+
+warning: `flash-engine` (lib) generated 1 warning (run `cargo fix --lib -p flash-engine` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 5.29s
+     Running tests/voice_controls.rs (engine/target/release/build/flash-engine/fb365fc75c73e3df/out/voice_controls-fb365fc75c73e3df)
+
+running 1 test
+test voice_changes_are_local_and_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

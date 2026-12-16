@@ -1,0 +1,48 @@
+id,REPORT.md line,reference behavior,Flash decision
+F1,30,"Open from the main window button, Dock icon, global shortcut ⌥Space",Dock launch and monitored shortcut
+F2,31,Overlay at top center; drag to the top corners,"Native draggable capsule, no corner snap"
+F3,32,Shortcut again or hover X minimizes,Open only
+F4,33,"Dock menu: Send Feedback, Quit","Standard app quit, no feedback menu"
+F5,34,"First-run setup: Screen Recording, Accessibility, Microphone, shortcut","Mic and Accessibility on demand, no screen recording"
+F6,35,Type requests,React composer
+F7,36,Speak requests; acts before you finish,Review transcript first
+F8,37,⌘D toggles Voice and Typing,Command-D from composer
+F9,38,Mute or unmute; click the waveform to stop listening,Mic button and Stop All
+F10,39,Steer while working; type while other apps have focus,"Independent jobs, no nonactivating editor"
+F11,40,"See, click, double/right-click, drag, type, keys, scroll, open apps","AX press, insert, scroll, launch, layout only"
+F12,41,"Own visible, animated cursor",Native overlay with four supplied paths
+F13,42,"Guide mode: point, circle, explain without clicking","Point by AX ID, no outline/circle"
+F14,43,"Text, arrows, circles, checklists that tick off; clear; hover X",Deferred
+F15,44,On-screen text and color/background changes,Accent and appearance only
+F16,45,Pause for review before sensitive actions,All Control mutations reviewed
+F17,46,User input wins; resumes after you stop,"Invalidate on input, no automatic resume"
+F18,47,Stop button,Task and global Stop
+F19,48,Esc twice within 1 s stops,Single Escape
+F20,49,Shortcut closes the session,Deferred
+F21,50,Custom instructions,Personality field
+F22,51,"Mouse speed: Deliberate, Balanced, Fast",Travel multiplier
+F23,52,Model speed: Default or Fastest,Deferred
+F24,53,Keep focus in Altitude,Foreground through approval except guide/launch
+F25,54,Memory plus reset,Preference reset only
+F26,55,Change the shortcut,Deferred
+F27,56,Usage notice and pause prompt (Continue / Return),"Fixed step limit, no token metering"
+F30,57,Activity log,Session task list
+F32,58,Conversations,No chat archive
+F33,59,Remembered preferences listed and editable,Editable instructions only
+F35,60,Listens as soon as the overlay opens; clicking it switches to typing,Opt-in only
+F36,61,Speech model bundled in the app,External weights by request
+F34,62,"Main window opens at launch, from the Dock and with ⌘0",Standard launch and Cmd-L
+F31,63,Permission helper,Native access tile and Show in Finder
+F28,64,Live status text in the pill,Native transient status
+F37,65,Reopens itself when System Settings quits it (Screen Recording change),Deferred
+F38,66,Default shortcut ⌥Space,Option-Command-F instead
+F29,67,No screen images or audio stored; listens only while active,"RAM only, mic toggled independently"
+S1,106,Pill shows a short task title for the whole task,Short current stage
+S2,107,"Replies as dark on-screen capsules, last 3 stacked, dot while working",Main view only
+S3,108,"Restyle replies: color, background, size",Accent only
+S4,109,Freehand drawing (`path`: one drag through many points),Deferred
+S5,110,Hold keys for games (`hold`),Deferred
+S6,111,"Arrange windows (`window`: app, x, y, w, h via Accessibility)","Left, right, full"
+S7,112,Speak replies aloud (Kokoro),Native Caramel path
+S8,113,Several standing tasks in one session,Independent workers
+S9,114,Act on a second display,"Quartz positions, no tested cross-display continuity"

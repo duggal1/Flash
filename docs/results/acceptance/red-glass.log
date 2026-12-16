@@ -1,0 +1,40 @@
+npm notice run flash-mac@0.1.0 test
+npm notice run node --test tests/*.test.mjs
+✔ the native pill receives meter events without a WebKit round trip (1.202542ms)
+✖ glass and control rendering do not request native blur or SwiftUI (1.364375ms)
+✔ The window has no borders, outlines or purple (0.918541ms)
+✔ The window stays one small panel without a dashboard (0.756958ms)
+✔ All four cursor paths have closed geometry and generated Swift output (0.808916ms)
+✔ Model downloads are pinned by immutable revision and digest (0.951459ms)
+✔ Paired benchmark rejects unmatched or duplicated results and charges failures (0.375084ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69.291792
+
+✖ failing tests:
+
+test at tests/bridge.test.mjs:16:1
+✖ glass and control rendering do not request native blur or SwiftUI (1.364375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///Users/harshitduggal/side-projects/Flash/tests/bridge.test.mjs:19:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

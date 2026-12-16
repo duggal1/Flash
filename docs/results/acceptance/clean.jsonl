@@ -1,0 +1,9 @@
+{"ms":5098.583084000001,"profile":"clean","stage":"both"}
+{"expected":"Stop.","id":"01","stage":"asr","text":""}
+{"expected":"Open Safari.","id":"02","stage":"asr","text":""}
+{"expected":"Open Notes and write down buy milk tomorrow.","id":"03","stage":"asr","text":""}
+{"expected":"What is the capital of France?","id":"04","stage":"asr","text":""}
+{"expected":"Approve two zero five.","id":"05","stage":"asr","text":""}
+{"expected":"Scroll down.","id":"06","stage":"asr","text":""}
+{"expected":"Type hello world.","id":"07","stage":"asr","text":""}
+{"expected":"Summarize the window in front of me.","id":"08","stage":"asr","text":""}

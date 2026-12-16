@@ -1,0 +1,54 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 2.94s
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 9 tests
+
+thread 'requests_for_navigation_are_not_literal_app_names' (8366821) panicked at tests/commands.rs:215:9:
+assertion `left == right` failed: Open a new tab
+  left: Local("launch", "a new tab")
+ right: Local("key", "new tab")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test fan_out ... ok
+test literal_and_paused ... ok
+test spoken_controls ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test requests_for_navigation_are_not_literal_app_names ... FAILED
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+failures:
+
+failures:
+    requests_for_navigation_are_not_literal_app_names
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test commands`
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 3 tests
+
+thread 'six_independent_destinations_share_one_utterance' (8366885) panicked at tests/parallel.rs:156:13:
+assertion `left == right` failed: {"id":1,"kind":"begin","value":{"agent":1,"count":1,"goal":"Could you open Chrome, Notes, Safari, Calendar, Maps and Music for me","group":2,"mode":"route"}}
+  left: String("route")
+ right: "control"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test six_independent_destinations_share_one_utterance ... FAILED
+test five_launches_from_one_sentence_do_not_consult_a_planner ... ok
+five fixture children finished in 1.009036958s
+test four_independent_workers_join_before_dependent_fifth ... ok
+
+failures:
+
+failures:
+    six_independent_destinations_share_one_utterance
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+error: test failed, to rerun pass `--test parallel`
+error: 2 targets failed:
+    `--test commands`
+    `--test parallel`

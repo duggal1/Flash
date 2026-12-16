@@ -1,0 +1,24 @@
+01 0 Stop. -> sto
+01 160 Stop. -> stop
+01 320 Stop. -> stop
+02 0 Open Safari. -> open safa
+02 160 Open Safari. -> open safari
+02 320 Open Safari. -> open safari
+03 0 Open Notes and write down buy milk tomorrow. -> open notes and write down by milk tomorrow
+03 160 Open Notes and write down buy milk tomorrow. -> open notes and write down by milk tomorrow
+03 320 Open Notes and write down buy milk tomorrow. -> open notes and write down by milk tomorrow
+04 0 What is the capital of France? -> what is the capital of france
+04 160 What is the capital of France? -> what is the capital of france
+04 320 What is the capital of France? -> what is the capital of france
+05 0 Approve two zero five. -> approved two zero five
+05 160 Approve two zero five. -> approved two zero five
+05 320 Approve two zero five. -> approved two zero five
+06 0 Scroll down. -> scroll down
+06 160 Scroll down. -> scroll down
+06 320 Scroll down. -> scroll down
+07 0 Type hello world. -> type hello world
+07 160 Type hello world. -> type hello world
+07 320 Type hello world. -> type hello world
+08 0 Summarize the window in front of me. -> summarize the window in front of me
+08 160 Summarize the window in front of me. -> summarize the window in front of me
+08 320 Summarize the window in front of me. -> summarize the window in front of me

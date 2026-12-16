@@ -1,0 +1,25 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 6.44s
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 17 tests
+test ambiguous_labels_even_with_unique_ids ... ok
+test cancel_between_grant_and_dispatch ... ok
+test five_agents_and_control ... ok
+test limits_and_bad_paths ... ok
+test duplicate_scene_id_rejected ... ok
+test invalid_protocol_never_dispatches ... ok
+test no_private_reference_in_prompt ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test speech_precedes_action_and_end ... ok
+test soft_onset_and_quiet_tail ... ok
+test stale_action ... ok
+test split_every_boundary ... ok
+test exact_cache_digest ... ok
+test ambient_broadband_noise_does_not_issue_a_false_barge_in ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+test stationary_background_at_a_new_level_separates_nearby_commands ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

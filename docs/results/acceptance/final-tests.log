@@ -1,0 +1,178 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 10.47s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 8 tests
+test runtime::supervisor::review_tests::an_embedded_approval_cannot_consume_an_existing_review ... ok
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test runtime::supervisor::review_tests::buffered_audio_cannot_approve_future_reviews ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+test runtime::batch::tests::every_dependency_points_backwards ... ok
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+test runtime::grounding::tests::unique_in_every_position_and_never_guess_across_roles ... ok
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+Decoder worker exit: Ok(ExitStatus(unix_wait_status(9)))
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.79s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 10 tests
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test grounded_controls_and_explicit_content_keep_distinct_authority ... ok
+test fan_out ... ok
+test literal_and_paused ... ok
+test requests_for_navigation_are_not_literal_app_names ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 17 tests
+test cancel_between_grant_and_dispatch ... ok
+test ambiguous_labels_even_with_unique_ids ... ok
+test limits_and_bad_paths ... ok
+test duplicate_scene_id_rejected ... ok
+test invalid_protocol_never_dispatches ... ok
+test five_agents_and_control ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test no_private_reference_in_prompt ... ok
+test soft_onset_and_quiet_tail ... ok
+test stale_action ... ok
+test speech_precedes_action_and_end ... ok
+test split_every_boundary ... ok
+test exact_cache_digest ... ok
+test ambient_broadband_noise_does_not_issue_a_false_barge_in ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+test stationary_background_at_a_new_level_separates_nearby_commands ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/early_mic.rs (engine/target/release/build/flash-engine/8c978a51c760d31f/out/early_mic-8c978a51c760d31f)
+
+running 1 test
+350.083µs {"id":0,"kind":"capture","value":"preparing"}
+435.542µs {"cmd":"mic","on":true}
+mock capture requested in 443.292µs
+4.267958ms {"id":0,"kind":"listen","value":{"done":0,"downloading":false,"total":136883520}}
+4.284083ms {"id":0,"kind":"mic","value":true}
+18.089333ms {"id":0,"kind":"listen","value":{"done":3955863,"downloading":false,"total":136883520}}
+326.578458ms {"id":0,"kind":"mic","value":false}
+326.618792ms {"id":0,"kind":"notice","value":"Microphone disconnected. Reconnecting…"}
+326.625792ms {"cmd":"mic","on":true}
+1.076703667s {"id":0,"kind":"listen","value":{"done":135463442,"downloading":false,"total":136883520}}
+1.084944167s {"id":0,"kind":"listen","value":{"done":136871624,"downloading":false,"total":136883520}}
+1.085682583s {"id":0,"kind":"listen","value":{"done":136883520,"downloading":false,"total":136883520}}
+1.085694792s {"id":0,"kind":"listen","value":{"loading":true}}
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+1.529718s {"id":0,"kind":"mic","value":false}
+1.529865833s {"id":0,"kind":"notice","value":"Microphone disconnected. Reconnecting…"}
+1.529929958s {"cmd":"mic","on":true}
+1.652675458s {"id":0,"kind":"prepared","value":"Nemotron"}
+1.65273025s {"id":0,"kind":"recognizer","value":"Nemotron"}
+1.652740042s {"id":0,"kind":"listen","value":{"ready":true}}
+1.652756542s {"cmd":"silence"}
+1.853102875s {"id":0,"kind":"partial","value":"Sto"}
+1.94904325s {"id":0,"kind":"transcript","value":"stop"}
+1.949123333s {"cmd":"silence"}
+1.949141708s {"id":0,"kind":"dictating","value":false}
+1.949159292s {"cmd":"hide"}
+1.949173s {"id":0,"kind":"notice","value":"Stopped"}
+test capture_before_decoders_preserves_first_command ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.95s
+
+     Running tests/linked.rs (engine/target/release/build/flash-engine/485ca7d62affc74b/out/linked-485ca7d62affc74b)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test warm_both ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+
+     Running tests/live_input.rs (engine/target/release/build/flash-engine/41287237a68e2463/out/live_input-41287237a68e2463)
+
+running 1 test
+11.673917ms {"id":0,"kind":"listen","value":{"done":3955863,"downloading":false,"total":136883520}}
+325.046083ms {"id":0,"kind":"mic","value":false}
+325.075083ms {"id":0,"kind":"notice","value":"Microphone disconnected. Reconnecting…"}
+325.081083ms {"cmd":"mic","on":true}
+983.495292ms {"id":0,"kind":"listen","value":{"done":135463442,"downloading":false,"total":136883520}}
+986.144625ms {"id":0,"kind":"listen","value":{"done":136871624,"downloading":false,"total":136883520}}
+987.352375ms {"id":0,"kind":"listen","value":{"done":136883520,"downloading":false,"total":136883520}}
+987.404833ms {"id":0,"kind":"listen","value":{"loading":true}}
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+1.489676042s {"id":0,"kind":"prepared","value":"Nemotron"}
+1.489713958s {"id":0,"kind":"recognizer","value":"Nemotron"}
+1.489722333s {"id":0,"kind":"listen","value":{"ready":true}}
+1.529584542s {"id":0,"kind":"mic","value":false}
+1.529657125s {"id":0,"kind":"notice","value":"Microphone disconnected. Reconnecting…"}
+1.529676667s {"cmd":"mic","on":true}
+1.677789875s {"id":0,"kind":"partial","value":"Sto"}
+1.767188583s {"id":0,"kind":"transcript","value":"stop"}
+1.767299583s {"id":0,"kind":"dictating","value":false}
+1.767361458s {"id":0,"kind":"notice","value":"Stopped"}
+test pcm_reaches_stop_without_a_webview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.78s
+
+     Running tests/parallel.rs (engine/target/release/build/flash-engine/f6b248fb721ad959/out/parallel-f6b248fb721ad959)
+
+running 3 tests
+six fixture responses in 372.833µs
+test five_launches_from_one_sentence_do_not_consult_a_planner ... ok
+test six_independent_destinations_share_one_utterance ... ok
+five fixture children finished in 70.287459ms
+test four_independent_workers_join_before_dependent_fifth ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/reconnect.rs (engine/target/release/build/flash-engine/73e98845621c11a9/out/reconnect-73e98845621c11a9)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test missing_callbacks_restart_and_mute_cancels_retry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.53s
+
+     Running tests/supervisor.rs (engine/target/release/build/flash-engine/a16f5adc8c6ee60c/out/supervisor-a16f5adc8c6ee60c)
+
+running 1 test
+Nine fixture workers executing at 39.823333ms
+Other eight cancelled in 29.178042ms
+test speech_starts_nine_workers_interrupts_one_and_cancels_the_rest ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/voice_controls.rs (engine/target/release/build/flash-engine/fb365fc75c73e3df/out/voice_controls-fb365fc75c73e3df)
+
+running 1 test
+test voice_changes_are_local_and_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/wire.rs (engine/target/release/build/flash-engine/28d7b3ace8cba968/out/wire-28d7b3ace8cba968)
+
+running 1 test
+test concurrent_provider_pipes_and_interrupt ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+   Doc-tests flash_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

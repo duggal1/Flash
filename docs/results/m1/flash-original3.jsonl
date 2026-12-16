@@ -1,0 +1,13 @@
+{"ready_ms":2803.504625,"stage":"listen","verify_ms":2496.39325}
+{"ready_ms":9926.118750000001,"stage":"speak","verify_ms":9791.651999999998}
+{"audio_ms":699,"decode_ms":746.094417,"expected":"Stop.","final_ms":138.840541,"id":"01","partial_input_ms":580,"stage":"asr","text":"stop"}
+{"audio_ms":1119,"decode_ms":412.18570900000003,"expected":"Open Safari.","final_ms":98.757542,"id":"02","partial_input_ms":740,"stage":"asr","text":"open safari"}
+{"audio_ms":2489,"decode_ms":984.546708,"expected":"Open Notes and write down buy milk tomorrow.","final_ms":144.59983300000002,"id":"03","partial_input_ms":580,"stage":"asr","text":"open notes and write down by milk tomorrow"}
+{"audio_ms":1813,"decode_ms":820.216875,"expected":"What is the capital of France?","final_ms":194.603,"id":"04","partial_input_ms":420,"stage":"asr","text":"what is the capital of france"}
+{"first_ms":1402.2416660000001,"run":0,"samples":69120,"stage":"tts","total_ms":3192.178166}
+{"audio_ms":1598,"decode_ms":604.13425,"expected":"Approve two zero five.","final_ms":97.046542,"id":"05","partial_input_ms":580,"stage":"asr","text":"approve two zero five"}
+{"audio_ms":989,"decode_ms":560.4679169999999,"expected":"Scroll down.","final_ms":183.64891699999998,"id":"06","partial_input_ms":420,"stage":"asr","text":"scroll down"}
+{"audio_ms":1242,"decode_ms":551.9757079999999,"expected":"Type hello world.","final_ms":102.412542,"id":"07","partial_input_ms":740,"stage":"asr","text":"taipello world"}
+{"audio_ms":2115,"decode_ms":946.060667,"expected":"Summarize the window in front of me.","final_ms":156.687292,"id":"08","partial_input_ms":580,"stage":"asr","text":"summarize the window in front of me"}
+{"first_ms":616.811916,"run":1,"samples":69120,"stage":"tts","total_ms":2460.025208}
+{"first_ms":524.9300420000001,"run":2,"samples":69120,"stage":"tts","total_ms":1854.240292}

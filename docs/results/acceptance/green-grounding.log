@@ -1,0 +1,34 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 8.48s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/285bcb60a8f87e99/out/flash_engine-285bcb60a8f87e99)
+
+running 8 tests
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+test runtime::supervisor::review_tests::an_embedded_approval_cannot_consume_an_existing_review ... ok
+test runtime::supervisor::review_tests::buffered_audio_cannot_approve_future_reviews ... ok
+test runtime::supervisor::review_tests::bare_decision_is_local_unique_and_single_use ... ok
+test runtime::batch::tests::every_dependency_points_backwards ... ok
+test commands::lists::partial_lists_cannot_grant_new_authority ... ok
+test runtime::grounding::tests::unique_in_every_position_and_never_guess_across_roles ... ok
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test runtime::recognition::tests::worker_death_discards_interrupted_speech_and_reopens_at_boundary ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.97s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/b6347db2c1f31706/out/commands-b6347db2c1f31706)
+
+running 10 tests
+test explicit_chrome_search_uses_the_requested_browser ... ok
+test literal_and_paused ... ok
+test fan_out ... ok
+test grounded_controls_and_explicit_content_keep_distinct_authority ... ok
+test requests_for_navigation_are_not_literal_app_names ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

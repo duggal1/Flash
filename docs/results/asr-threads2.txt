@@ -1,0 +1,21 @@
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=CPU
+Load 115.06 ms
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+en_stop.raw 8405 final 6298.15 ms stop
+en_stop.raw total 6298.16 ms for 8405 samples
+en_open_type.raw 9216 partial 2251.76 ms Open
+en_open_type.raw 11776 partial 2759.59 ms Open
+en_open_type.raw 14336 partial 3241.58 ms Open the
+en_open_type.raw 16896 partial 3790.09 ms Open the notes
+en_open_type.raw 19456 partial 4572.94 ms Open the notes
+en_open_type.raw 22016 partial 5763.57 ms Open the notes fix
+en_open_type.raw 24576 partial 6252.51 ms Open the notes fixture
+en_open_type.raw 27136 partial 6593.34 ms Open the notes fixture
+en_open_type.raw 29696 partial 6905.97 ms Open the notes fixture and
+en_open_type.raw 32256 partial 7161.79 ms Open the notes fixture and tie
+en_open_type.raw 34816 partial 7516.70 ms Open the notes fixture and tie
+en_open_type.raw 35001 final 8908.59 ms open the notes fixture and tie pello
+en_open_type.raw total 8908.61 ms for 35001 samples
+en_fast.raw total 4370.38 ms for 14016 samples
+silence.raw total 9165.53 ms for 24000 samples
+cough.raw total 4121.28 ms for 21600 samples

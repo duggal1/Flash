@@ -1,0 +1,24 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 3.28s
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/f4ff8df46e18537b/out/contracts-f4ff8df46e18537b)
+
+running 1 test
+test ambient_broadband_noise_does_not_issue_a_false_barge_in ... FAILED
+
+failures:
+
+---- ambient_broadband_noise_does_not_issue_a_false_barge_in stdout ----
+
+thread 'ambient_broadband_noise_does_not_issue_a_false_barge_in' (8411927) panicked at tests/contracts.rs:301:13:
+assertion `left == right` failed: false barge-in at 8000
+  left: Start
+ right: Quiet
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ambient_broadband_noise_does_not_issue_a_false_barge_in
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test contracts`

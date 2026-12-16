@@ -1,0 +1,9 @@
+Flash.app: code has no resources but signature indicates they must be present
+79872	Flash.app
+Flash.app/Contents/MacOS/Flash:
+Flash.app/Contents/MacOS/FlashASR:
+	@rpath/libnemo_speech_asr_c.2.dylib (compatibility version 2.0.0, current version 0.0.0)
+Flash.app/Contents/MacOS/FlashInput:
+	@rpath/libsherpa-onnx-c-api.dylib (compatibility version 0.0.0, current version 0.0.0)
+Flash.app/Contents/MacOS/FlashVoice:
+	@rpath/libsherpa-onnx-c-api.dylib (compatibility version 0.0.0, current version 0.0.0)

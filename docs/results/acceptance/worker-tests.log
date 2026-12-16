@@ -1,0 +1,90 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 33.13s
+     Running unittests src/lib.rs (engine/target/release/build/flash-engine/e3dab7212ab2a8da/out/flash_engine-e3dab7212ab2a8da)
+
+running 1 test
+test voice::metal::tests::bounded_frames_reject_truncation_and_invalid_utf8 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/commands.rs (engine/target/release/build/flash-engine/114c8114cccadaed/out/commands-114c8114cccadaed)
+
+running 7 tests
+test fan_out ... ok
+test independent_goal_count_and_worker_budget_are_separate ... ok
+test literal_and_paused ... ok
+test spoken_controls ... ok
+test spoken_launch_variants_preserve_intent ... ok
+test patch_stays_separate ... ok
+test digit_sequences_round_trip ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/contracts.rs (engine/target/release/build/flash-engine/0824b3a0ce14d63c/out/contracts-0824b3a0ce14d63c)
+
+running 15 tests
+test duplicate_scene_id_rejected ... ok
+test cancel_between_grant_and_dispatch ... ok
+test ambiguous_labels_even_with_unique_ids ... ok
+test five_agents_and_control ... ok
+test invalid_protocol_never_dispatches ... ok
+test limits_and_bad_paths ... ok
+test no_private_reference_in_prompt ... ok
+test prior_answers_cannot_grant_control ... ok
+test scope_is_independent_of_provider ... ok
+test soft_onset_and_quiet_tail ... ok
+test speech_precedes_action_and_end ... ok
+test exact_cache_digest ... ok
+test split_every_boundary ... ok
+test stale_action ... ok
+test stationary_noise_does_not_hold_the_microphone_open ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/linked.rs (engine/target/release/build/flash-engine/be8a364e7b63349d/out/linked-be8a364e7b63349d)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test warm_both ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.89s
+
+     Running tests/live_input.rs (engine/target/release/build/flash-engine/aa3ea8ce22a14b5d/out/live_input-aa3ea8ce22a14b5d)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test pcm_reaches_stop_without_a_webview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
+     Running tests/reconnect.rs (engine/target/release/build/flash-engine/0197027525e56c87/out/reconnect-0197027525e56c87)
+
+running 1 test
+[asr] model=nemotron-3.5-asr-streaming-0.6b.q8_0 head=rnnt backend=MTL0
+[asr] mode=streaming head=rnnt left=56 center=1 right=1 attention=58 encoder-frames step=160ms
+test missing_callbacks_restart_and_mute_cancels_retry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.76s
+
+     Running tests/supervisor.rs (engine/target/release/build/flash-engine/c2077d436711df61/out/supervisor-c2077d436711df61)
+
+running 1 test
+test speech_starts_nine_workers_interrupts_one_and_cancels_the_rest ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/wire.rs (engine/target/release/build/flash-engine/7c19a3c47eb489ba/out/wire-7c19a3c47eb489ba)
+
+running 1 test
+test concurrent_provider_pipes_and_interrupt ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+   Doc-tests flash_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

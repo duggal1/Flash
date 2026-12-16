@@ -1,0 +1,25 @@
+   Compiling flash-engine v0.1.0 (/Users/harshitduggal/side-projects/Flash/engine)
+    Finished `release` profile [optimized] target(s) in 2.13s
+     Running tests/voice_controls.rs (engine/target/release/build/flash-engine/fb365fc75c73e3df/out/voice_controls-fb365fc75c73e3df)
+
+running 1 test
+test voice_changes_are_local_and_bounded ... FAILED
+
+failures:
+
+---- voice_changes_are_local_and_bounded stdout ----
+
+thread 'voice_changes_are_local_and_bounded' (8395762) panicked at tests/voice_controls.rs:27:9:
+turn spoken replies off: [Object {"id": Number(1), "kind": String("begin"), "value": Object {"agent": Number(1), "count": Number(1), "goal": String("turn spoken replies off"), "group": Number(2), "mode": String("route")}}]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (8395764) panicked at tests/voice_controls.rs:8:42:
+called `Result::unwrap()` on an `Err` value: PoisonError { .. }
+
+
+failures:
+    voice_changes_are_local_and_bounded
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test voice_controls`

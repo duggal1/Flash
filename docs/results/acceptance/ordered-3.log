@@ -1,0 +1,26 @@
+Trying to load the allocator multiple times. This is *not* supported.
+[22955:8372866:1216/214409.597225:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:188] Attempting to show IPH IPH_BatterySaverMode before browser initialization complete; IPH will not be shown.
+[22960:8372917:1216/214409.614568:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[22960:8372976:1216/214409.614995:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[22960:8372917:1216/214409.615264:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[22960:8372976:1216/214409.618170:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[22960:8372917:1216/214409.619174:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+[22960:8372976:1216/214409.619504:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+verified 100 elapsed 235.728458
+verified 200 elapsed 348.6820000000001
+verified 300 elapsed 453.61108300000006
+verified 400 elapsed 561.2171250000001
+verified 500 elapsed 676.3358329999999
+[22960:8372976:1216/214410.333114:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 108 is too big.
+[22960:8372976:1216/214410.366654:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 101 is too big.
+[22960:8372976:1216/214410.401749:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 102 is too big.
+verified 600 elapsed 774.8242909999999
+[22960:8372976:1216/214410.466402:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 105 is too big.
+[22960:8372976:1216/214410.499653:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 105 is too big.
+verified 700 elapsed 873.3259579999999
+[22960:8372976:1216/214410.599797:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 105 is too big.
+verified 800 elapsed 978.882625
+[22960:8372976:1216/214410.666637:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 108 is too big.
+[22960:8372976:1216/214410.699867:ERROR:ui/latency/latency_info.cc:92] CompositorFrameSinkSupport::MaybeSubmitCompositorFrame, LatencyInfo vector size 105 is too big.
+verified 900 elapsed 1082.1812909999999
+verified 1000 elapsed 1206.354541

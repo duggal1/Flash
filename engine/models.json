@@ -1,0 +1,38 @@
+[
+  {
+    "role": "listen",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/decoder.int8.onnx",
+    "size": 3955863,
+    "sha256": "76eec598da07c204747a859a723b99077ef0bbdc19ef4b3f51eb43275662475d"
+  },
+  {
+    "role": "listen",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/encoder.int8.onnx",
+    "size": 131507579,
+    "sha256": "8b982c67b45e3b735d3fee49a4fea525b3149b450ba437f4c8a933f4aa6744c0"
+  },
+  {
+    "role": "listen",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/joiner.int8.onnx",
+    "size": 1408182,
+    "sha256": "67f4291dc170fd06b3695a8511f5199fd5965ee3c77cfbd59afc10e145f173f2"
+  },
+  {
+    "role": "listen",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/tokens.txt",
+    "size": 11896,
+    "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/csukuangfj/vits-piper-en_US-lessac-low/resolve/7f5edb341cadf35daab356f857ed5ae8545d22bf/en_US-lessac-low.onnx",
+    "size": 63201425,
+    "sha256": "7552bd58d49baaee47628e945f5045b6876a6af0aa3bb5605efcaa755ea9640f"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/csukuangfj/vits-piper-en_US-ryan-low/resolve/abe831a9c18fda101bc36a376347e4aaa9ee44af/en_US-ryan-low.onnx",
+    "size": 63104657,
+    "sha256": "2ad52f13bf0cbfa3bf0cc9afbab91e71485a6a3f6aee507cbc6c2c753b30d0d1"
+  }
+]

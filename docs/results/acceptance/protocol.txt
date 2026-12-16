@@ -1,0 +1,1 @@
+Hypothesis: CPU-first Nemotron with background Metal initialization avoids cold shader stalls, preserves the English transcript and shortens time to first final. Compare model readiness, first decode, resident decode, typed outcomes and first PCM. Shared M1, concurrent load.

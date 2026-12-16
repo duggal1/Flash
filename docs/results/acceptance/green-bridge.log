@@ -1,0 +1,16 @@
+npm notice run flash-mac@0.1.0 test
+npm notice run node --test tests/*.test.mjs
+✔ the native pill receives meter events without a WebKit round trip (2.152875ms)
+✔ The window has no borders, outlines or purple (2.536542ms)
+✔ The window stays one small panel without a dashboard (1.580375ms)
+✔ All four cursor paths have closed geometry and generated Swift output (0.970584ms)
+✔ Model downloads are pinned by immutable revision and digest (0.50175ms)
+✔ Paired benchmark rejects unmatched or duplicated results and charges failures (0.475542ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 76.457916
