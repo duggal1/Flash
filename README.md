@@ -24,7 +24,7 @@ I built Flash for people who need to use a Mac without reaching for a mouse or k
 
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)
 
-- **Local** — Speech recognition, voice synthesis, emergency controls and desktop actions run on your Mac.
+- **Local** — [Moonshine Streaming Medium INT8](https://huggingface.co/moonshine-ai/moonshine-streaming-medium) recognition, Phonon voice synthesis, emergency controls and desktop actions run on your Mac.
 - **Remote** — Claude Haiku 5.5 is the default for new installations. Every ordinary request, including repeats, sends text and recent context to the selected planner. It can also receive screen text and images. Auto can fall back to Codex.
 - **Parallel** — Up to six tasks can plan at once. They share the mouse and keyboard.
 
@@ -49,7 +49,7 @@ bash scripts/mac.sh
 open Flash.app
 ```
 
-First launch downloads about 1 GB of checksum-verified speech models. Follow setup to grant microphone, Accessibility and Screen Recording permissions. Try **“Open Safari”** first.
+First launch downloads about 335 MB of checksum-verified speech models. Follow setup to grant microphone, Accessibility and Screen Recording permissions. Try **“Open Safari”** first.
 
 The development build is not notarized. Use `bash scripts/mac.sh dmg` for a disk image or set `FLASH_SIGN_IDENTITY` to sign with your own key.
 

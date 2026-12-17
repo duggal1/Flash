@@ -35,6 +35,7 @@ import CoreGraphics
     }
 
     static func main() {
+        precondition(ScreenChanges.frameInterval.value == 1 && ScreenChanges.frameInterval.timescale == 60)
         picture()
         let base = [UInt8](repeating: 100, count: 16000)
         var next = base

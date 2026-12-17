@@ -105,10 +105,10 @@ impl Runtime {
                 self.emit(0, "preview", VOICES[n]);
             }
             let speaker = phrase.preview.unwrap_or_else(|| self.voice.load(Ordering::Acquire));
-            // Synthesis runs several times faster than speech, so the whole phrase is queued
-            // almost at once and nothing else can make it stutter. A slow first moment is
-            // absorbed by holding the start until a short cushion is ready.
-            let mut held = Vec::new();
+            // If the first 250 ms takes over half its playback time to generate,
+            // collect 750 ms before starting so a slow batch cannot drain the queue.
+            let started = Instant::now();
+            let mut held = Vec::with_capacity(CUSHION_SAMPLES);
             let mut flowing = false;
             let result = voice.run(&phrase.words, speaker, &mut |data| {
                 if !valid() {
@@ -116,7 +116,10 @@ impl Runtime {
                 }
                 if !flowing {
                     held.extend_from_slice(data);
-                    if held.len() < CUSHION_SAMPLES {
+                    if held.len() < CUSHION_SAMPLES
+                        || (held.len() < 3 * CUSHION_SAMPLES
+                            && started.elapsed() > Duration::from_millis(125))
+                    {
                         return true;
                     }
                     flowing = true;
@@ -184,7 +187,7 @@ impl Runtime {
             }
             if !active {
                 pause.clear();
-                ear.boundary(self);
+                ear.boundary();
             }
             // Flash hears its own voice through the speakers. It never interrupts itself, and
             // once it finishes, the next words start a clean sentence.
@@ -223,9 +226,8 @@ impl Runtime {
             }
             if !active {
                 ring.extend(data);
-                while ring.len() > rate as usize / 3 {
-                    ring.pop_front();
-                }
+                let excess = ring.len().saturating_sub(rate as usize / 3);
+                ring.drain(..excess);
                 if edge != Edge::Start {
                     continue;
                 }
@@ -254,7 +256,7 @@ impl Runtime {
             };
             let end = edge == Edge::End;
             let text = if end && detector.noisy_tail(rate as u32) {
-                ear.finish_in_noise(self, input, rate)?
+                ear.push(self, input, rate, true)?
             } else {
                 let quiet = if echo { 0 } else { detector.clean_pause() };
                 pause.push(input, rate, end, quiet, |pcm, finish| ear.push(self, pcm, rate, finish))?

@@ -1,5 +1,7 @@
 # Desktop parity and mobile site plan
 
+The [Moonshine update](reaction.md#moonshine-migration-december-17) supersedes the earlier ASR measurements and binary fingerprint below. The current screen detector requests 60 fps. Live frame delivery has not been measured.
+
 ## Scope and release gates
 
 1. Check the bundle separately from source. Build with the existing SDK, verify the signature and embedded native symbols, retain the previous bundle. Keep headless tests isolated from the running desktop.
@@ -16,7 +18,7 @@ The requested headless run covers scripted desktop behavior, native component te
 | Area | Implementation | Boundary |
 |---|---|---|
 | Voice and planning | Local recognition with early decoding, streamed Claude action lines, Codex fallback in Auto, local spoken replies | Neither raw speech nor live video streams to the planner. Screen text and requested pictures can leave the Mac. |
-| Observation | Up to 30 fps at 160 × 100 on one display during active work. Prefer the focused window, then the pointer. Discard images if the expected window changes. Drop the single picture cache on stop or idle. | Change detection can miss small differences. The planner still gets discrete observations. |
+| Observation | Up to 60 fps at 160 × 100 on one display during active work. Prefer the focused window, then the pointer. Discard images if the expected window changes. Drop the single picture cache on stop or idle. | Change detection can miss small differences. The planner still gets discrete observations. |
 | Multitasking | Up to six planner tasks. Five simultaneous AX calls exercised in the scripted host. Revalidated one-use targets. Four navigation keys supported for eligible background windows. | One physical mouse and keyboard. Foreground work can switch windows. Background delivery depends on the app. |
 | Action feedback | Repaint deadline starts when the action returns. Unchanged Accessibility content after a planner press stops retries, including when another window moves. Checkbox state appears in readback. | Changes elsewhere in an app can still affect readback. A slow control can also trigger a conservative stop. Outcomes require independent checks. |
 | Intervention | Monitored human clicks, scrolling and typing interrupt input loops. New foreground input is blocked for 600 ms. Settings exposes Slow, Normal, Fast and Fastest cursor travel. Normal remains the default. | Fastest uses one quarter of the usual travel time. Model and app latency are separate. Physical takeover needs live testing. |
@@ -42,3 +44,12 @@ The local Stop recording passed five times. Early and normal recognition matched
 2. Exercise live window ownership with simultaneous tasks, a display disconnect, secure fields and human interruption during a drag. Require zero cross-window deliveries and no stuck keys.
 3. Independently inspect final drafts, calendar entries, exported drawings, playlist contents and game state. Mark individual catalog cases only after the expected outcome and fault variant pass.
 4. Compare both products on matched tasks and hardware. Report completion rate, incorrect actions and median and p95 times including failed runs. All 500 Mac outcomes remain unverified in the catalog.
+
+## Verified local build
+
+The December 17 16:48 IST arm64 release passed deep strict signature verification with Flash Local Development. Its Mach-O UUID matched the release target. The app contained the new settings JS and CSS asset names, linked ScreenCaptureKit and included the repaint timeout and typing-interruption paths. No live session was launched.
+
+- Executable SHA-256 `6ff7c22832d67a1c7453f24b30fc1b7e65f15f53aeff31f07538e4f050fd428d`
+- Previous bundle retained at `.sdk/verified.ABAGJA/Flash.app`
+- Passed 10 portable tests, 32 native-feature engine tests and 9 Node contracts. Separately exercised local voice warmup, preview stop, recorded Stop through the runtime, and paired speech decoding. Other opt-in suites were skipped.
+- Passed Swift screen-change, duplicate picture, input priority and shortcut checks. Settings, onboarding and cursor preference persistence passed in headless Chromium. The production website passed at five Chromium widths and five WebKit touch sizes.

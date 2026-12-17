@@ -20,7 +20,7 @@ The map for anyone changing Flash. Keep it current when the architecture changes
 
 ```
 Mic ─ native/Audio.swift ─ Input.mm ring ─ flash_sample ─ Runtime::audio
-        └─ engine/src/hearing.rs: endpointing, Nemotron (FastConformer fallback), echo checks
+        └─ engine/src/hearing.rs: endpointing, Moonshine Streaming Medium INT8, echo checks
               └─ control.rs: stop / mute / pause / yes / no, handled locally
               └─ everything else ─ agent.rs: one task thread per request (up to 6)
                     ├─ brain.rs: a warm Claude session per task (pool), streaming replies
@@ -31,7 +31,7 @@ Mic ─ native/Audio.swift ─ Input.mm ring ─ flash_sample ─ Runtime::audio
                           ├─ Sketch.swift: drawing overlay on the live screen
                           └─ Display/FloatView/Cursor: pill, task cards, Flash's cursor
 Mac sound ─ native/Room.swift (system audio tap) ─ flash_sound ─ room.rs
-        └─ FastConformer ─ “was that the video?” check, captions, `hear`
+        └─ Moonshine system audio stream ─ “was that the video?” check, captions, `hear`
 Speech out ─ hearing.rs phrases ─ FlashVoice (speech-worker, Phonon) ─ Audio.play
 ```
 
@@ -51,7 +51,7 @@ Speech out ─ hearing.rs phrases ─ FlashVoice (speech-worker, Phonon) ─ Aud
 | `sessions.rs` | Reads Claude Code and Codex transcripts for `agents` |
 | `caution.rs`, `shell.rs` | The only things that ask; which commands are forbidden or harmless |
 | `control.rs` | Words handled without the model |
-| `speech.rs`, `voice.rs`, `metal.rs` | Endpointing, phrase chunking, resident worker protocol |
+| `speech.rs`, `voice.rs`, `metal.rs` | Endpointing, phrase chunking, 640 ms per-stream input batches with immediate final flush, resident worker protocol |
 | `assets.rs`, `proposals.rs` | Model downloads with pinned checksums; staged code proposals |
 
 Commands the planner can send (see `RULES` in `brain.rs` for the exact wording): `open`, `quit`,
@@ -84,7 +84,7 @@ navigation path handles four keys in single-window background apps. Real app sup
 | `Audio.swift`, `Input.mm`, `InputQueue.hpp` | Microphone engine and lock-free ring; playback engine |
 | `Room.swift` | System audio tap of every app except Flash (macOS 14.2+) |
 | `Permissions.swift` | “Allow all”: every macOS permission Flash can use |
-| `nemotron.cpp`, `listen.cpp`, `decoder.hpp` | Speech recognition workers |
+| `moonshine.cpp`, `decoder.hpp` | One Moonshine worker, separate microphone and system audio streams |
 
 Swift calls into Rust through `native/Callbacks.h`; symbols match by name only, so rename both sides.
 

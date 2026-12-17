@@ -26,8 +26,8 @@ NOT COVERED BY THIS LICENSE — third-party components and model weights retain
 their own terms. See docs/licenses/THIRD-PARTY.md before distributing anything:
 
 - Model weights are NOT distributed with this repository and are downloaded at
-  runtime under their own terms (NVIDIA Nemotron 3.5 ASR via Hugging Face;
-  sherpa-onnx FastConformer; NeMo Speech). 
+  runtime under their own terms (Moonshine Streaming Medium English and
+  Phonon 31M with Zoey and Harper).
 - Piper voice models are NOT covered by this license. In particular, the Ryan
   voice dataset carries a NONCOMMERCIAL restriction — do not distribute it
   commercially without clearing the model card terms.

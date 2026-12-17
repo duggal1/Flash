@@ -67,7 +67,7 @@ fn capture_before_decoders_preserves_first_command() {
     loop {
         let e = next();
         if e["kind"] == "transcript" {
-            assert_eq!(e["value"], "stop");
+            assert!(e["value"].as_str().unwrap().eq_ignore_ascii_case("stop"));
             transcript = true;
         }
         if e["value"] == "Stopped" {

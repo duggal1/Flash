@@ -3,6 +3,7 @@ import ScreenCaptureKit
 
 /// A local motion signal, not a recording. No frame is retained or sent to a planner.
 final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
+    static let frameInterval = CMTime(value: 1, timescale: 60)
     private let queue = DispatchQueue(label: "studio.flash.screen.changes", qos: .userInitiated)
     private let lock = NSCondition()
     private var stream: SCStream?
@@ -45,7 +46,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
             config.showsCursor = false
             config.capturesAudio = false
             config.queueDepth = 3
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+            config.minimumFrameInterval = Self.frameInterval
             let source = SCStream(filter: filter, configuration: config, delegate: self)
             do {
                 try source.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)

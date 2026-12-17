@@ -46,8 +46,11 @@ impl Pause {
         // Match the normal 250ms endpoint, including the final block rounding.
         let remaining = (rate as usize / 4).saturating_sub(quiet as usize);
         let pad = remaining.div_ceil(input.len()) * input.len();
-        decode(input, false)?;
-        let draft = decode(&vec![0.; pad], true)?;
+        let real = self.pcm.len();
+        self.pcm.resize(real + pad, 0.);
+        let result = decode(&self.pcm[real - input.len()..], true);
+        self.pcm.truncate(real);
+        let draft = result?;
         if let Some(text) = draft.filter(|s| !s.trim().is_empty() && !speech::unfinished(s)) {
             self.pending = Some(text);
             return Ok(None);
@@ -125,7 +128,7 @@ mod tests {
 
 #[cfg(test)]
 #[test]
-#[ignore = "Requires installed Nemotron and the WAV command fixtures"]
+#[ignore = "Requires installed Moonshine Streaming Medium INT8 and the WAV command fixtures"]
 fn compare_pause_with_normal_endpoint() {
     use std::{fs, path::PathBuf};
     let root = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());

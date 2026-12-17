@@ -15,6 +15,7 @@ const FLOOR: f32 = 0.004;
 
 #[derive(Default)]
 pub(super) struct Room {
+    pub(super) decoder: Mutex<Option<Ear>>,
     feed: Mutex<Option<SyncSender<(Vec<f32>, i32)>>>,
     /// Finished lines, with when they ended.
     lines: Mutex<VecDeque<(Instant, String)>>,
@@ -63,7 +64,7 @@ impl Runtime {
         }
         let mut feed = self.room.feed.lock().unwrap();
         if feed.is_none() {
-            if level <= FLOOR {
+            if level <= FLOOR || self.room.decoder.lock().unwrap().is_none() {
                 return;
             }
             let (tx, rx) = mpsc::sync_channel(512);
@@ -82,8 +83,10 @@ impl Runtime {
         }
     }
     fn room(&self, rx: Receiver<(Vec<f32>, i32)>) -> Result<()> {
-        let folder = assets::bootstrap(&self.root, |_, _, _| {})?;
-        let mut ear = Ear::fast(&folder)?;
+        let Some(mut ear) = self.room.decoder.lock().unwrap().as_ref().map(Ear::system_audio) else {
+            return Ok(());
+        };
+        ear.reset()?;
         let (mut began, mut quiet, mut heard) = (None::<Instant>, Instant::now(), Instant::now());
         loop {
             let (data, rate) = match rx.recv_timeout(Duration::from_millis(100)) {

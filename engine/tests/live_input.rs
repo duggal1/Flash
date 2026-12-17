@@ -43,8 +43,7 @@ fn pcm_reaches_stop_without_a_webview() {
         .chain(std::iter::repeat_n(0., 8000))
         .collect();
     fs::create_dir_all(root.join("listen")).unwrap();
-    let mut files: Vec<Value> = serde_json::from_str(include_str!("../models.json")).unwrap();
-    files.extend(serde_json::from_str::<Vec<Value>>(include_str!("../nemotron.json")).unwrap());
+    let files: Vec<Value> = serde_json::from_str(include_str!("../models.json")).unwrap();
     for file in files.iter().filter(|f| f["role"] == "listen") {
         let name = file["url"].as_str().unwrap().rsplit('/').next().unwrap();
         let source = model.join("listen").join(name);
@@ -101,6 +100,7 @@ fn pcm_reaches_stop_without_a_webview() {
         latencies.sort();
         println!("endpoint to stop transcript us {latencies:?}");
         app.microphone(false).unwrap();
+        fs::remove_dir_all(root).unwrap();
         return;
     }
     let t = Instant::now();
