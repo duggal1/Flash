@@ -37,6 +37,7 @@ for raw in sys.stdin:
     elif "draw a cat" in head: reply = "sketch circle 60 60 30 black\ndone"
     elif "three things" in head: reply = "task open youtube\ntask check my gmail\ntask draw a cat\ndone"
     elif "guide me" in head: reply = "say Use the button.\ndone" if "Blocked in guide mode" in said else "click 40 40\ntype unsafe"
+    elif "concurrent press" in head and "New request" in head: reply = "click 42 42\ndone"
     elif "direct button" in head and "New request" in head: reply = "click 40 40\ntype unsafe"
     elif "stale button" in head and "New request" in head: reply = "click 41 41\ntype unsafe"
     elif "what color" in said: reply = "say Blue.\ndone" if len(parts) > 1 else "look"
@@ -62,7 +63,7 @@ for raw in sys.stdin:
     send({"type": "result", "is_error": False})
 "#;
 
-struct Desk(Mutex<mpsc::Sender<Value>>);
+struct Desk(Mutex<mpsc::Sender<Value>>, std::sync::atomic::AtomicUsize);
 impl Host for Desk {
     fn emit(&self, v: Value) {
         let _ = self.0.lock().unwrap().send(v);
@@ -70,8 +71,28 @@ impl Host for Desk {
     fn native(&self, c: Value) -> Result<Value> {
         match c["cmd"].as_str().unwrap() {
             "look" => Ok(json!({"image":"/9j/","width":1280,"height":800,"hash":format!("{:?}", Instant::now()),"app":"Finder","title":"","time":""})),
-            "read" => Ok(json!({"app":"Finder","title":"Desktop","time":"","controls":[{"key":"good","role":"AXButton","label":"Next","x":40,"y":40},{"key":"stale","role":"AXButton","label":"Back","x":41,"y":41}],"items":["button \"Send\" 900 900"]})),
+            "read" if c["exact"] == true => Ok(json!({"complete":true,"controls":[
+                {"key":"good","role":"AXButton","label":"Reply"},
+                {"key":"good","role":"AXTextField","label":"Subject","field":true},
+                {"key":"one","role":"AXButton","label":"Save"},
+                {"key":"two","role":"AXButton","label":"Save"}
+            ]})),
+            "read" => Ok(json!({"app":"Finder","title":"Desktop","time":"","controls":[{"key":"parallel","role":"AXButton","label":"Parallel","x":42,"y":42},{"key":"good","role":"AXButton","label":"Next","x":40,"y":40},{"key":"stale","role":"AXButton","label":"Back","x":41,"y":41}],"items":["button \"Send\" 900 900"]})),
             "spot" => Ok(if c["at"] == json!([900.0, 900.0]) { json!({"role":"AXButton","label":"Send","app":"Messages"}) } else { json!({}) }),
+            "number" => Ok(json!({"key":"good","role":"AXButton","label":"Next"})),
+            "press" if c["key"] == "parallel" => {
+                use std::sync::atomic::Ordering;
+                self.1.fetch_add(1, Ordering::SeqCst);
+                let start = Instant::now();
+                while self.1.load(Ordering::SeqCst) < 5 {
+                    if start.elapsed() > Duration::from_secs(4) {
+                        return Err("Press calls were serialized".into());
+                    }
+                    std::thread::sleep(Duration::from_millis(3));
+                }
+                self.emit(json!({"verb":"press","text":"parallel"}));
+                Ok(json!({}))
+            }
             "press" => {
                 self.emit(json!({"verb":"press","text":c["key"]}));
                 if c["key"] == "good" { Ok(json!({})) } else { Err("stale".into()) }
@@ -100,7 +121,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
     std::env::set_var("HOME", &home);
     let (tx, rx) = mpsc::channel();
-    let app = Runtime::new(Arc::new(Desk(Mutex::new(tx))), home.clone());
+    let app = Runtime::new(Arc::new(Desk(Mutex::new(tx), std::sync::atomic::AtomicUsize::new(0))), home.clone());
     app.configure("haiku".into(), "Brief.".into(), false).unwrap();
     app.warm();
     let next = || rx.recv_timeout(Duration::from_secs(10)).expect("Nothing happened");
@@ -253,5 +274,31 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     assert_eq!(work.iter().filter(|t| t.contains("play the music")).count(), 1, "Learned once, then run without the model");
     let steered = work.iter().find(|t| t.contains("They added: no, it is now yellow")).unwrap();
     assert!(steered.contains("They added: no, it is now yellow") && steered.contains("click 5 5") && steered.contains("cut your last reply short"));
+    app.hear("show numbers").unwrap();
+    assert_eq!(finish(None), ["end Done"]);
+    app.hear("press number seven").unwrap();
+    assert_eq!(finish(None), ["press good", "end Press sent"]);
+    app.hear("click button reply").unwrap();
+    assert_eq!(finish(None), ["press good", "end Press sent"]);
+    app.hear("focus field subject").unwrap();
+    assert_eq!(finish(None), ["press good", "end Done"]);
+    app.hear("click button save").unwrap();
+    assert_eq!(finish(None), ["error Several controls match. Say show numbers."]);
+    app.hear("click button rep").unwrap();
+    assert_eq!(finish(None), ["error No exact control match. Say show numbers."]);
+    app.hear("press 7").unwrap();
+    assert_eq!(finish(None), ["press good", "end Press sent"]);
+    for i in 1..=5 {
+        app.hear(&format!("concurrent press {i}")).unwrap();
+    }
+    let (mut ends, mut pressed) = (0, 0);
+    while ends < 5 {
+        let event = next();
+        assert_ne!(event["kind"], "error", "{event}");
+        assert_ne!(event["verb"], "click");
+        ends += (event["kind"] == "end") as usize;
+        pressed += (event["verb"] == "press") as usize;
+    }
+    assert_eq!(pressed, 5);
     fs::remove_dir_all(home).unwrap();
 }

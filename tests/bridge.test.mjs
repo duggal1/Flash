@@ -13,9 +13,13 @@ test('the native pill receives meter events without a WebKit round trip', () => 
   assert.match(pill, /case "level": if mic/)
 })
 
-test('glass and control rendering do not request native blur or SwiftUI', () => {
+test('only the hidden settings window uses the native popover effect', () => {
   const panel = ['Display', 'FloatView', 'Glass'].map(name => readFileSync(`native/${name}.swift`, 'utf8')).join('\n')
   const settings = readFileSync('src-tauri/tauri.conf.json','utf8')
   assert.equal(/SwiftUI|NSVisualEffectView|NSHostingView|CIGaussianBlur/.test(panel), false)
-  assert.equal(settings.includes('windowEffects'),false)
+  const { windows } = JSON.parse(settings).app
+  assert.equal(windows.length, 1)
+  assert.equal(windows[0].visible, false)
+  assert.equal(windows[0].create, false)
+  assert.deepEqual(windows[0].windowEffects, { effects: ['popover'], state: 'active', radius: 34 })
 })

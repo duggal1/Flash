@@ -2,9 +2,15 @@
 
 Everything that did not work, was slow, or was only half done, as seen on this Mac (M1, 8 GB, macOS 27.2) on 2026-12-17. Numbers are from single runs unless a count is given.
 
-## Speed
+## Follow-up measurements
 
-- **First action after speech: about 0.85 to 1.1 s with one task**, almost all of it the model's first token (measured about 850 ms on Anthropic's side). The 100× target (under 100 ms) is not met for new requests. Only learned habits replay instantly (under 1 ms).
+On the M1, 25 typed “open Safari” requests per version with habits cleared, a scripted planner and a fake desktop measured median time to dispatch of 3.396 ms before and 0.263 ms after the local route. Nearest-rank p95 was 4.917 ms and 2.046 ms. These are debug engine timings, excluding speech, real inference and Safari startup. The cloud and five-window latencies below remain open. Reproduce with the command in [tests](../../tests/README.md).
+
+Five simulated presses reached the native boundary concurrently. Real accessibility delivery remains unmeasured. The pill now starts at the upper right and narrower screens use fewer window columns. Overlap remains possible. Five offscreen portrait fixtures rendered without rejected shapes. Realism and diagram correctness remain open.
+
+## Original speed measurements
+
+- **First action after speech: about 0.85 to 1.1 s with one task**, almost all of it the model's first token (measured about 850 ms on Anthropic's side). The 100× target (under 100 ms) is not met for new requests. At the time, only learned habits replayed instantly (under 1 ms).
 - **With 4 to 5 tasks at once, each step takes 2 to 4 s.** The model's first token rose to 1.1 to 3.2 s per reply under that load, and one look took 7.8 s while other tasks held the hands.
 - **Pictures cost 1.3 to 1.5 s per reply** instead of 0.8 s, growing to 2.2 to 3.9 s by the 8th picture.
 - **Opening a page waits up to 2.5 s** for its title, and up to 5 s for a new browser window.
@@ -53,3 +59,11 @@ Everything that did not work, was slow, or was only half done, as seen on this M
 - **Spoken "Want me to…" questions** still happen when a task cannot finish.
 - **Not tested live:** the cursor staying visible through a whole task, the Apple Events permission prompt, the new brush tools on the real overlay, the last two builds' changes on the real desktop.
 - **The 500 use cases:** none is proven end to end.
+
+## Combined workspace verification
+
+The final headless native suite passed 38 tests with the model fixtures enabled. The portable suite passed 10 tests. Settings built and the Chromium onboarding and history flow passed. The queue, Swift hands and floating-card harnesses passed. The Tauri debug binary linked. The Node suite passed 8 of 9 checks. The settings configuration gained a native popover effect during concurrent work, conflicting with the existing prohibition in `tests/bridge.test.mjs`. Neither the check nor the setting was removed. Physical input, live services and signed release acceptance remain open.
+
+## Latest headless verification
+
+The native engine passed 40 checks including local speech fixtures and a simulated desktop. The portable suite passed 10 checks. The Node contract suite passed all nine after aligning the settings check with the committed popover. Headless Chromium setup and settings, Swift control and card checks, the C++ input queue, settings build and Tauri debug build passed. No signed app was replaced. The earlier [visible Chrome measurements](accessibility-plan.md) do not establish a general speedup. A 200–300× improvement remains unverified.

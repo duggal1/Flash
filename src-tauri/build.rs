@@ -47,6 +47,7 @@ fn main() {
             "../native/FloatView.swift",
             "../native/Hands.swift",
             "../native/Press.swift",
+            "../native/Chrome.swift",
             "../native/Sketch.swift",
             "../native/Bridge.swift",
             "../native/Audio.swift",

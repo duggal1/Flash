@@ -20,8 +20,13 @@ Real-model tests are ignored by default. They need `FLASH_MODELS` pointing at th
 `live_input` also needs `FLASH_STOP_PCM`, a mono float32 16 kHz recording of the word "stop":
 
 ```sh
-FLASH_SDK=$PWD/.sdk/stream FLASH_MODELS=~/Library/Application\ Support/studio.flash.desktop/Models-v1 \
-  cargo test --manifest-path engine/Cargo.toml --features native --test linked -- --ignored --nocapture
+export FLASH_SDK="$PWD/.sdk/stream"
+export DYLD_LIBRARY_PATH="$FLASH_SDK/lib"
+export FLASH_STOP_PCM="$PWD/.sdk/test-speech/stop.pcm"
+export FLASH_MODELS="$(mktemp -d)"
+cp -cR "$HOME/Library/Application Support/studio.flash.desktop/Models-v1/"{listen,speak} "$FLASH_MODELS/"
+cargo test --manifest-path engine/Cargo.toml --features native --no-fail-fast -- --include-ignored --test-threads=1
+FLASH_BENCH_OPEN=1 cargo test --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
 ```
 
 `FloatTests.swift` and `HandsTests.swift` compile with `swiftc` together with the native sources they test.

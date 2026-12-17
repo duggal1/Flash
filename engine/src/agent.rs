@@ -43,6 +43,7 @@ enum End {
 /// What one reply did.
 #[derive(Default)]
 struct Turn {
+    window: Option<(i64, u64)>,
     guide: bool,
     controls: Vec<Value>,
     ran: Vec<String>,
@@ -107,24 +108,9 @@ fn blind(lines: &[String]) -> bool {
     let says = steps.iter().any(|s| s.verb == "say");
     habitual(lines) && !site && !(opened && says)
 }
-fn local_launch(words: &str) -> Option<&'static str> {
-    let lower = words.trim().trim_end_matches(['.', '!']).to_ascii_lowercase();
-    let app = lower.strip_prefix("open ").or_else(|| lower.strip_prefix("launch "))?;
-    match app {
-        "safari" => Some("Safari"),
-        "chrome" | "google chrome" => Some("Google Chrome"),
-        "finder" => Some("Finder"),
-        "notes" => Some("Notes"),
-        "calculator" => Some("Calculator"),
-        "calendar" => Some("Calendar"),
-        "mail" => Some("Mail"),
-        "messages" => Some("Messages"),
-        "music" => Some("Music"),
-        "preview" => Some("Preview"),
-        "system settings" => Some("System Settings"),
-        _ => None,
-    }
-}
+#[path = "shortcuts.rs"]
+mod shortcuts;
+use shortcuts::destination as local_launch;
 
 fn request_words(words: &str) -> String {
     format!("{} ", words.to_lowercase())
@@ -305,6 +291,7 @@ impl Runtime {
         for line in &lines {
             self.line(id, line, &mut turn, cancelled);
         }
+        turn.look |= launch.is_some_and(|name| name.starts_with("https://"));
         self.emit(id, "timing", json!({"habit":launch.is_none(),"local_launch":launch.is_some()}));
         turn.ran.iter().for_each(|step| self.emit(id, "step", step));
         Some(turn)
@@ -327,7 +314,7 @@ impl Runtime {
         let app = self.clone();
         thread::spawn(move || {
             app.emit(id, "begin", json!({"goal":words}));
-            let mut mind = app.brain.mind();
+            let mut mind = None;
             let result = app.pursue(id, words, &rx, &stop, &mut mind);
             app.free(id);
             let idle = {
@@ -339,7 +326,7 @@ impl Runtime {
                 let _ = app.host.native(json!({"cmd":"working","on":false}));
             }
             app.jobs.lock().unwrap().remove(&id);
-            app.brain.release(mind);
+            if let Some(mind) = mind { app.brain.release(mind); }
             app.fallback();
             match result {
                 Ok(End::Dispatched) => app.emit(id, "end", "Press sent"),
@@ -444,7 +431,7 @@ impl Runtime {
         Ok("passed on".into())
     }
 
-    fn pursue(self: &Arc<Self>, id: u64, first: String, rx: &Receiver<String>, stop: &AtomicBool, mind: &mut brain::Mind) -> Result<End> {
+    fn pursue(self: &Arc<Self>, id: u64, first: String, rx: &Receiver<String>, stop: &AtomicBool, mind: &mut Option<brain::Mind>) -> Result<End> {
         let stops = self.stops.load(Ordering::Acquire);
         let stopped = || self.stops.load(Ordering::Acquire) != stops || stop.load(Ordering::Acquire);
         // Words that arrive mid-reply cut it short, so the next reply has them.
@@ -467,15 +454,39 @@ impl Runtime {
             }
             return Ok(End::Done);
         }
-        if let Some(digits) = local.strip_prefix("press number ").or_else(|| local.strip_prefix("press ").filter(|s| s.starts_with(|c: char| c.is_ascii_digit()))) {
-            let number = digits.parse::<u16>().ok().filter(|n| *n > 0).ok_or("Invalid button number.")?;
-            let target = self.host.native(json!({"cmd":"number","number":number}))?;
+        let numbered = local.strip_prefix("press number ").or_else(|| {
+            local.strip_prefix("press ").filter(|s| shortcuts::badge(s).is_some() || s.starts_with(|c: char| c.is_ascii_digit()))
+        });
+        let named = ["click button ", "press button ", "focus field "].iter()
+            .find_map(|prefix| local.strip_prefix(prefix))
+            .filter(|s| !s.is_empty() && !s.contains(" and ") && !s.contains(" then "));
+        let target = if let Some(words) = numbered {
+            let number = shortcuts::badge(words).ok_or("Invalid button number.")?;
+            Some(self.host.native(json!({"cmd":"number","number":number}))?)
+        } else if let Some(name) = named {
+            self.grab(id)?;
+            let scene = self.host.native(json!({"cmd":"read","exact":true}))?;
+            self.free(id);
+            if scene["complete"] != true {
+                return Err("The control list is incomplete. Say show numbers to choose a visible control.".into());
+            }
+            let mut matches = scene["controls"].as_array().into_iter().flatten().filter(|item| {
+                let role = if local.starts_with("focus field ") { item["field"] == true }
+                    else { item["role"] == "AXButton" };
+                role && item["label"].as_str().is_some_and(|label| label.trim().to_lowercase() == name)
+            });
+            let item = matches.next().ok_or("No exact control match. Say show numbers.")?;
+            if matches.next().is_some() { return Err("Several controls match. Say show numbers.".into()); }
+            Some(item.clone())
+        } else { None };
+        if let Some(target) = target {
             let key = target["key"].as_str().ok_or("Show numbers again first.")?;
             if let Some(what) = caution::click(&target) {
                 if !self.permit(id, &format!("Should I {what}?"), &cancelled) { return Ok(End::Stopped); }
             }
             if cancelled() { return Ok(End::Stopped); }
             self.host.native(json!({"cmd":"press","key":key}))?;
+            if target["field"] == true { return Ok(End::Done); }
             self.emit(id, "status", "Press sent");
             return Ok(End::Dispatched);
         }
@@ -580,7 +591,7 @@ impl Runtime {
             before = std::mem::take(&mut ran);
             looks += 1;
 
-            let mut turn = Turn { guide, controls: view.controls, first: looks == 1, layout, ..Turn::default() };
+            let mut turn = Turn { window: view.home, guide, controls: view.controls, first: looks == 1, layout, ..Turn::default() };
             let mut line = String::new();
             let mut reply = String::new();
             let asked = Instant::now();
@@ -609,7 +620,8 @@ impl Runtime {
                     self.line(id, &full, &mut turn, &cancelled);
                 }
             };
-            let result = self.brain.ask(mind, &message, view.image.as_deref(), &cancelled, &mut hear);
+            let session = mind.get_or_insert_with(|| self.brain.mind());
+            let result = self.brain.ask(session, &message, view.image.as_deref(), &cancelled, &mut hear);
             if matches!(result, Ok(true)) {
                 self.line(id, &line, &mut turn, &cancelled);
                 if looks == 1 && turn.ran.is_empty() && turn.said.is_empty() && !turn.prose.is_empty() && !turn.ignored {
@@ -911,6 +923,17 @@ impl Runtime {
             _ => {}
         }
         let controls = std::mem::take(&mut turn.controls);
+        let window = turn.window.take();
+        if step.verb == "key" && matches!(text, "pageup" | "pagedown" | "home" | "end") && !self.others(id).is_empty() {
+            if let Some((pid, number)) = window {
+                if cancelled() { return Ok(None); }
+                let sent = self.host.native(json!({"cmd":"navigate","pid":pid,"window":number,"key":text}))?;
+                if sent["sent"] == true {
+                    turn.look = true;
+                    return Ok(Some("navigation sent, verify the window".into()));
+                }
+            }
+        }
         if step.verb == "click" {
             if let Some(target) = target_at(&controls, &step.at)? {
                 if let Some(what) = caution::click(target) {

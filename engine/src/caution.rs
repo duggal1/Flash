@@ -23,7 +23,8 @@ fn any(list: &[&str], text: &str) -> bool {
 pub(crate) fn click(spot: &Value) -> Option<String> {
     let get = |key: &str| spot[key].as_str().unwrap_or_default();
     let label = get("label").trim();
-    if !matches!(get("role"), "AXButton" | "AXMenuItem" | "AXLink" | "AXCheckBox" | "AXMenuButton")
+    if !matches!(get("role"), "AXButton" | "AXMenuItem" | "AXLink" | "AXCheckBox" | "AXMenuButton"
+        | "AXRadioButton" | "AXPopUpButton" | "AXTab" | "AXDisclosureTriangle")
         || label.chars().count() > 60
     {
         return None;
