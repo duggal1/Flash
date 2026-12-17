@@ -24,14 +24,16 @@ int serve(Ear *ear, Reset reset, Push push) {
     size_t got = fread(header, 1, sizeof(header), stdin);
     if (!got && feof(stdin)) return 0;
     if (got != sizeof(header)) return 4;
-    auto [n, rate, op] = header;
-    if (n > pcm.size() || rate < 8000 || rate > 96000 || op > 2 ||
+    auto [n, rate, command] = header;
+    // Low bits select push, finish or reset. Bit 2 isolates system audio from the mic.
+    const unsigned lane = command >> 2, op = command & 3;
+    if (n > pcm.size() || rate < 8000 || rate > 96000 || lane > 1 || op > 2 ||
         (op == 2 && n) || fread(pcm.data(), sizeof(float), n, stdin) != n)
       return 5;
     alarm(cold ? 90 : 10);
     int state = 0;
-    if (op == 2) state = reset(ear) ? 0 : -1;
-    else state = push(ear, pcm.data(), n, rate, op == 1, text, sizeof(text));
+    if (op == 2) state = reset(ear, lane) ? 0 : -1;
+    else state = push(ear, lane, pcm.data(), n, rate, op == 1, text, sizeof(text));
     alarm(0);
     if (op != 2 && n > 0) cold = false;
     if (!reply(state > 0 ? int32_t(strlen(text)) : state, text)) return 6;

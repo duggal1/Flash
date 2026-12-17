@@ -1,4 +1,4 @@
-// A resident helper keeps the GPU context off the desktop and callback threads.
+// A resident helper keeps inference off the desktop and callback threads.
 use crate::Result;
 use std::{
     io::{Read, Write},
@@ -35,8 +35,13 @@ impl Worker {
         if !path.is_file() && !exe.ends_with("Flash") {
             path = Path::new(env!("FLASH_SDK")).join(binary);
         }
+        let mut command = Command::new(path);
+        // Phonon benefits from a smaller pool on the M1. Leave explicit tuning alone.
+        if binary == "FlashVoice" && std::env::var_os("RAYON_NUM_THREADS").is_none() {
+            command.env("RAYON_NUM_THREADS", "4");
+        }
         let mut worker = Self(
-            Command::new(path)
+            command
                 .args(paths)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -103,19 +108,25 @@ impl Worker {
         self.0.kill().unwrap();
         self.0.wait().unwrap();
     }
-    pub(super) fn reset(&mut self) -> Result<()> {
-        self.frame(&[], 16000, 2).map(|_| ())
+    pub(super) fn reset(&mut self, lane: u32) -> Result<()> {
+        self.frame(&[], 16000, (lane << 2) | 2).map(|_| ())
     }
-    pub(super) fn push(&mut self, x: &[f32], rate: i32, end: bool) -> Result<Option<String>> {
+    pub(super) fn push(
+        &mut self,
+        lane: u32,
+        x: &[f32],
+        rate: i32,
+        end: bool,
+    ) -> Result<Option<String>> {
         if !(8000..=96000).contains(&rate) {
             return Err("Invalid sample rate".into());
         }
         let mut remaining = x;
         while remaining.len() > 32768 {
-            self.frame(&remaining[..32768], rate, 0)?;
+            self.frame(&remaining[..32768], rate, lane << 2)?;
             remaining = &remaining[32768..];
         }
-        self.frame(remaining, rate, end as u32)
+        self.frame(remaining, rate, (lane << 2) | end as u32)
     }
     fn frame(&mut self, x: &[f32], rate: i32, op: u32) -> Result<Option<String>> {
         let stdin = self.0.stdin.as_mut().ok_or("Decoder input closed")?;

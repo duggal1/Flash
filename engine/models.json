@@ -1,27 +1,51 @@
 [
   {
     "role": "listen",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/decoder.int8.onnx",
-    "size": 3955863,
-    "sha256": "76eec598da07c204747a859a723b99077ef0bbdc19ef4b3f51eb43275662475d"
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/adapter.ort",
+    "size": 3651256,
+    "sha256": "cbc25da09b781d3c7e4519fe7e7869d47caa6659e73b7d6f3dcc00613a5947af"
   },
   {
     "role": "listen",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/encoder.int8.onnx",
-    "size": 131507579,
-    "sha256": "8b982c67b45e3b735d3fee49a4fea525b3149b450ba437f4c8a933f4aa6744c0"
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/cross_kv.ort",
+    "size": 11643720,
+    "sha256": "5a93856515ee2ba577ab968f1238a55b84e6d4cc55b005f7d82d618d7b2db0fc"
   },
   {
     "role": "listen",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/joiner.int8.onnx",
-    "size": 1408182,
-    "sha256": "67f4291dc170fd06b3695a8511f5199fd5965ee3c77cfbd59afc10e145f173f2"
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/decoder_kv.ort",
+    "size": 147137432,
+    "sha256": "83916c35fe11999ab1034cbc840602268b4f054282d4d7e0376ff2e55dcd4810"
   },
   {
     "role": "listen",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8/resolve/3fafd319033af1c552e7bc8394f7258afdce91b0/tokens.txt",
-    "size": 11896,
-    "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/encoder.ort",
+    "size": 94705336,
+    "sha256": "29ceb7c83876b44a2c47200f5f864c602e4a91d80fd8a09b17246b5b64f2341d"
+  },
+  {
+    "role": "listen",
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/frontend.model.ort",
+    "size": 28768,
+    "sha256": "70d3b8de94e3b8e3b81b0fbb019e32a67d3eb40a174292e0db2e3536bdd833ba"
+  },
+  {
+    "role": "listen",
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/frontend.weights.ort",
+    "size": 11889512,
+    "sha256": "627934b415c8db6f275a14e59ff419436b27279e00bbc8ea30a274973dfc6dec"
+  },
+  {
+    "role": "listen",
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/streaming_config.json",
+    "size": 513,
+    "sha256": "28e83b7a28e91472692a035e0dae3116422ae43aeb2bef5ed822c44ce89b88af"
+  },
+  {
+    "role": "listen",
+    "url": "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02/tokenizer.bin",
+    "size": 249974,
+    "sha256": "6884b35fd6377d4c4d32336a0bc152f36b64d1e45b6503683cdc238250a8472d"
   },
   {
     "role": "speak",

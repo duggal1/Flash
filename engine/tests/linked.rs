@@ -121,3 +121,81 @@ fn preview_streams_the_chosen_voice_and_stops() {
     wait("preview", json!(""));
     assert!(host.1.load(Ordering::Acquire) > 48000, "A full sample played");
 }
+
+#[test]
+#[ignore = "local Moonshine and recorded Stop fixture"]
+fn bench_voice_input() {
+    use std::time::Instant;
+
+    let root = std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+    let mut ear = Ear::open(&root.join("listen")).unwrap();
+    let bytes = std::fs::read(std::env::var_os("FLASH_STOP_PCM").unwrap()).unwrap();
+    let recording: Vec<f32> = std::iter::repeat_n(0., 5120)
+        .chain(
+            bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap())),
+        )
+        .chain(std::iter::repeat_n(0., 4800))
+        .collect();
+    for scale in [1, 3] {
+        let rate = 16000 * scale;
+        let samples: Vec<_> = recording
+            .iter()
+            .flat_map(|s| std::iter::repeat_n(*s, scale as usize))
+            .collect();
+        let mut elapsed = Vec::new();
+        let mut quiet = Vec::new();
+        for trial in 0..6 {
+            let start = Instant::now();
+            let mut partial = false;
+            for x in samples.chunks(512) {
+                partial |= ear.push(x, rate, false).unwrap().is_some();
+            }
+            assert!(partial);
+            assert!(ear
+                .push(&[], rate, true)
+                .unwrap()
+                .unwrap()
+                .eq_ignore_ascii_case("stop"));
+            if trial != 0 {
+                elapsed.push(start.elapsed().as_micros());
+            }
+            let start = Instant::now();
+            for _ in 0..(rate / 512 / 2) {
+                assert!(ear.push(&[0.; 512], rate, false).unwrap().is_none());
+            }
+            if trial != 0 {
+                quiet.push(start.elapsed().as_micros());
+            }
+            ear.reset().unwrap();
+        }
+        elapsed.sort();
+        quiet.sort();
+        println!("{rate} Hz recorded stop us {elapsed:?}, sub-interval silence us {quiet:?}");
+    }
+}
+
+#[test]
+#[ignore = "local Moonshine and recorded Stop fixture"]
+fn buffered_audio_cannot_cross_reset_or_rate_change() {
+    let root = std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+    let mut ear = Ear::open(&root.join("listen")).unwrap();
+    let bytes = std::fs::read(std::env::var_os("FLASH_STOP_PCM").unwrap()).unwrap();
+    let pcm: Vec<_> = bytes
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+        .collect();
+    for reset in [true, false] {
+        for frame in pcm.chunks(512) {
+            ear.push(frame, 16000, false).unwrap();
+        }
+        if reset {
+            ear.reset().unwrap();
+        } else {
+            assert!(ear.push(&[0.; 512], 48000, false).is_err());
+        }
+        assert_eq!(ear.push(&[0.; 512], 48000, false).unwrap(), None);
+        assert_eq!(ear.push(&[], 16000, true).unwrap(), None);
+    }
+}

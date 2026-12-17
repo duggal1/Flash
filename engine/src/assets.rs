@@ -36,25 +36,10 @@ pub fn verify(path: &Path, size: u64, hash: &str) -> bool {
     format!("{:x}", sha.finalize()) == hash
 }
 pub fn install(root: &Path, role: &str, notify: impl Fn(u64, u64, bool)) -> Result<PathBuf> {
-    let pins = match role {
-        "listen" => include_str!("../nemotron.json"),
-        "speak" => include_str!("../models.json"),
-        _ => return Err("Unknown model role".into()),
-    };
-    install_group(root, role, pins, notify)
-}
-
-#[cfg(feature = "native")]
-pub(crate) fn bootstrap(root: &Path, notify: impl Fn(u64, u64, bool)) -> Result<PathBuf> {
-    install_group(root, "listen", include_str!("../models.json"), notify)
-}
-
-fn install_group(
-    root: &Path,
-    role: &str,
-    pins: &str,
-    notify: impl Fn(u64, u64, bool),
-) -> Result<PathBuf> {
+    if !matches!(role, "listen" | "speak") {
+        return Err("Unknown model role".into());
+    }
+    let pins = include_str!("../models.json");
     let all: Vec<Artifact> = serde_json::from_str(pins).map_err(|e| e.to_string())?;
     let group: Vec<_> = all.iter().filter(|f| f.role == role).collect();
     let total = group.iter().map(|f| f.size).sum();

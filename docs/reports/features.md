@@ -6,7 +6,7 @@ Status as of 2026-12-17. "Has" means it is in the code. "Verified" means it was 
 
 | Area | Feature | Status |
 |---|---|---|
-| Voice | Local streaming speech recognition (Nemotron, FastConformer fallback), mic opened once and kept open | Verified in earlier sessions |
+| Voice | Moonshine Streaming Medium INT8 is the sole recognizer. Microphone and captions share one worker. | Headless recordings, isolation, reset and recovery tested |
 | Voice | Model-generated sentences, Phonon voices Zoey and Harper, reply speed setting | Verified (no gaps inside sentences in 10 loaded runs) |
 | Voice | Stop, hush, mute, pause, dictation handled locally, never by the model | Verified in tests |
 | Brain | Claude Code Haiku 5.5, warm session pool, Codex fallback in Auto | Verified |

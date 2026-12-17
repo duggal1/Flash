@@ -21,7 +21,6 @@ Real-model tests are ignored by default. They need `FLASH_MODELS` pointing at th
 
 ```sh
 export FLASH_SDK="$PWD/.sdk/stream"
-export DYLD_LIBRARY_PATH="$FLASH_SDK/lib"
 export FLASH_STOP_PCM="$PWD/.sdk/test-speech/stop.pcm"
 export FLASH_MODELS="$(mktemp -d)"
 cp -cR "$HOME/Library/Application Support/studio.flash.desktop/Models-v1/"{listen,speak} "$FLASH_MODELS/"
@@ -41,6 +40,8 @@ Use the installed SDK and model fixture variables above. These checks use no rea
 
 ```sh
 export WAV="$PWD/.sdk/test-speech"
+python3 tests/streaming_asr.py
+cargo test --locked --manifest-path engine/Cargo.toml --features native --lib recognition::tests -- --ignored --test-threads=1
 cargo test --locked --manifest-path engine/Cargo.toml --features native --lib bench_memory -- --ignored --nocapture
 FLASH_BENCH_REACTION=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
 FLASH_BENCH_SPEECH=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test live_input -- --ignored --nocapture

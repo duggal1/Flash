@@ -21,11 +21,15 @@ test('Every cursor path have closed geometry and generated Swift output', () => 
     assert.ok(source.includes('case "' + key + '"'))
   }
 })
-test('Model downloads are pinned by immutable revision and digest', () => {
+test('Only Moonshine Streaming Medium and Phonon are pinned by version and digest', () => {
   const files = JSON.parse(readFileSync('engine/models.json', 'utf8'))
-  assert.equal(files.length, 9)
+  assert.equal(files.filter(f => f.role === 'speak').length, 5)
+  assert.equal(files.filter(f => f.role === 'listen').length, 8)
+  assert.equal(new Set(files.map(f => f.url)).size, 13)
   for (const f of files) {
-    assert.match(f.url, /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\/(?:voices\/)?[\w.-]+$/)
+    if (f.role === 'listen') {
+      assert.match(f.url, /^https:\/\/download\.moonshine\.ai\/model\/medium-streaming-en\/quantized_26_11_02\/[\w.-]+$/)
+    } else assert.match(f.url, /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\/(?:voices\/)?[\w.-]+$/)
     assert.match(f.sha256, /^[0-9a-f]{64}$/)
   }
 })

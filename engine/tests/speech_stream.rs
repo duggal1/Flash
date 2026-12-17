@@ -128,6 +128,19 @@ const SAYS: [&str; 5] = [
     "That's everything. Want me to keep an eye on the price?",
 ];
 
+fn sample_counts(root: &std::path::Path, phrases: &[&str]) -> Vec<usize> {
+    let folder = assets::install(root, "speak", |_, _, _| {}).unwrap();
+    let mut alone = Voice::open(&folder).unwrap();
+    phrases
+        .iter()
+        .map(|s| {
+            let mut n = 0;
+            alone.run(s, 0, &mut |x| { n += x.len(); true }).unwrap();
+            n
+        })
+        .collect()
+}
+
 /// Five replies in a row while every core is busy: every one is played in full, back to back,
 /// without the speaker ever running dry in the middle. A stop then silences the rest at once.
 #[test]
@@ -135,19 +148,7 @@ const SAYS: [&str; 5] = [
 fn every_sentence_is_spoken_in_full_without_gaps_under_load() {
     use flash_engine::runtime::Runtime;
     let root = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
-    // The exact length of each reply, spoken alone on an idle machine.
-    let folder = assets::install(&root, "speak", |_, _, _| {}).unwrap();
-    let mut alone = Voice::open(&folder).unwrap();
-    let expected: Vec<usize> = SAYS
-        .iter()
-        .map(|s| {
-            let mut n = 0;
-            alone.run(s, 0, &mut |x| { n += x.len(); true }).unwrap();
-            n
-        })
-        .collect();
-    drop(alone);
-
+    let expected = sample_counts(&root, &SAYS);
     let (tx, rx) = std::sync::mpsc::channel();
     let host = Arc::new(Speaker { events: tx, chunks: Default::default(), silenced: Default::default() });
     let app = Runtime::new(host.clone(), root);
@@ -195,4 +196,49 @@ fn every_sentence_is_spoken_in_full_without_gaps_under_load() {
     assert_eq!(host.samples(), 0, "Nothing is queued after a stop");
     stop.store(true, Ordering::Relaxed);
     workers.into_iter().for_each(|w| w.join().unwrap());
+}
+
+#[test]
+#[ignore = "local Phonon timing with a silent sample sink"]
+fn bench_voice_output() {
+    use flash_engine::runtime::Runtime;
+    use std::time::Duration;
+
+    let root = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+    let phrases: Vec<_> = std::iter::once("Ready.").chain(SAYS).collect();
+    let expected = sample_counts(&root, &phrases);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let host = Arc::new(Speaker {
+        events: tx,
+        chunks: Default::default(),
+        silenced: Default::default(),
+    });
+    let app = Runtime::new(host.clone(), root);
+    app.settings("zoey", 70, true).unwrap();
+    app.start_voice("speak".into());
+    loop {
+        let e = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+        if e["kind"] == "speak" && e["value"]["ready"] == true {
+            break;
+        }
+    }
+    let mut timings = Vec::new();
+    for index in std::iter::once(0).chain((1..phrases.len()).cycle().take(10)) {
+        host.chunks.lock().unwrap().clear();
+        let start = Instant::now();
+        app.speak(1, phrases[index]);
+        while host.samples() < expected[index] {
+            assert!(start.elapsed() < Duration::from_secs(8));
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(host.samples(), expected[index]);
+        if index != 0 {
+            let chunks = host.chunks.lock().unwrap();
+            let first = chunks.iter().find(|c| c.2).unwrap().0;
+            timings.push((first - start).as_micros());
+        }
+        assert!(host.gaps().is_empty(), "speech underrun {:?}", host.gaps());
+    }
+    timings.sort();
+    println!("first non-silent buffer us {timings:?}");
 }
