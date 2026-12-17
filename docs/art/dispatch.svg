@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="262" viewBox="0 0 1040 262" role="img">
+<title>Median dispatch for open Safari in a simulated desktop test, in milliseconds</title>
+<defs>
+  <linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f6f6f8"/><stop offset="1" stop-color="#ebe9ee"/></linearGradient>
+  <radialGradient id="light"><stop stop-color="#ffacd0" stop-opacity=".53"/><stop offset="1" stop-color="#ffdaea" stop-opacity="0"/></radialGradient>
+  <linearGradient id="glass" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffffff" stop-opacity=".69"/></linearGradient>
+  <clipPath id="edge"><rect width="1040" height="262" rx="32"/></clipPath>
+</defs>
+<g clip-path="url(#edge)" font-family="Helvetica Neue,Arial,sans-serif">
+<rect x="0" y="0" width="1040" height="262" rx="0" fill="url(#paper)" stroke="none"/>
+<text x="40" y="50" font-size="25" font-weight="600" text-anchor="start" fill="#211f24">“Open Safari”</text>
+<text x="1000" y="49" font-size="18" font-weight="400" text-anchor="end" fill="#65616b">Median dispatch time</text>
+<text x="40" y="107" font-size="19" font-weight="400" text-anchor="start" fill="#211f24">Scripted planner</text>
+<rect x="245" y="90" width="580" height="20" rx="10" fill="#77727c" stroke="none"/>
+<text x="1000" y="107" font-size="20" font-weight="600" text-anchor="end" fill="#211f24">3.396 ms</text>
+<text x="40" y="163" font-size="19" font-weight="400" text-anchor="start" fill="#211f24">Local command</text>
+<rect x="245" y="146" width="45" height="20" rx="10" fill="#fa428d" stroke="none"/>
+<text x="1000" y="163" font-size="20" font-weight="600" text-anchor="end" fill="#211f24">0.263 ms</text>
+<text x="40" y="225" font-size="17" font-weight="400" text-anchor="start" fill="#65616b">M1  ·  25 typed requests per version  ·  Simulated desktop  ·  Excludes speech, network and app startup</text>
+</g></svg>
