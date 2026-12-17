@@ -73,6 +73,36 @@ fn pcm_reaches_stop_without_a_webview() {
             break;
         }
     }
+    if std::env::var_os("FLASH_BENCH_SPEECH").is_some() {
+        let mut latencies = vec![];
+        for trial in 0..6 {
+            let start = Instant::now();
+            let mut detector = flash_engine::speech::Detector::default();
+            let mut endpoint = None;
+            for (i, x) in audio.chunks(512).enumerate() {
+                std::thread::sleep(Duration::from_millis(i as u64 * 32).saturating_sub(start.elapsed()));
+                if matches!(detector.feed(x, 16000, 0.7).0, flash_engine::speech::Edge::End) {
+                    endpoint = Some(Instant::now());
+                }
+                app.audio(x, 16000);
+                if endpoint.is_some() { break; }
+            }
+            let endpoint = endpoint.unwrap();
+            loop {
+                let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+                if event["kind"] == "transcript" {
+                    assert_eq!(event["value"].as_str().unwrap().to_lowercase(), "stop");
+                    if trial > 0 { latencies.push(endpoint.elapsed().as_micros()); }
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        latencies.sort();
+        println!("endpoint to stop transcript us {latencies:?}");
+        app.microphone(false).unwrap();
+        return;
+    }
     let t = Instant::now();
     for x in audio.chunks(512) {
         app.audio(x, 16000)

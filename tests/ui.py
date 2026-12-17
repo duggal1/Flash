@@ -7,7 +7,15 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 400, "height": 720})
     page.goto(page_url)
     planner = page.get_by_role("button", name="Planner:")
-    assert planner.inner_text() == "Auto · Claude first"
+    assert planner.inner_text() == "Claude Code"
+    cursor = page.get_by_role("button", name="Cursor speed:")
+    assert cursor.inner_text() == "Normal"
+    for label, duration in [("Fastest", 0.25), ("Slow", 2), ("Fast", 0.5), ("Normal", 1)]:
+        cursor.click()
+        page.get_by_role("option", name=label, exact=True).click()
+        page.wait_for_function("v => JSON.parse(localStorage.getItem('flash.voice') || '{}').motion === v", arg=duration)
+        page.reload()
+        assert cursor.inner_text() == label
     for model, label in [("gpt-6.1-terra", "Codex · 6.1 Terra"), ("haiku", "Claude Code"), ("auto", "Auto · Claude first")]:
         planner.click()
         page.get_by_role("option", name=label, exact=True).click()

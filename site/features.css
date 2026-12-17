@@ -1,0 +1,239 @@
+.stage {
+  height: 100vh;
+  position: relative;
+  overflow: hidden;
+  font: 500 2.4cqw/1.2 Instrument;
+  letter-spacing: -0.035em;
+}
+/* One seamless pass per export. At 530px wide the total travel is under 2px. */
+@keyframes silk-drift {
+  from {
+    transform: translate3d(-0.1%, 0, 0);
+  }
+  to {
+    transform: translate3d(0.1%, 0, 0);
+  }
+}
+.silk {
+  animation: silk-drift 6s ease-in-out infinite alternate;
+  position: absolute;
+  inset: -26%;
+  background:
+    radial-gradient(ellipse at 76% 91%, #ff91bc 0%, #ffbad4 28%, transparent 58%),
+    radial-gradient(ellipse at 5% 107%, #ff8aba 9%, #ffe0ed 40%, transparent 58%),
+    linear-gradient(135deg, #ffb0d0, #fff1f7 53%, #ff9bc5);
+}
+.sheet {
+  position: absolute;
+  inset: 6.75cqw 10cqw auto;
+  height: 39cqw;
+  border-radius: 2.3cqw;
+  background: #fffc;
+  overflow: hidden;
+}
+.tools {
+  display: flex;
+  gap: 0.85cqw;
+  height: 7cqw;
+  align-items: center;
+  padding: 0 2.6cqw;
+  background: #ffffff82;
+}
+.tools i {
+  height: 1.55cqw;
+  width: 1.55cqw;
+  border-radius: 50%;
+  background: #f23580;
+}
+.tools i + i {
+  background: #ff80af;
+}
+.tools i:last-of-type {
+  background: #ffbdd8;
+}
+.tools b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 540;
+}
+.tools b span {
+  position: absolute;
+  padding-left: 1.3cqw;
+  color: #817584;
+}
+.files {
+  display: flex;
+  justify-content: space-evenly;
+  padding-top: 5.8cqw;
+}
+.file {
+  position: relative;
+  width: 18cqw;
+  text-align: center;
+}
+.file svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  stroke: none;
+  margin-bottom: 1.85cqw;
+}
+.folder b {
+  position: absolute;
+  top: -1.2cqw;
+  right: -0.65cqw;
+  background: #ce1666;
+  color: white;
+  border-radius: 1.4cqw;
+  font: 600 2.8cqw/5cqw Instrument;
+  width: 5cqw;
+}
+.print {
+  position: absolute;
+  inset: 0;
+}
+.photo {
+  width: 100%;
+  aspect-ratio: 4/3;
+  overflow: hidden;
+  background: #eb9bbb;
+  margin-bottom: 1.85cqw;
+  border-radius: 1cqw;
+}
+.tip {
+  position: absolute;
+  width: 6.4cqw;
+  top: -0.65cqw;
+  left: -1.35cqw;
+  transform-origin: 22% 11%;
+}
+.voice {
+  position: absolute;
+  bottom: 5cqw;
+  left: 50%;
+  transform: translateX(-50%);
+
+  display: flex;
+  align-items: center;
+  gap: 1.5cqw;
+  padding: 1.05cqw 2cqw 1.05cqw 1.35cqw;
+  border-radius: 1.55cqw;
+  font: 470 2.45cqw/1.35 Instrument;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.voice img {
+  width: 4cqw;
+}
+.voice i {
+  width: 1.28cqw;
+  height: 1.28cqw;
+  border-radius: 0.3cqw;
+  background: #161616;
+}
+.voice div {
+  display: grid;
+  overflow: hidden;
+  min-width: 21cqw;
+  text-align: center;
+}
+.voice span {
+  grid-area: 1/1;
+  padding: 0 1cqw;
+}
+.sketch .silk {
+  background:
+    radial-gradient(ellipse at 23% 94%, #ff85b4 4%, #ffc3db 29%, transparent 57%),
+    radial-gradient(ellipse at 114% 90%, #f975a9 10%, #ffbed4 40%, transparent 64%),
+    linear-gradient(146deg, #ffbed0, #fff4fa 55%, #ffadc7);
+}
+.book {
+  position: absolute;
+  left: 12%;
+  top: 7cqw;
+  width: 76%;
+  border-radius: 2cqw;
+  overflow: hidden;
+  background: #fffcfd;
+}
+.book svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  stroke: none;
+}
+
+.silk,
+.book,
+.sheet {
+  will-change: transform;
+}
+.dictation .silk {
+  background:
+    radial-gradient(ellipse at 72% 4%, #ff99bf 10%, #ffcee2 34%, transparent 55%),
+    radial-gradient(ellipse at 0 92%, #ff82b1 4%, #ffc2da 34%, transparent 61%),
+    linear-gradient(135deg, #fff9fb, #ff86b6 74%);
+}
+.letter {
+  position: absolute;
+  inset: 6cqw 14cqw auto;
+  background: #ffffffed;
+  border-radius: 2.5cqw;
+  padding: 3.4cqw 4.4cqw;
+  height: 38cqw;
+  overflow: hidden;
+}
+.address {
+  display: flex;
+  gap: 1.5cqw;
+  color: #79777c;
+  align-items: center;
+  margin-bottom: 2cqw;
+  font-size: 2.15cqw;
+}
+.address span {
+  color: #28202c;
+  background: #ffeef5;
+  padding: 0.65cqw 1.45cqw;
+  border-radius: 2.5cqw;
+}
+.writing {
+  font-size: 3.9cqw;
+  line-height: 1.16;
+  letter-spacing: -0.05em;
+  font-weight: 450;
+}
+.writing span {
+  display: inline-block;
+  white-space: pre;
+}
+.meter {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.44cqw;
+  left: 4.4cqw;
+  bottom: 5cqw;
+}
+.meter i {
+  background: #f33c85;
+  border-radius: 2cqw;
+  width: 0.45cqw;
+  height: 0.45cqw;
+}
+
+.attachment {
+  position: absolute;
+  right: 3.4cqw;
+  top: 3.6cqw;
+  width: 17.3cqw;
+  height: 30.8cqw;
+  background: #ffa3c6;
+  overflow: hidden;
+  border-radius: 1.3cqw;
+}
+.harbor {
+  filter: grayscale(1) brightness(1.25);
+}

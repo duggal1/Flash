@@ -7,10 +7,10 @@ Status as of 2026-12-17. "Has" means it is in the code. "Verified" means it was 
 | Area | Feature | Status |
 |---|---|---|
 | Voice | Local streaming speech recognition (Nemotron, FastConformer fallback), mic opened once and kept open | Verified in earlier sessions |
-| Voice | Instant "On it" from pre-made audio, Phonon voices Zoey and Harper, reply speed setting | Verified (no gaps inside sentences in 10 loaded runs) |
+| Voice | Model-generated sentences, Phonon voices Zoey and Harper, reply speed setting | Verified (no gaps inside sentences in 10 loaded runs) |
 | Voice | Stop, hush, mute, pause, dictation handled locally, never by the model | Verified in tests |
 | Brain | Claude Code Haiku 5.5, warm session pool, Codex fallback in Auto | Verified |
-| Brain | Learned habits: a repeated screen-independent request replays with no model call | Verified (under 1 ms) |
+| Brain | Repeated requests use current context and a new planner decision | Verified with scripted planner |
 | Multitask | Up to 6 requests at once, each with its own session and window, sharing one mouse and keyboard | Verified on the real desktop (5 at once) |
 | Multitask | One sentence with several requests is split into parallel tasks; `steer N`, `stop N` | Verified (3-way split in 1.2 s) |
 | Multitask | Task windows laid out side by side in a grid; browser pages get their own window beside other tasks | Verified (2×2 grid) |
@@ -49,11 +49,11 @@ Numbers below refer to the current local-first plan. The previous optional cloud
 | 3 | “Show numbers”, “hide numbers”, “press 7” and “press number 7”. Badges expire after 25 seconds. | Limited to enabled, labeled buttons, links, menu buttons and checkboxes. Test live placement and recognition. |
 | 4 | Apple Vision reads a requested or periodic picture when the AX list is empty. | Measure OCR accuracy and latency on real windows. |
 | 5 | Open | No local pointing model. |
-| 6 | Skip consecutive identical pictures within a Claude session. Preserve screen text for recovery. | Text still repeats. AX-only reads still wait 180 ms outside the input lock. |
-| 7–8 | Open | No speculative partial speech execution or general pixel proof. |
-| 9 | Screen selection follows the pointer. | Verify display changes, scaling and task isolation with physical displays. |
+| 6 | Reuse the last identical image encoding locally. Skip consecutive identical pictures within a Claude session. | Text still repeats. AX repaint waits use the remaining portion of 180 ms from action dispatch. |
+| 7–8 | Open | Early local recognition stays private until the endpoint. No speculative partial speech execution or general pixel proof. |
+| 9 | Prefer the focused window’s display, then the pointer. Discard a requested picture if the known window changes. | Verify display changes, scaling and task isolation with physical displays. |
 | 10 | Open | No integrated region capture controls. |
-| 11–12 | Added theme, personality and listen-on-launch commands. External typing delays foreground input and blocks direct presses for 600 ms. | Custom instructions and some setup controls still need the window. Mid-action typing needs testing. |
+| 11–12 | Added theme, personality and listen-on-launch commands. External key presses, mouse clicks and scrolling interrupt input and block new foreground actions for 600 ms. Settings offers four cursor speeds. | Custom instructions and some setup controls still need the window. Mid-action typing needs testing. |
 | 13 | Omit detected secure AX fields and withhold a picture if one was detected. | No app exclusion list or complete screen redaction. Do not rely on it for secrets. |
 | 14–15 | Open | Model picker, login service, activation handoff and update channel. |
 | 16 | Settings → Memory → History shows new timestamped journal entries from the last day. | Old journal lines lack reliable dates. This is a journal view, not a complete event log. |
@@ -83,4 +83,11 @@ Everything here works with the existing stack: local speech, local voice, Claude
 
 ## Latest accessibility changes
 
+See the [current build checks and limitations](desktop-parity.md).
+
 The [control and browser report](accessibility-plan.md) supersedes the earlier badge role list. Exact named button and field commands reject ambiguous matches. Spoken badge numbers from one to ninety-nine and positive digits are accepted. The selected control still has to exist in the current overlay. Common web destinations open through the desktop browser. No realtime API was added.
+
+
+## Local response optimizations
+
+[Headless measurements and limits](reaction.md) supersede the fixed 180 ms wait and speech timing notes above. Planner-driven actions can wake on a local screen change. Short clean requests can decode during the endpoint pause. Scroll, launches, named buttons and badges now require a planner decision. The app still uses the installed speech models, Claude Code and Codex.

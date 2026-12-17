@@ -25,7 +25,7 @@ export DYLD_LIBRARY_PATH="$FLASH_SDK/lib"
 export FLASH_STOP_PCM="$PWD/.sdk/test-speech/stop.pcm"
 export FLASH_MODELS="$(mktemp -d)"
 cp -cR "$HOME/Library/Application Support/studio.flash.desktop/Models-v1/"{listen,speak} "$FLASH_MODELS/"
-cargo test --manifest-path engine/Cargo.toml --features native --no-fail-fast -- --include-ignored --test-threads=1
+cargo test --manifest-path engine/Cargo.toml --features native --no-fail-fast -- --include-ignored --test-threads=1 --skip conversational_follow_up_is_voiced
 FLASH_BENCH_OPEN=1 cargo test --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
 ```
 
@@ -34,3 +34,35 @@ FLASH_BENCH_OPEN=1 cargo test --manifest-path engine/Cargo.toml --features nativ
 On the real desktop (not headless), a test build hears lines from a file:
 `FLASH_FEATURES=trial bash scripts/mac.sh`, then `Flash.app/Contents/MacOS/Flash --try FILE`.
 A line starting `@3 ` is said 3 seconds later, beside what is already running.
+
+### Reaction and pause checks
+
+Use the installed SDK and model fixture variables above. These checks use no real desktop input. The native motion test does not start capture.
+
+```sh
+export WAV="$PWD/.sdk/test-speech"
+cargo test --locked --manifest-path engine/Cargo.toml --features native --lib bench_memory -- --ignored --nocapture
+FLASH_BENCH_REACTION=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
+FLASH_BENCH_SPEECH=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test live_input -- --ignored --nocapture
+cargo test --locked --manifest-path engine/Cargo.toml --features native --lib compare_pause -- --ignored --nocapture
+swiftc -O native/{Hands,Picture,Press,Chrome}.swift tests/HandsTests.swift -o /tmp/flash-hands-test && /tmp/flash-hands-test
+swiftc -O native/Picture.swift native/ScreenChanges.swift tests/ScreenChangesTests.swift -o /tmp/flash-motion-test && /tmp/flash-motion-test
+```
+
+See [reaction measurements](../docs/reports/reaction.md) for what these clocks exclude.
+
+### Opt-in live Haiku conversation
+
+Uses the signed-in Claude CLI with a blank journal and synthetic desktop. The test sends two fixed text questions, synthesizes the replies with Phonon and counts non-silent samples without playback. Use the SDK variables above and a fresh temporary directory.
+
+```sh
+export FLASH_MODELS="$(mktemp -d)"
+cp -cR "$HOME/Library/Application Support/studio.flash.desktop/Models-v1/speak" "$FLASH_MODELS/"
+cargo test --locked --manifest-path engine/Cargo.toml --features native --test conversation -- --ignored --nocapture
+```
+
+### Landing page
+
+Run `npm run site:build`, then `python3 tests/landing.py` with Python Playwright and its Chromium headless shell and WebKit installed. The test serves only the production site on loopback. It checks the white page in light and dark mode, keyboard controls, the looping Mail, Calendar and Notes video and reduced-motion playback, platform availability, voice selection and muted playback, navigation, disclosure and copy controls at five widths. WebKit covers touch targets, safe navigation and scroll effects at four portrait sizes and one landscape size. The two WAV files use the project's Phonon voice worker. They load on demand and the page never opens the microphone.
+
+The four silent loops are React illustrations. With the preview server running, open `/scene.html` for the 15-second meeting workflow or use `?example=finder`, `?example=sketch` or `?example=dictation` for the 12-second feature scenes. Add a `frame` query parameter in seconds to inspect a pose. The site plays the exported 60 FPS videos with native video elements at 2× speed, giving 7.5-second and 6-second loops. Check playback, manual pause, reduced motion and the alternating layout in the production build.

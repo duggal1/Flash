@@ -56,6 +56,7 @@ p, h1 { margin: 0; font-weight: 400; }
   box-shadow: inset 0 -12px 26px color-mix(in srgb, var(--shade) 20%, transparent), inset -8px -18px 36px color-mix(in srgb, var(--live) 28%, transparent), inset 4px 8px 18px rgb(255 255 255 / .7);
 }
 .drag { position: fixed; inset: 0 0 auto; height: 48px; }
+.settings-scroll { overflow-y: auto; margin: 0 -14px; padding: 0 14px; }
 .pane { margin-bottom: 14px; }
 .row { min-height: 49px; display: flex; align-items: center; justify-content: space-between; gap: 18px; font-size: 17px; font-weight: 450; letter-spacing: -.03em; }
 .row small { font: inherit; font-size: 15px; font-weight: 400; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -103,27 +104,168 @@ p, h1 { margin: 0; font-weight: 400; }
 .slider::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(30px + (100% - 30px) * var(--p)); border-radius: 99px; background: linear-gradient(var(--hi), var(--live) 55%, var(--lo)); box-shadow: inset 0 -5px 8px color-mix(in srgb, var(--lo) 60%, transparent), inset 0 3px 5px rgb(255 255 255 / .6); }
 .slider i { position: absolute; z-index: 1; top: 3px; left: calc(3px + (100% - 30px) * var(--p)); width: 24px; height: 24px; border-radius: 50%; background: rgb(255 255 255 / .92); }
 
-/* Setup: one large living drop. */
-.setup { align-items: center; text-align: center; padding: 58px 34px 24px; }
+/* Setup: one stage where each scene condenses out of the last, then the words, then the step. */
+.setup { align-items: center; text-align: center; padding: 58px 30px 22px; }
+.stage { position: relative; width: 300px; height: 236px; margin: auto 0 26px; flex: none; }
+.scene { position: absolute; inset: 0; display: grid; place-items: center; animation: arrive 760ms var(--out) both; }
+.scene.leave { animation: melt 440ms var(--out) both; pointer-events: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px) scale(.94); filter: blur(14px); } }
+@keyframes melt { to { opacity: 0; transform: translateY(-10px) scale(1.04); filter: blur(16px); } }
+
 .drop {
-  position: relative; width: 168px; height: 168px; margin: auto 0 28px; flex: none; display: grid; place-items: center; overflow: hidden;
+  position: relative; width: 168px; height: 168px; flex: none; display: grid; place-items: center; overflow: hidden;
   background: radial-gradient(30% 10% at 68% 95%, #fff, transparent), radial-gradient(72% 46% at 60% 104%, color-mix(in srgb, var(--live) 85%, transparent), transparent), linear-gradient(rgb(255 255 255 / .5), rgb(255 255 255 / .08));
   box-shadow: inset 0 -14px 24px color-mix(in srgb, var(--shade) 26%, transparent), inset -8px -20px 34px color-mix(in srgb, var(--live) 40%, transparent), inset 5px 12px 20px #fff, 0 34px 50px -24px color-mix(in srgb, var(--shade) 55%, transparent);
   animation: wobble 7s ease-in-out infinite;
+  transition: box-shadow 700ms var(--out);
 }
 @keyframes wobble { 0%, 100% { border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; } 33% { border-radius: 46% 54% 53% 47% / 54% 46% 54% 46%; } 66% { border-radius: 55% 45% 49% 51% / 46% 52% 48% 54%; } }
 .drop::after { content: ''; position: absolute; left: 20%; top: 5%; width: 52%; height: 24%; border-radius: 50%; background: linear-gradient(rgb(255 255 255 / .95), transparent); filter: blur(4px); }
-.drop img, .drop .switch { position: relative; z-index: 2; }
-.drop img { width: 78px; height: 78px; animation: bob 4.6s ease-in-out infinite; }
-.drop .switch { transform: scale(1.5); }
+.drop > img, .drop > .glyph, .drop > .tick { position: relative; z-index: 2; grid-area: 1 / 1; transition: opacity 520ms var(--out), transform 620ms var(--spring), filter 520ms var(--out); }
+.drop > img { width: 78px; height: 78px; animation: bob 4.6s ease-in-out infinite; }
+.glyph { width: 66px; height: 66px; fill: none; stroke: color-mix(in srgb, var(--lo) 55%, #1c0410); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; animation: bob 4.6s ease-in-out infinite; }
+.glyph rect { fill: color-mix(in srgb, var(--hi) 70%, #fff); }
 @keyframes bob { 50% { transform: translateY(-5px) rotate(-2deg); } }
+.drop > .tick { width: 74px; height: 74px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; opacity: 0; filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--lo) 60%, transparent)); transition: stroke-dashoffset 640ms var(--out) 160ms, opacity 300ms; }
+.drop.done { box-shadow: inset 0 -14px 24px color-mix(in srgb, var(--shade) 26%, transparent), inset -8px -20px 34px color-mix(in srgb, var(--live) 40%, transparent), inset 5px 12px 20px #fff, inset 0 -90px 60px -20px color-mix(in srgb, var(--live) 75%, transparent), 0 34px 50px -24px color-mix(in srgb, var(--shade) 55%, transparent); }
+.drop.done > img, .drop.done > .glyph { opacity: 0; transform: scale(.6); filter: blur(8px); }
+.drop.done > .tick { opacity: 1; stroke-dashoffset: 0; }
 .tide { position: absolute; left: -60%; width: 220%; height: 220%; top: calc(100% - 96% * var(--fill)); border-radius: 44%; background: linear-gradient(var(--hi), var(--live) 22%, var(--lo) 60%); opacity: .88; transition: top 900ms var(--out); animation: spin 9s linear infinite; }
 .tide + .tide { opacity: .4; border-radius: 41%; animation-duration: 13s; animation-direction: reverse; }
 @keyframes spin { to { transform: rotate(1turn); } }
+
+/* A small privacy list, the way System Settings shows it. */
+.list {
+  --t: 7.2s;
+  position: absolute; left: 0; top: 0; width: 300px; height: 178px; padding: 8px 12px; border-radius: 22px; text-align: left;
+  background: linear-gradient(rgb(255 255 255 / .42), rgb(255 255 255 / .16)), var(--pane);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .85), inset 0 -1px 2px color-mix(in srgb, var(--shade) 12%, transparent), 0 22px 40px -22px color-mix(in srgb, var(--shade) 55%, transparent);
+  transition: box-shadow 700ms var(--out);
+}
+.list.on { box-shadow: inset 0 1px 0 rgb(255 255 255 / .85), inset 0 -24px 40px -26px color-mix(in srgb, var(--live) 70%, transparent), 0 22px 44px -20px color-mix(in srgb, var(--live) 45%, transparent); }
+.bar { height: 30px; display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 560; letter-spacing: -.012em; white-space: nowrap; }
+.back { width: 6px; height: 6px; margin-left: 3px; background: currentColor; opacity: .4; clip-path: polygon(0 0, 100% 0, 100% 1.6px, 1.6px 1.6px, 1.6px 100%, 0 100%); transform: rotate(-45deg); }
+.item { position: relative; height: 36px; display: flex; align-items: center; gap: 10px; box-shadow: 0 -1px 0 rgb(127 127 135 / .12); }
+.app { width: 22px; height: 22px; border-radius: 7px; flex: none; background: var(--well); }
+.name { height: 7px; border-radius: 4px; flex: none; background: var(--well); }
+.item img { width: 22px; height: 22px; flex: none; }
+.item b { font-size: 14px; font-weight: 560; letter-spacing: -.02em; }
+.item .switch { margin-left: auto; }
+.switch.mini { width: 34px; height: 20px; }
+.switch.mini::before { left: 2px; top: 2px; width: 16px; height: 16px; }
+.switch.mini[aria-checked='true']::before { transform: translateX(14px); }
+.tools { height: 24px; display: flex; align-items: flex-end; gap: 2px; }
+.tools i { width: 22px; height: 18px; border-radius: 6px; display: grid; place-items: center; font: 500 14px/1 'Instrument Sans Variable', system-ui, sans-serif; font-style: normal; color: var(--soft); background: var(--well); }
+.ghost, .hand { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; opacity: 0; will-change: transform, opacity; }
+.ghost { width: 30px; height: 30px; filter: drop-shadow(0 8px 10px color-mix(in srgb, var(--shade) 35%, transparent)); }
+.hand { width: 26px; height: 26px; transform-origin: 5px 3px; }
+
+/* The demo, on one clock: carry Flash in (or press +), then turn it on. */
+.demo .item.flash { animation: row var(--t) var(--out) infinite; }
+.demo .item.flash .switch::after { animation: fill var(--t) var(--out) infinite; }
+.demo .item.flash .switch::before { animation: knob var(--t) var(--out) infinite; }
+.demo.drag .ghost { animation: carry var(--t) infinite; }
+.demo.drag .hand { animation: hand-drag var(--t) infinite; }
+.demo.plus .hand { animation: hand-plus var(--t) infinite; }
+.demo.plus .tools i:first-child { animation: press var(--t) var(--out) infinite; }
+@keyframes row { 0%, 34% { opacity: 0; transform: translateX(-8px); filter: blur(4px); } 42%, 88% { opacity: 1; transform: none; filter: blur(0); } 97%, 100% { opacity: 0; } }
+@keyframes fill { 0%, 58% { transform: translateX(-100%); } 66%, 100% { transform: none; } }
+@keyframes knob { 0%, 58% { transform: none; } 61% { transform: translateX(4px); width: 20px; } 66%, 100% { transform: translateX(14px); width: 16px; } }
+@keyframes press { 0%, 28% { transform: none; background: var(--well); } 31% { transform: scale(.82); background: color-mix(in srgb, var(--live) 34%, transparent); } 38%, 100% { transform: none; background: var(--well); } }
+@keyframes carry {
+  0% { opacity: 0; transform: translate(62px, 200px) scale(.6); animation-timing-function: var(--out); }
+  6% { opacity: 1; transform: translate(62px, 200px) scale(1); animation-timing-function: var(--out); }
+  11% { transform: translate(62px, 192px) scale(1.12); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  23% { transform: translate(30px, 156px) scale(1.06); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  34% { opacity: 1; transform: translate(8px, 113px) scale(.8); animation-timing-function: var(--out); }
+  38%, 100% { opacity: 0; transform: translate(8px, 113px) scale(.73); }
+}
+@keyframes hand-drag {
+  0% { opacity: 0; transform: translate(86px, 226px); animation-timing-function: var(--out); }
+  6% { opacity: 1; transform: translate(78px, 216px); animation-timing-function: var(--out); }
+  11% { transform: translate(78px, 208px); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  23% { transform: translate(46px, 172px); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  34%, 40% { transform: translate(24px, 129px); animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  55% { transform: translate(266px, 125px) scale(1); animation-timing-function: var(--out); }
+  58% { transform: translate(266px, 125px) scale(.84); animation-timing-function: var(--spring); }
+  63%, 84% { opacity: 1; transform: translate(266px, 125px) scale(1); animation-timing-function: var(--out); }
+  94%, 100% { opacity: 0; transform: translate(280px, 146px); }
+}
+@keyframes hand-plus {
+  0% { opacity: 0; transform: translate(206px, 226px); animation-timing-function: var(--out); }
+  6% { opacity: 1; transform: translate(196px, 214px); animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  27% { transform: translate(18px, 153px) scale(1); animation-timing-function: var(--out); }
+  30% { transform: translate(18px, 153px) scale(.84); animation-timing-function: var(--spring); }
+  34%, 40% { transform: translate(18px, 153px) scale(1); animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  55% { transform: translate(266px, 125px) scale(1); animation-timing-function: var(--out); }
+  58% { transform: translate(266px, 125px) scale(.84); animation-timing-function: var(--spring); }
+  63%, 84% { opacity: 1; transform: translate(266px, 125px) scale(1); animation-timing-function: var(--out); }
+  94%, 100% { opacity: 0; transform: translate(280px, 146px); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .list { background: linear-gradient(rgb(255 255 255 / .1), rgb(255 255 255 / .03)), var(--pane); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 22px 40px -22px rgb(0 0 0 / .7); }
+  .list.on { box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 -24px 40px -26px color-mix(in srgb, var(--live) 60%, transparent), 0 22px 44px -20px color-mix(in srgb, var(--live) 35%, transparent); }
+  .carry { box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 10px 24px -10px rgb(0 0 0 / .6); }
+  .item { box-shadow: 0 -1px 0 rgb(255 255 255 / .06); }
+}
+
+/* Flash itself, to carry into the list. AppKit takes over the moment it moves. */
+.carry {
+  position: absolute; left: 52px; top: 190px; width: 196px; height: 50px; padding: 0 16px 0 10px; border-radius: 18px;
+  display: flex; align-items: center; gap: 11px; text-align: left; cursor: grab;
+  background: var(--knob);
+  box-shadow: inset 0 -4px 7px color-mix(in srgb, var(--shade) 14%, transparent), inset 1px 3px 4px rgb(255 255 255 / .95), 0 10px 24px -10px color-mix(in srgb, var(--shade) 40%, transparent);
+  transition: transform 420ms var(--spring), box-shadow 300ms var(--out);
+  animation: arrive 760ms var(--out) 180ms both;
+}
+.carry:hover { transform: translateY(-2px); }
+.carry img { width: 30px; height: 30px; flex: none; transition: opacity 260ms var(--out), transform 420ms var(--spring); }
+.carry span { display: flex; flex-direction: column; line-height: 1.2; }
+.carry b { font-size: 14.5px; font-weight: 560; letter-spacing: -.02em; }
+.carry small { font-size: 12.5px; color: var(--soft); }
+
+/* Flash gliding into Applications. */
+.move { position: relative; width: 300px; height: 200px; }
+.move .from { position: absolute; left: 34px; top: 72px; width: 56px; height: 56px; animation: glide 4.8s infinite; filter: drop-shadow(0 10px 12px color-mix(in srgb, var(--shade) 30%, transparent)); }
+.move .path { position: absolute; left: 104px; top: 99px; width: 78px; height: 3px; opacity: .55; background: radial-gradient(circle, var(--live) 1.3px, transparent 1.6px) 0 50% / 9px 3px repeat-x; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { background-position: 9px 50%; } }
+.folder {
+  position: absolute; left: 192px; top: 62px; width: 84px; height: 72px; border-radius: 12px 16px 16px 16px; display: grid; place-items: center;
+  background: linear-gradient(color-mix(in srgb, var(--hi) 55%, #fff), color-mix(in srgb, var(--live) 70%, #fff));
+  box-shadow: inset 0 -6px 12px color-mix(in srgb, var(--lo) 35%, transparent), inset 0 2px 3px rgb(255 255 255 / .9), 0 18px 30px -16px color-mix(in srgb, var(--shade) 60%, transparent);
+  animation: take 4.8s var(--out) infinite;
+}
+.folder i { position: absolute; left: 0; top: -9px; width: 36px; height: 14px; border-radius: 7px 9px 0 0; background: color-mix(in srgb, var(--hi) 55%, #fff); }
+.folder img { width: 32px; height: 32px; opacity: 0; animation: settle 4.8s var(--out) infinite; }
+@keyframes glide {
+  0%, 8% { opacity: 0; transform: translate(0, 6px) scale(.8); animation-timing-function: var(--out); }
+  18% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  34% { transform: translate(78px, -30px) scale(.9) rotate(-6deg); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  50% { opacity: 1; transform: translate(172px, -2px) scale(.56); }
+  56%, 100% { opacity: 0; transform: translate(172px, 2px) scale(.5); }
+}
+@keyframes take { 0%, 48% { transform: none; } 53% { transform: scale(1.07, .94); } 60%, 100% { transform: none; } }
+@keyframes settle { 0%, 50% { opacity: 0; transform: scale(.6); } 58%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
+
 .setup h1 { font: 450 36px/1.06 'Instrument Sans Variable', system-ui, sans-serif; letter-spacing: -.055em; }
 .setup p { color: var(--soft); font-size: 17px; line-height: 1.35; letter-spacing: -.025em; margin-top: 10px; min-height: 2.7em; max-width: 28ch; }
-.setup .acts { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 18px 0 auto; min-height: 92px; }
+.setup .acts { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 18px; min-height: 92px; }
 .setup .fault { font-size: 14px; min-height: 18px; }
+
+/* What thinks and listens for Flash, and how far setup has come. */
+.progress { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 13px; }
+.setup .state { display: flex; align-items: center; gap: 8px; min-height: 0; max-width: none; margin: 0; font-size: 13.5px; letter-spacing: -.01em; transition: color 400ms var(--out); }
+.state i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--soft); transition: background 400ms var(--out), box-shadow 400ms var(--out); }
+.state.ok i { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 22%, transparent); }
+.state.wait i { opacity: .7; animation: breathe 1.6s ease-in-out infinite; }
+.setup .state.bad { color: var(--bad); }
+.state.bad i { background: var(--bad); }
+@keyframes breathe { 50% { transform: scale(.55); opacity: .35; } }
+.dots { display: flex; gap: 6px; height: 6px; }
+.dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--well); transition: width 620ms var(--spring), background 500ms var(--out); }
+.dots i.past { background: color-mix(in srgb, var(--live) 50%, transparent); }
+.dots i.on { width: 24px; background: linear-gradient(90deg, var(--hi), var(--live) 60%, var(--lo)); }
 
 .words { word-spacing: .05em; }
 .w { display: inline-block; white-space: pre; }

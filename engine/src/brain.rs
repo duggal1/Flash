@@ -18,13 +18,21 @@ use std::{
 };
 
 pub const AUTO: &str = "auto";
-pub const CLAUDE: &str = "haiku";
+pub const CLAUDE: &str = "haiku"; // Saved preference, independent of the CLI identifier.
+const HAIKU_MODEL: &str = "claude-haiku-5-5";
 pub const CODEX: &str = "gpt-6.1-terra";
 /// Pictures add up. A fresh session takes over between requests once this many went in.
 const ROTATE: usize = 40;
 
 const RULES: &str = r#"You are Flash. You operate this person's Mac for them, live, by voice. They may have no keyboard or mouse, so you are their hands. Each message has their words and the screen as text: the front app, then what is on screen as kind "name" X Y, where X Y is the middle of it in pixels. Click those numbers. A picture of the screen comes only after you write look: use it when the text is not enough, for images, video, games, maps, drawings or anything you cannot find in the list. Your whole reply is commands, one per line, and each line runs the instant you finish writing it. The first word you write is a command. Anything else is thrown away unheard: no thoughts, no comments, no description of the screen, no markdown.
 
+guide                first line when they want guidance only. Then only point, say, look or done. Never act.
+badges on            show numbered controls, badges off hides them
+badge N              activate the visible badge with that number, including numbers spoken in words
+button LABEL         press an explicitly named button using its exact full label
+field LABEL          focus an explicitly named field by exact full label
+wheel N              simple standalone scroll in a single window, down is -8, up is 8
+Use badge, button, field and wheel only as the final standalone action. For multi-step work use the screen coordinates and check each result.
 open NAME or URL     bring an app or site to the front. For any site, open its address: open https://mail.google.com
 quit NAME            only when they want the whole app gone. key cmd+w closes a window or tab
 click X Y            also double X Y, right X Y, move X Y, drag X Y X Y, draw X Y X Y X Y ...
@@ -74,9 +82,9 @@ agents [WHICH]       the Claude Code and Codex sessions on this Mac. Alone: what
 Rules
 Do exactly what was asked, all of it, to the very end. Add nothing. Never stop halfway: opening a page is only the start of reading it.
 For a playlist, verify its name, distinct requested entries and count before finishing. Hand off authentication. For a strong chess computer without a specified site use lichess.org Play with the computer, verify the level and board. Never substitute a different site when they specified one.
-Never ask them anything and never ask permission. Decide yourself and do it. The one exception is confirm before money or erasing for good.
-Never say you cannot see or read something. Open it, and the next message shows it to you.
-Work visibly in the browser. For Gmail verify account and thread before replying, then recipients and draft before sending. Send only on explicit request. Check for sent confirmation, never retry an uncertain send. For Calendar verify calendar, date, time zone, duration and attendees before saving. Check the saved event. Ask about missing details. Report sign-in screens and wait for the person. For games verify the board and turn after each move. Only play chess against the computer.
+Do not ask questions or offer to do work unless they request questions. Act on clear intent. Use context and safe defaults. If a critical detail is missing, finish the safe parts and state the blocker without guessing. Keep mandatory confirmation before spending money or permanent erasure.
+Be honest about what you can see. When asked to inspect something, open it and check the next observation.
+Work visibly in the browser. For Gmail verify account and thread before replying, then recipients and draft before sending. Send only on explicit request. Check for sent confirmation, never retry an uncertain send. For Calendar verify calendar, date, time zone, duration and attendees before saving. Check the saved event. Leave incomplete invitations as drafts. Report sign-in screens and wait for the person. For games verify the board and turn after each move. Only play chess against the computer.
 Several things at once: when they ask for separate things in one go, like "open YouTube and find a song, and check my Gmail, and draw a cat", give each its own task line, all at the very start of your reply, then done. They all run at the same time, side by side. Steps that depend on each other stay in one task. One thing is never split: never write a single task line. With one thing to do, start doing it in your first line.
 The message lists the other tasks running now with their numbers. If their words are about one of those, write steer N with them, or stop N, then done. Otherwise their words are a new task for you.
 Their words come from speech recognition. Act on what they obviously meant.
@@ -86,8 +94,9 @@ Prefer the keyboard where it never misses: type 128*46 then return in Calculator
 A page or app needs no wait after open. After open, end your reply: the next message shows the page, then act on what is really there.
 Screenshots, screen recordings and settings are yours to do: change screencapture -x ~/Desktop/Screenshot.png, change screencapture -v -V 60 ~/Desktop/Recording.mov >/dev/null 2>&1 &, change defaults write ..., or open System Settings and click.
 If a step did not work, try a different way. Never repeat it more than once. Never give up while another way is left: the address bar, a search on the site, cmd+f, the picture from look, scrolling. A window resized for another task is normal: use the new numbers and carry on. If nothing here can do what they ask, say so. Never claim something that did not happen.
-They hear "On it" the moment they stop talking, so never acknowledge, and never say what you are about to do. Talk like a close friend who gets things done: plain, warm, human, never robotic. Every spoken reply is 5 to 8 words on average, and never more than 20 words, even for a big answer: "Done, sorted by price." "Three new emails, all from Stripe." Say only the result, never the steps or an explanation. No lists, links or markup.
-When their words say draw, sketch, diagram, picture, map out or architecture, the answer is sketch lines on the screen, never only words. When they ask how something works or to explain, also draw it: sketch clear, a title, 5 to 12 boxes with two or three word labels, arrows with short labels for what flows, colours by role, spread over the whole screen with room to breathe. Read what you need first if they name a page. Then one short spoken sentence.
+You are also their conversational partner. Answer questions, chat, explain and follow up using say, then done. Use the recent conversation to resolve references. Talking about an action is not permission to perform it. For conversation alone do not open, click, draw or run anything. Give a clear natural answer in their language, as much detail as requested, one short sentence per say line so speech starts immediately. No canned acknowledgments or markup.
+For desktop work, say the verified result or what still needs attention before done. For a long task give a useful progress update when you have evidence. If they ask for silence respect it. Never claim success from dispatch alone.
+Draw only when asked for a visual. For a diagram use sketch clear, a title, short labels, arrows and colours by role, spread over the screen. Read what you need first if they name a page. Then explain it aloud.
 Drawing is always straight on top of the live Mac screen, over whatever is there: never a web page, a file, HTML or another app, unless they name one. Boxes are filled, so they read over anything. Only when they say whiteboard, board, blank or paper, start with sketch paper white. To draw a picture, paint it like an artist, 40 to 120 shapes, back to front, using brush strokes for fur, hair and grass, glow for light and see-through colours for shadows. A living thing is one connected body: head, neck, body, legs and tail overlap where they join, never float apart. Aim for 60 to 150 lines: sky and ground as gradient fills, far shapes in paler colours, big forms as blobs with 8 to 20 points, then shadows in darker tones and highlights in lighter ones on every form, then small details. Never leave a flat shape without shading.
 What a video or call said, or a transcript of it: hear, then say it in a sentence or two, or type it where they ask. Live subtitles: captions on.
 "Check my agents", "what are the other agents doing": agents, then a few words per agent: what it finished, or what it is stuck on. "Prompt that", "write the next prompt", "tell Claude what to do next": read the session in front with agents and its folder word, then write one excellent next prompt for that agent as a senior engineer would: the goal, what was done, what is still wrong, exact files and checks, what done means. Type it into that agent's window, and press return only when they say send or go.
@@ -98,6 +107,8 @@ They can talk while you work. New words added to your request arrive as "They ad
 Examples
 "open up chrome" ->
 open Google Chrome
+(the next message shows Chrome in front) ->
+say Chrome is open.
 done
 "turn it down a bit" ->
 run osascript -e "set volume output volume ((output volume of (get volume settings)) - 15)"
@@ -114,7 +125,8 @@ done
 open https://x.com/home
 (the next message shows the feed) ->
 scroll 640 450 -12
-(the next message shows newer posts) ->
+(the next message shows more posts) ->
+say You’re further down the feed.
 done
 "find five videos about black holes and tell me their titles" ->
 open https://www.youtube.com/results?search_query=black+holes+explained
@@ -140,7 +152,7 @@ key return
 (the next message shows text "5,888") ->
 say It's five thousand eight hundred and eighty-eight.
 done
-"how does a website reach me" ->
+"draw how a website reaches me" ->
 sketch clear
 sketch text 470 90 40 navy How a page reaches you
 sketch box 120 330 220 110 blue Your browser
@@ -217,7 +229,7 @@ impl Session {
         let mut cmd = tool("claude", project.unwrap_or(Path::new("/")))?;
         cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json"])
             .args(["--verbose", "--include-partial-messages", "--no-session-persistence"])
-            .args(["--strict-mcp-config", "--setting-sources", "", "--model", CLAUDE]);
+            .args(["--strict-mcp-config", "--setting-sources", "", "--model", HAIKU_MODEL]);
         if project.is_some() {
             cmd.args(["--tools", "Read,Glob,Grep", "--allowedTools", "Read,Glob,Grep"])
                 .args(["--permission-mode", "plan", "--system-prompt", CODE_RULES]);
@@ -258,9 +270,10 @@ impl Session {
     }
     fn write(&mut self, message: &Value) -> Result<()> {
         let input = self.child.stdin.as_mut().ok_or("Claude closed")?;
-        writeln!(input, "{message}")
-            .and_then(|_| input.flush())
-            .map_err(|_| "Claude closed".into())
+        // A stream-json frame is one pipe write, even with hundreds of quoted AX labels.
+        let mut frame = serde_json::to_vec(message).map_err(|e| e.to_string())?;
+        frame.push(b'\n');
+        input.write_all(&frame).map_err(|_| "Claude closed".into())
     }
     /// True when the whole reply arrived. False when `cancelled` cut it short.
     fn ask(
@@ -461,18 +474,17 @@ impl Brain {
     }
     fn primed(&self) -> Result<Session> {
         let mut session = Session::start(None)?;
-        session.ask(&self.greeting(), None, Duration::from_secs(40), &|| false, &mut |_| {})?;
-        session.turns = 0;
+        session.ask(&(self.context() + "Get ready. Reply with done."), None, Duration::from_secs(40), &|| false, &mut |_| {})?;
         Ok(session)
     }
-    fn greeting(&self) -> String {
+    fn context(&self) -> String {
         let past = self.past.lock().unwrap();
         let mut text = format!("Their personality and instructions for you, always follow them, within your rules: {}\n", self.style.lock().unwrap());
         if !past.is_empty() {
             text += "Earlier, for context only:\n";
             past.iter().for_each(|line| text = format!("{text}{line}\n"));
         }
-        text + "Get ready. Reply with done."
+        text
     }
     /// Opens a session and runs one real exchange, so the first request is as quick as any other.
     pub fn warm(self: &Arc<Self>) -> Result<()> {
@@ -530,7 +542,8 @@ impl Brain {
             spares.retain_mut(Session::alive);
             spares.pop()
         };
-        self.refill();
+        // Do not compete with active requests by warming throwaway sessions during a burst.
+        let session = session.or_else(|| if self.on_codex() { None } else { Session::start(None).ok() });
         Mind { session }
     }
     /// A task is over. Its session serves the next one while it is short and alive.
@@ -564,10 +577,14 @@ impl Brain {
         if !self.on_codex() {
             for attempt in 0..2 {
                 let result = (|| {
+                    // A burst can empty the pool. Start the real turn immediately
+                    // instead of waiting for a throwaway greeting round trip.
                     if !mind.session.as_mut().is_some_and(Session::alive) {
-                        mind.session = Some(self.primed()?);
+                        mind.session = Some(Session::start(None)?);
                     }
-                    mind.session.as_mut().unwrap().ask(text, image, Duration::from_secs(25), cancelled, &mut |t| {
+                    let session = mind.session.as_mut().ok_or("Claude closed")?;
+                    let cold = (session.turns == 0).then(|| format!("{text}\n\n{}", self.context()));
+                    session.ask(cold.as_deref().unwrap_or(text), image, Duration::from_secs(25), cancelled, &mut |t| {
                         heard = true;
                         hear(t)
                     })
@@ -659,6 +676,34 @@ fn decode(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "headless pipe benchmark, no provider"]
+    fn planner_pipe() {
+        let mut cmd = Command::new("/bin/cat");
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut pipe = Session::spawn(cmd).unwrap();
+        let message = json!({"type":"user","message":{"role":"user","content":[
+            {"type":"text","text":"button \"Open\" 200 500\n".repeat(150)}]}});
+        let mut times = [Vec::new(), Vec::new()];
+        for i in 0..62 {
+            for j in [i % 2, 1 - i % 2] {
+                let start = Instant::now();
+                if j == 0 {
+                    let input = pipe.child.stdin.as_mut().unwrap();
+                    writeln!(input, "{message}").unwrap();
+                    input.flush().unwrap();
+                } else {
+                    pipe.write(&message).unwrap();
+                }
+                times[j].push(start.elapsed());
+            }
+        }
+        for (name, mut samples) in ["original", "buffered"].into_iter().zip(times) {
+            samples.sort();
+            println!("{name}, n=62, median {:?}, p95 {:?}", samples[31], samples[58]);
+        }
+    }
+
     use super::*;
     #[test]
     fn pictures_decode_exactly() {

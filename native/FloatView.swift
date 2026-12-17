@@ -310,39 +310,3 @@ final class FloatView: NSView {
         } else { frames?.invalidate(); frames = nil }
     }
 }
-
-final class GuideView: NSView {
-    var close: (() -> Void)?
-    var done = false { didSet { tile.isHidden = done || !Control.drag; finder.isHidden = done; needsDisplay = true } }
-    var right = true { didSet { needsDisplay = true } }
-    private let tile = Tile(frame:NSRect(x:71,y:140,width:234,height:70))
-    private let finder = NSButton(title:"Show in Finder",target:nil,action:nil)
-    override var isFlipped: Bool { true }
-    init() {
-        super.init(frame:NSRect(x:0,y:0,width:376,height:360))
-        addSubview(tile)
-        finder.target = self
-        finder.action = #selector(reveal)
-        finder.frame = NSRect(x:108,y:248,width:160,height:32)
-        addSubview(finder)
-        let dismiss = NSButton(title:"×",target:self,action:#selector(hideGuide))
-        dismiss.setAccessibilityLabel("Close")
-        dismiss.isBordered = false
-        dismiss.frame = NSRect(x:291,y:44,width:36,height:36)
-        addSubview(dismiss)
-    }
-    required init?(coder:NSCoder) { nil }
-    @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-    @objc private func hideGuide() { close?() }
-    override func draw(_ dirtyRect:NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let dark = effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
-        let box = bounds.insetBy(dx:30,dy:30)
-        GlassLight.paint(CGPath(roundedRect:box,cornerWidth:33,cornerHeight:33,transform:nil),in:ctx,tint:.systemPink,dark:dark)
-        let title = done ? "Flash is ready" : Control.drag ? "Drag Flash into the list" : "Add Flash with the + button"
-        label(title,in:CGRect(x:50,y:87,width:276,height:52),size:19,color:.labelColor,center:true,wrap:true)
-        NSWorkspace.shared.icon(forFile:Bundle.main.bundlePath).draw(in:CGRect(x:87,y:151,width:48,height:48))
-        label(right ? "Flash  →" : "←  Flash",in:CGRect(x:146,y:162,width:138,height:35),size:20,color:.labelColor,center:true)
-        if !done { label("Then turn on Accessibility.",in:CGRect(x:50,y:212,width:276,height:32),size:15,color:.labelColor,center:true) }
-    }
-}

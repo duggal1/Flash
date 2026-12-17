@@ -12,6 +12,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[path = "shortcuts.rs"]
+mod shortcuts;
+
 /// Requests worked on at the same time.
 const MOST: usize = 6;
 /// A request this long is stuck somewhere.
@@ -36,6 +39,8 @@ pub(super) struct Live {
 
 enum End {
     Dispatched,
+    Scrolled,
+    KeySent,
     Done,
     Stopped,
     Ignored,
@@ -43,6 +48,11 @@ enum End {
 /// What one reply did.
 #[derive(Default)]
 struct Turn {
+    major: Option<u64>,
+    tick: Option<u64>,
+    dispatch_ms: u64,
+    verify_press: bool,
+    dispatched: Option<Instant>,
     window: Option<(i64, u64)>,
     guide: bool,
     controls: Vec<Value>,
@@ -61,13 +71,14 @@ struct Turn {
     agreed: Option<String>,
     /// Something ran whose effect must be seen before the request counts as finished.
     acted: bool,
+    key_sent: bool,
     /// The first reply to their words. The rest of their sentence may still change it.
     first: bool,
     /// How often its window had moved when this reply's screen was read.
     layout: u64,
     /// Task lines, started when the reply is complete.
     tasks: Vec<String>,
-    sketched: bool,
+    terminal: Option<Result<End>>,
 }
 /// A reminder. `every` is 0 for once.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -75,60 +86,6 @@ struct Later {
     at: u64,
     every: u64,
     words: String,
-}
-/// Requests answered once in a single reply that never depends on the screen. The same words
-/// run that reply again at once, without waiting for the model.
-const HABIT_KEYS: [&str; 9] = ["playpause", "play", "pause", "next", "previous", "brightnessup", "brightnessdown", "mute", "volumeup"];
-const HABITS: usize = 300;
-fn habit_key(words: &str) -> String {
-    words
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-/// True when this reply means the same thing whatever the screen shows.
-fn habitual(lines: &[String]) -> bool {
-    let steps: Vec<Step> = lines.iter().filter_map(|l| Step::parse(l)?.ok()).collect();
-    steps.len() == lines.len()
-        && steps.iter().any(|s| s.verb != "say")
-        && steps.iter().all(|s| match s.verb {
-            "open" | "run" | "flash" | "appearance" | "say" => true,
-            "key" => HABIT_KEYS.contains(&s.text.to_lowercase().as_str()),
-            _ => false,
-        })
-}
-/// True when a first reply may end without seeing its effect: it never depends on the screen,
-/// opens no page that the request is about, and answers nothing about what it opened.
-fn blind(lines: &[String]) -> bool {
-    let steps: Vec<Step> = lines.iter().filter_map(|l| Step::parse(l)?.ok()).collect();
-    let site = steps.iter().any(|s| s.verb == "open" && (s.text.contains('.') || s.text.contains('/') || s.text.contains(':')));
-    let opened = steps.iter().any(|s| s.verb == "open");
-    let says = steps.iter().any(|s| s.verb == "say");
-    habitual(lines) && !site && !(opened && says)
-}
-#[path = "shortcuts.rs"]
-mod shortcuts;
-use shortcuts::destination as local_launch;
-
-fn request_words(words: &str) -> String {
-    format!("{} ", words.to_lowercase())
-}
-/// Words that end a request without doing it: "I couldn't", "not yet", "if you want".
-fn offer(text: &str) -> bool {
-    let lower = text.to_lowercase().replace('’', "'");
-    ["want me to", "should i ", "shall i ", "would you like me to", "do you want me to"]
-        .iter().any(|phrase| lower.contains(phrase))
-}
-fn gave_up(said: &str) -> bool {
-    let lower = said.to_lowercase().replace('’', "'");
-    [
-        "couldn't", "could not", "can't", "cannot", "haven't", "have not", "wasn't able", "unable", "not yet",
-        "if you want", "if you'd like", "want me to", "should i", "for you to pick", "left it", "left the", "instead",
-    ]
-    .iter()
-    .any(|w| lower.contains(w))
 }
 fn target_at<'a>(controls: &'a [Value], at: &[f64]) -> Result<Option<&'a Value>> {
     let [x, y] = at else { return Ok(None) };
@@ -140,7 +97,21 @@ fn target_at<'a>(controls: &'a [Value], at: &[f64]) -> Result<Option<&'a Value>>
     Ok(target)
 }
 
+// The optional picture digest is not evidence that a pressed control responded.
+fn same_controls(a: &str, b: &str) -> bool {
+    a.split(':').next() == b.split(':').next()
+}
+
+fn wait_for_feedback(deadline: Instant, cancelled: &dyn Fn() -> bool) {
+    while !cancelled() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() { break; }
+        thread::sleep(remaining.min(Duration::from_millis(12)));
+    }
+}
+
 struct View {
+    major: Option<u64>,
     controls: Vec<Value>,
     image: Option<String>,
     hash: String,
@@ -212,11 +183,11 @@ fn unix() -> u64 {
 impl Runtime {
     /// The screen as text, every time. With `picture`, also a picture of it, once things settle.
     fn look(&self, picture: bool, settle: bool, last: &str) -> Result<View> {
-        let read = self.host.native(json!({"cmd":"read"}))?;
+        let mut read = self.host.native(json!({"cmd":"read","watch":true}))?;
         let get = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
-        let items: Vec<String> = read["items"]
+        let items: Vec<&str> = read["items"]
             .as_array()
-            .map(|a| a.iter().filter_map(|i| i.as_str().map(str::to_owned)).collect())
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
         let title = get(&read, "title");
         let mut line = format!(
@@ -226,7 +197,7 @@ impl Runtime {
             get(&read, "time")
         );
         line += &if items.is_empty() {
-            "\nNothing here can be read as text. Write look to see it.".to_owned()
+            "\nNo readable controls. Use look only if their request needs screen contents.".to_owned()
         } else {
             format!("\nOn screen:\n{}", items.join("\n"))
         };
@@ -240,7 +211,8 @@ impl Runtime {
         if picture && read["sensitive"] == true {
             line = format!("Picture withheld for a protected field. Hand off credentials. {line}");
         } else if picture {
-            let mut seen = self.host.native(json!({"cmd":"look","settle":settle,"ocr":items.is_empty()}))?;
+            let expected = read["pid"].as_i64().zip(read["window"].as_u64()).filter(|(_, w)| *w > 0);
+            let mut seen = self.host.native(json!({"cmd":"look","expected":expected,"settle":settle,"ocr":items.is_empty()}))?;
             match seen["image"].take() {
                 Value::String(data) => {
                     hash = format!("{hash}:{}", get(&seen, "hash"));
@@ -257,47 +229,13 @@ impl Runtime {
             line = format!("Nothing changed since the last message. {line}");
         }
         let home = read["pid"].as_i64().zip(read["window"].as_u64()).filter(|(_, w)| *w > 0);
-        let controls = read["controls"].as_array().cloned().unwrap_or_default();
-        Ok(View { controls, image, hash, line, home })
-    }
-
-    fn habits(&self) -> Vec<(String, Vec<String>)> {
-        std::fs::read(self.root.join("habits.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
-    }
-    fn learn(&self, words: &str, lines: Vec<String>) {
-        let key = habit_key(words);
-        let mut all = self.habits();
-        all.retain(|(k, _)| *k != key);
-        all.push((key, lines));
-        let extra = all.len().saturating_sub(HABITS);
-        all.drain(..extra);
-        let path = self.root.join("habits.json");
-        let part = path.with_extension("part");
-        if std::fs::write(&part, json!(all).to_string()).is_ok() {
-            let _ = std::fs::rename(part, path);
-        }
-    }
-    /// Runs a known reply, or says there is none. A step that fails is left to the model.
-    fn replay(self: &Arc<Self>, id: u64, words: &str, cancelled: &dyn Fn() -> bool) -> Option<Turn> {
-        let key = habit_key(words);
-        // Replies learned under looser rules are never replayed.
-        let launch = local_launch(words);
-        let lines = if let Some(name) = launch {
-            vec![format!("open {name}")]
-        } else {
-            self.habits().into_iter().find(|(k, lines)| *k == key && blind(lines))?.1
+        let controls = match read.get_mut("controls").map(Value::take) {
+            Some(Value::Array(controls)) => controls,
+            _ => Vec::new(),
         };
-        let mut turn = Turn::default();
-        for line in &lines {
-            self.line(id, line, &mut turn, cancelled);
-        }
-        turn.look |= launch.is_some_and(|name| name.starts_with("https://"));
-        self.emit(id, "timing", json!({"habit":launch.is_none(),"local_launch":launch.is_some()}));
-        turn.ran.iter().for_each(|step| self.emit(id, "step", step));
-        Some(turn)
+        Ok(View { major: read["motion"]["major"].as_u64(), controls, image, hash, line, home })
     }
 
-    /// Starts a request beside the ones already running.
     fn start(self: &Arc<Self>, words: String, part: bool) -> u64 {
         let id = self.id();
         let (tx, rx) = mpsc::channel();
@@ -329,6 +267,8 @@ impl Runtime {
             if let Some(mind) = mind { app.brain.release(mind); }
             app.fallback();
             match result {
+                Ok(End::KeySent) => app.emit(id, "end", "Key sent"),
+                Ok(End::Scrolled) => app.emit(id, "end", "Scroll sent"),
                 Ok(End::Dispatched) => app.emit(id, "end", "Press sent"),
                 Ok(End::Done) => app.emit(id, "end", "Done"),
                 Ok(End::Stopped) => app.emit(id, "end", "Stopped"),
@@ -442,75 +382,8 @@ impl Runtime {
             }
             stopped() || !pending.borrow().is_empty()
         };
-        let local = first.trim_end_matches(['.', '!', '?']).to_lowercase();
-        if local == "show numbers" || local == "hide numbers" {
-            if local == "hide numbers" {
-                self.host.native(json!({"cmd":"hide_numbers"}))?;
-            } else {
-                self.grab(id)?;
-                let scene = self.host.native(json!({"cmd":"read"}))?;
-                if stopped() { return Ok(End::Stopped); }
-                self.host.native(json!({"cmd":"numbers","controls":scene["controls"]}))?;
-            }
-            return Ok(End::Done);
-        }
-        let numbered = local.strip_prefix("press number ").or_else(|| {
-            local.strip_prefix("press ").filter(|s| shortcuts::badge(s).is_some() || s.starts_with(|c: char| c.is_ascii_digit()))
-        });
-        let named = ["click button ", "press button ", "focus field "].iter()
-            .find_map(|prefix| local.strip_prefix(prefix))
-            .filter(|s| !s.is_empty() && !s.contains(" and ") && !s.contains(" then "));
-        let target = if let Some(words) = numbered {
-            let number = shortcuts::badge(words).ok_or("Invalid button number.")?;
-            Some(self.host.native(json!({"cmd":"number","number":number}))?)
-        } else if let Some(name) = named {
-            self.grab(id)?;
-            let scene = self.host.native(json!({"cmd":"read","exact":true}))?;
-            self.free(id);
-            if scene["complete"] != true {
-                return Err("The control list is incomplete. Say show numbers to choose a visible control.".into());
-            }
-            let mut matches = scene["controls"].as_array().into_iter().flatten().filter(|item| {
-                let role = if local.starts_with("focus field ") { item["field"] == true }
-                    else { item["role"] == "AXButton" };
-                role && item["label"].as_str().is_some_and(|label| label.trim().to_lowercase() == name)
-            });
-            let item = matches.next().ok_or("No exact control match. Say show numbers.")?;
-            if matches.next().is_some() { return Err("Several controls match. Say show numbers.".into()); }
-            Some(item.clone())
-        } else { None };
-        if let Some(target) = target {
-            let key = target["key"].as_str().ok_or("Show numbers again first.")?;
-            if let Some(what) = caution::click(&target) {
-                if !self.permit(id, &format!("Should I {what}?"), &cancelled) { return Ok(End::Stopped); }
-            }
-            if cancelled() { return Ok(End::Stopped); }
-            self.host.native(json!({"cmd":"press","key":key}))?;
-            if target["field"] == true { return Ok(End::Done); }
-            self.emit(id, "status", "Press sent");
-            return Ok(End::Dispatched);
-        }
-        // A request answered before in one reply that never depends on the screen runs at once.
         let mut ran: Vec<String> = Vec::new();
-        let normalized = habit_key(&first);
-        let guide = normalized == "guide me" || normalized.starts_with("guide me ");
-        if let Some(turn) = (!guide).then(|| self.replay(id, &first, &stopped)).flatten() {
-            self.free(id);
-            if stopped() { return Ok(End::Stopped); }
-            if !turn.look {
-                self.brain.remember(format!("They said: {first}"));
-                self.brain.remember(format!("You did: {}", turn.ran.join("; ")));
-                self.note(&first, &turn.ran.join("; "));
-                return Ok(End::Done);
-            }
-            ran = turn.ran;
-        }
-        let replayed = !ran.is_empty();
-        let drawing = {
-            let lower = request_words(&first);
-            ["draw", "sketch", "diagram", "illustrat", "map out", "architecture", "paint"].iter().any(|w| lower.contains(w))
-        };
-        let (mut drawn, mut nudged) = (false, 0);
+        let mut guide = false;
         let mut request = vec![first];
         let mut before: Vec<String> = Vec::new();
         let mut hash = String::new();
@@ -518,6 +391,9 @@ impl Runtime {
         let mut cut = false;
         // Pictures are slow for the model. One comes only when it writes look.
         let mut wants_picture = false;
+        let mut reaction = None;
+        let mut repaint_until: Option<Instant> = None;
+        let mut verify_press = false;
         loop {
             if stopped() {
                 return Ok(End::Stopped);
@@ -530,24 +406,51 @@ impl Runtime {
             if looks >= STEPS {
                 return Err("That took too many steps, so I stopped.".into());
             }
+            // Never hold the shared input lock while the app repaints.
             let asked = Instant::now();
-            if !wants_picture && looks > 0 && !ran.is_empty() {
-                // Let the app repaint while other tasks use the mouse.
-                thread::sleep(Duration::from_millis(180));
+            let mut changed = false;
+            // A streamed action may have finished long before the model ends its reply.
+            let deadline = repaint_until.take().unwrap_or(asked);
+            if !wants_picture && deadline > asked {
+                if let Some(tick) = reaction.take() {
+                    let ms = deadline.duration_since(asked).as_millis() as u64;
+                    changed = self.host.native(json!({"cmd":"reaction","tick":tick,"timeout_ms":ms}))
+                        .is_ok_and(|r| r["changed"] == true);
+                }
+                if !changed { wait_for_feedback(deadline, &cancelled); }
                 if cancelled() { continue; }
             }
+            let feedback_ms = asked.elapsed().as_millis() as u64;
+            // Start a cold CLI while the native Accessibility read is in flight.
+            let session = mind.get_or_insert_with(|| self.brain.mind());
+            let queued = Instant::now();
             self.grab(id)?;
+            let lock_ms = queued.elapsed().as_millis() as u64;
+            let reading = Instant::now();
             let mut view = self.look(wants_picture, looks > 0 && !ran.is_empty(), &hash)?;
             if !guide && self.set_home(id, view.home) {
                 view = self.look(wants_picture, false, &hash)?;
             }
-            let layout = self.moved(id);
+            let mut layout = self.moved(id);
             self.free(id);
-            let looked = asked.elapsed().as_millis() as u64;
+            // A video or a different task can wake the whole display. Recheck the AX
+            // content once, without keeping the input lock or pressing again.
+            if verify_press && same_controls(&view.hash, &hash) && Instant::now() < deadline {
+                wait_for_feedback(deadline, &cancelled);
+                if cancelled() { continue; }
+                self.grab(id)?;
+                view = self.look(wants_picture, false, &hash)?;
+                layout = self.moved(id);
+                self.free(id);
+            }
+            let looked = reading.elapsed().as_millis() as u64;
             if stopped() {
                 continue;
             }
             let unchanged = view.hash == hash && !hash.is_empty();
+            if verify_press && same_controls(&view.hash, &hash) {
+                return Err("No visible response to the press. I stopped without pressing again.".into());
+            }
             let again = !ran.is_empty() && ran == before;
             stuck = if again && unchanged { stuck + 1 } else { 0 };
             repeats = if again { repeats + 1 } else { 0 };
@@ -565,12 +468,10 @@ impl Runtime {
             }
             if looks == 0 {
                 message += &format!("\n{}", self.memory());
+                message += "\nFor conversational follow-ups, use the latest relevant exchange above. Answer with say and done. No screen inspection is needed for ordinary conversation.";
             }
             if guide {
                 message += "\nGuide mode. Only point, say, look and done. Explain the next step, never act.";
-            }
-            if drawing && !guide && !drawn {
-                message += "\nCreate a NEW drawing with sketch now, even if another picture is already visible.";
             }
             if looks == 0 && self.is_part(id) {
                 message += "\nThis is one part of a bigger request that is already split up. Do all of it yourself, never with task.";
@@ -585,22 +486,22 @@ impl Runtime {
             if cut {
                 message += "\nTheir new words cut your last reply short. Anything not listed did not run.";
             } else if looks > 0 {
-                message += "\nIf this shows the whole request is finished, reply done, after one say if they asked to know something. Otherwise go on with the next command.";
+                message += "\nIf this shows the whole request is finished, say the verified outcome unless already spoken or silence was requested, then done. Otherwise continue.";
             }
             message += &format!("\n{}", view.line);
             before = std::mem::take(&mut ran);
             looks += 1;
 
-            let mut turn = Turn { window: view.home, guide, controls: view.controls, first: looks == 1, layout, ..Turn::default() };
+            let mut turn = Turn { major: view.major, window: view.home, guide, controls: view.controls, first: looks == 1, layout, ..Turn::default() };
             let mut line = String::new();
-            let mut reply = String::new();
+            let mut reply = std::env::var_os("FLASH_SHOW_REPLIES").map(|_| String::new());
             let asked = Instant::now();
             let mut first = 0;
             let mut hear = |text: &str| {
                 if first == 0 {
                     first = asked.elapsed().as_millis() as u64;
                 }
-                reply.push_str(text);
+                if let Some(reply) = &mut reply { reply.push_str(text); }
                 for c in text.chars() {
                     if c != '\n' {
                         line.push(c);
@@ -620,7 +521,6 @@ impl Runtime {
                     self.line(id, &full, &mut turn, &cancelled);
                 }
             };
-            let session = mind.get_or_insert_with(|| self.brain.mind());
             let result = self.brain.ask(session, &message, view.image.as_deref(), &cancelled, &mut hear);
             if matches!(result, Ok(true)) {
                 self.line(id, &line, &mut turn, &cancelled);
@@ -630,9 +530,31 @@ impl Runtime {
                     self.line(id, &answer, &mut turn, &cancelled);
                 }
             }
-            self.emit(id, "timing", json!({"look_ms":looked,"first_ms":first,"reply_ms":asked.elapsed().as_millis() as u64}));
-            if std::env::var_os("FLASH_SHOW_REPLIES").is_some() {
+            verify_press = turn.verify_press;
+            reaction = turn.tick;
+            repaint_until = turn.dispatched.map(|at| at + Duration::from_millis(180));
+            self.emit(id, "timing", json!({
+                "feedback_ms":feedback_ms, "screen_changed":changed, "lock_ms":lock_ms,
+                "look_ms":looked, "first_ms":first, "dispatch_ms":turn.dispatch_ms,
+                "reply_ms":asked.elapsed().as_millis() as u64
+            }));
+            if let Some(reply) = reply {
                 eprintln!("--- reply {id}.{looks}\n{reply}");
+            }
+            if stopped() { return Ok(End::Stopped); }
+            if let Some(end) = turn.terminal {
+                if let Ok(End::Stopped) = end { return Ok(End::Stopped); }
+                if let Ok(outcome) = &end {
+                    let note = if turn.said.is_empty() {
+                        match outcome {
+                            End::Dispatched => "Press sent",
+                            End::Scrolled => "Scroll sent",
+                            _ => "Accessibility action handled",
+                        }
+                    } else { &turn.said };
+                    self.note(&request.join(" "), note);
+                }
+                return end;
             }
             match turn.tasks.len() {
                 0 => {}
@@ -652,7 +574,7 @@ impl Runtime {
                     }
                 }
             }
-            drawn |= turn.sketched;
+            guide |= turn.guide;
             ran = turn.ran;
             ran.iter().for_each(|step| self.emit(id, "step", step));
             let whole = match result {
@@ -675,6 +597,9 @@ impl Runtime {
             }
             if turn.waiting {
                 self.free(id);
+                if self.others(id).is_empty() {
+                    let _ = self.host.native(json!({"cmd":"unwatch"}));
+                }
                 self.emit(id, "waiting", "Your turn");
                 let asked = Instant::now();
                 while !cancelled() && asked.elapsed() < Duration::from_secs(600) {
@@ -691,38 +616,14 @@ impl Runtime {
                 return Ok(End::Ignored);
             }
             if !(turn.look || turn.unseen) {
-                let lines: Vec<String> = reply.lines().map(str::trim).filter(|l| !l.is_empty() && *l != "done").map(str::to_owned).collect();
-                let clean = !ran.iter().any(|r| r.contains("did not work") || r.contains("(not run)"));
-                // Done means seen done. Only a first reply that never depends on the screen,
-                // and does not answer anything about a page it just opened, ends unseen.
-                let blind = looks == 1 && blind(&lines);
-                // Saying why it is not done is not doing it. Twice more, with another way.
-                if turn.acted || !turn.said.is_empty() {
-                    if offer(&turn.said) && nudged >= 3 {
-                        return Err("I couldn't finish this request.".into());
-                    }
-                    if (offer(&turn.said) || (gave_up(&turn.said) && looks > 1)) && nudged < 3 {
-                        nudged += 1;
-                        ran.push("not finished: you told them you could not do it. Do not give up: try a clearly different way now, like the address bar, the site's own search, cmd+f, a menu, a right click or look for the picture. Say done only when it is really done".into());
-                        continue;
-                    }
-                }
-                // They asked for a drawing. Words alone are not one.
-                if drawing && !drawn && nudged < 2 && !turn.ignored {
-                    nudged += 1;
-                    ran.push("not finished: they asked for a drawing, so draw it on the screen now with sketch lines, then done".into());
-                    continue;
-                }
-                if !drawn && drawing && !turn.ignored && nudged >= 2 {
-                    return Err("No drawing was produced.".into());
-                }
                 if !turn.acted && before.iter().any(|s| s.contains("did not work") || s.contains("(not run)")) {
                     return Err("The last step failed. Completion is unverified.".into());
                 }
-                if !turn.acted || blind {
+                if !turn.acted {
                     self.free(id);
-                    if blind && request.len() == 1 && !replayed && clean {
-                        self.learn(&request[0], lines);
+                    if turn.key_sent {
+                        if turn.said.is_empty() { self.note(&request.join(" "), &ran.join("; ")); }
+                        return Ok(End::KeySent);
                     }
                     return Ok(End::Done);
                 }
@@ -743,6 +644,11 @@ impl Runtime {
 
     fn line(self: &Arc<Self>, id: u64, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) {
         let text = text.trim();
+        if let Some(result) = &turn.terminal {
+            if !matches!(result, Ok(End::Done | End::Dispatched | End::Scrolled)) || !text.starts_with("say ") {
+                return;
+            }
+        }
         if turn.look || turn.waiting || cancelled() || matches!(text, "" | "say") {
             return;
         }
@@ -760,6 +666,10 @@ impl Runtime {
                 return;
             }
         };
+        if step.verb == "guide" {
+            turn.guide = true;
+            return;
+        }
         if turn.guide && !matches!(step.verb, "point" | "say" | "look" | "done") {
             turn.look = true;
             turn.ran.push("Blocked in guide mode. Only explain and point.".into());
@@ -773,11 +683,30 @@ impl Runtime {
             }
             thread::sleep(Duration::from_millis(8));
         }
+        if matches!(step.verb, "badge" | "badges" | "button" | "field" | "wheel") {
+            let began = Instant::now();
+            turn.terminal = Some(self.access_tool(id, &step, turn, cancelled));
+            turn.dispatch_ms += began.elapsed().as_millis() as u64;
+            return;
+        }
+        let already_acted = turn.acted;
         if !turn.guide && !matches!(step.verb, "say" | "done" | "look" | "ignore" | "flash" | "later" | "task" | "steer" | "stop" | "code" | "sketch" | "confirm" | "handoff" | "hear" | "captions" | "agents" | "remember" | "forget" | "recall") {
             turn.acted = true;
         }
-        match self.step(id, &step, turn, cancelled) {
+        let began = Instant::now();
+        let outcome = self.step(id, &step, turn, cancelled);
+        if turn.acted && matches!(outcome, Ok(Some(_))) {
+            turn.dispatched = Some(Instant::now());
+        }
+        turn.dispatch_ms += began.elapsed().as_millis() as u64;
+        match outcome {
             Ok(None) => {}
+            // Native media keys have a dispatch receipt but no screen result to inspect.
+            Ok(Some(note)) if step.verb == "key" && note == "sent" => {
+                turn.acted = already_acted;
+                turn.key_sent = true;
+                turn.ran.push(format!("{text}: {note}"));
+            }
             Ok(Some(note)) if note.is_empty() => turn.ran.push(text.into()),
             Ok(Some(note)) => turn.ran.push(format!("{text}: {note}")),
             Err(why) => {
@@ -816,7 +745,6 @@ impl Runtime {
             }
             "say" => {
                 turn.said = format!("{} {text}", turn.said).trim().into();
-                if offer(text) { return Ok(None); }
                 self.emit(id, "delta", format!("{text} "));
                 self.speak(id, text);
                 return Ok(None);
@@ -833,8 +761,8 @@ impl Runtime {
             "confirm" => {
                 self.free(id);
                 if !self.permit(id, text, cancelled) {
-                    turn.look = true;
-                    return Ok(Some("they said no".into()));
+                    turn.terminal = Some(Ok(End::Stopped));
+                    return Ok(None);
                 }
                 turn.agreed = Some(text.into());
                 // A yes without the step it was for is not the end.
@@ -861,8 +789,8 @@ impl Runtime {
                     return Err("that command is not allowed".into());
                 }
                 if !shell::harmless(text) && !self.permit(id, &format!("Should I run this command?\n{text}"), cancelled) {
-                    turn.look = true;
-                    return Ok(Some("they said no".into()));
+                    turn.terminal = Some(Ok(End::Stopped));
+                    return Ok(None);
                 }
                 let output = self.shell(text, true, cancelled)?;
                 turn.look = output != "worked, no output";
@@ -870,7 +798,6 @@ impl Runtime {
             }
             "sketch" => {
                 self.host.native(json!({"cmd":"sketch","text":text}))?;
-                turn.sketched |= text != "clear";
                 return Ok(None);
             }
             "flash" => return self.adjust(text).map(Some),
@@ -939,14 +866,19 @@ impl Runtime {
                 if let Some(what) = caution::click(target) {
                     let agreed = turn.agreed.take().is_some_and(|q| caution::covers(&q, &what));
                     if !agreed && !self.permit(id, &format!("Should I {what}?"), cancelled) {
-                        turn.look = true;
-                        return Ok(Some("they said no".into()));
+                        turn.terminal = Some(Ok(End::Stopped));
+                        return Ok(None);
                     }
                 }
                 if cancelled() { return Ok(None); }
                 if self.moved(id) != turn.layout { return Err("Window moved. Read again.".into()); }
                 turn.look = true;
+                if turn.major.is_some() {
+                    turn.tick = self.host.native(json!({"cmd":"motion"}))?["tick"].as_u64();
+                }
+                if cancelled() { return Ok(None); }
                 self.host.native(json!({"cmd":"press","key":target["key"]}))?;
+                turn.verify_press = true;
                 return Ok(Some("pressed, check the result".into()));
             }
         }
@@ -972,8 +904,8 @@ impl Runtime {
                 self.free(id);
             }
             if !agreed && !self.permit(id, &format!("Should I {what}?"), cancelled) {
-                turn.look = true;
-                return Ok(Some("they said no".into()));
+                turn.terminal = Some(Ok(End::Stopped));
+                return Ok(None);
             }
         }
         self.grab(id)?;
@@ -991,9 +923,24 @@ impl Runtime {
             turn.look = true;
             return Ok(Some("not run yet: your window was just resized to make room for another task, so the next message has its new numbers. That is normal, carry on".into()));
         }
+        let coordinate = matches!(step.verb, "click" | "right" | "double" | "drag" | "scroll" | "move" | "draw");
+        if let Some(major) = turn.major {
+            let motion = self.host.native(json!({"cmd":"motion"})).inspect_err(|_| self.free(id))?;
+            if coordinate && motion["major"].as_u64() != Some(major)
+            {
+                self.free(id);
+                return Err("The screen changed. Read it again before using coordinates.".into());
+            }
+            turn.tick = motion["tick"].as_u64();
+        }
+        if cancelled() {
+            self.free(id);
+            return Ok(None);
+        }
         // Beside other tasks, a page opens in a window of its own.
         let fresh = step.verb == "open" && !self.others(id).is_empty();
-        let done = self.host.native(json!({"cmd":"act","verb":step.verb,"at":step.at,"text":text,"fresh":fresh}));
+        let done = self.host.native(json!({"cmd":"act","verb":step.verb,"at":step.at,"text":text,"fresh":fresh,
+            "major":turn.major.filter(|_| coordinate), "expected":window.filter(|_| coordinate || matches!(step.verb, "key" | "type" | "hold"))}));
         // The window in front afterwards is this task's from now on. The hands go back at once,
         // so another task can act while this one's model writes its next line.
         if let (false, Ok(done)) = (turn.guide, &done) {
@@ -1012,7 +959,13 @@ impl Runtime {
     fn permit(&self, id: u64, question: &str, cancelled: &dyn Fn() -> bool) -> bool {
         let (reply, answer) = mpsc::sync_channel(1);
         let grant = self.id();
-        *self.question.lock().unwrap() = Some(Question { grant, asked: Instant::now(), reply });
+        {
+            let mut pending = self.question.lock().unwrap();
+            if pending.is_some() || self.paused.load(Ordering::Acquire) || cancelled() {
+                return false;
+            }
+            *pending = Some(Question { grant, asked: Instant::now(), reply });
+        }
         self.emit(id, "review", json!({"grant":grant,"preview":question}));
         self.speak(id, question.lines().next().unwrap_or_default());
         let asked = Instant::now();
@@ -1032,7 +985,7 @@ impl Runtime {
         }
         drop(question);
         self.emit(id, "dismiss", grant);
-        allow
+        allow && !self.paused.load(Ordering::Acquire) && !cancelled()
     }
 
     /// Flash's own settings, by voice. The settings window follows and saves them.
@@ -1206,41 +1159,12 @@ impl Runtime {
 mod tests {
     use super::*;
     #[test]
-    fn launches_are_exact() {
-        assert_eq!(local_launch("Launch Google Chrome."), Some("Google Chrome"));
-        for request in ["open safari and search", "do not open safari", "open safari?", "open mail, delete everything", "open safari/"] {
-            assert!(local_launch(request).is_none());
-        }
-    }
-
-    #[test]
     fn press_requires_a_unique_exact_target() {
         let button = json!({"x":10,"y":20,"key":"one"});
         let controls = vec![button.clone(), button];
         assert!(target_at(&controls, &[10.,20.]).is_err());
         assert!(target_at(&controls, &[10.,21.]).unwrap().is_none());
         assert_eq!(target_at(&controls[..1], &[10.,20.]).unwrap().unwrap()["key"], "one");
-        assert!(offer("Want me to start with Pablo?"));
-        assert!(!offer("The game has started."));
-    }
-
-    #[test]
-    fn only_replies_that_ignore_the_screen_become_habits() {
-        let lines = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(habit_key("Open  Chrome, please!"), "open chrome please");
-        assert!(habitual(&lines(&["open Google Chrome"])));
-        assert!(habitual(&lines(&["run osascript -e \"set volume output volume 30\"", "say It's at thirty."])));
-        assert!(habitual(&lines(&["key playpause"])));
-        assert!(gave_up("I couldn't find the bot picker.") && gave_up("I haven’t built the playlist yet."));
-        assert!(!gave_up("Done, they're sorted by price.") && !gave_up("It's Tokyo."));
-        // A page is opened to be read or used, so it is seen before the request counts as done.
-        assert!(blind(&lines(&["open Google Chrome"])) && blind(&lines(&["key playpause"])));
-        for unseen in [&["open https://x.com/home"][..], &["open mail.google.com"], &["open Google Chrome", "say I can't read it yet."]] {
-            assert!(!blind(&lines(unseen)), "{unseen:?}");
-        }
-        for bad in [&["say It's Tokyo."][..], &["click 10 20"], &["open Notes", "key cmd+n"], &["type hello"], &["change rm x"], &["open Notes", "nonsense here"]] {
-            assert!(!habitual(&lines(bad)), "{bad:?}");
-        }
     }
     #[test]
     fn times_read_the_way_people_say_them() {

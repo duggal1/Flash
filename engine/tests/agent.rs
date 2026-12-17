@@ -14,7 +14,8 @@ use std::{
 
 /// Answers by what the message contains. `SLOW` keeps writing until it is interrupted.
 const CLAUDE: &str = r#"#!/usr/bin/python3
-import sys, json, select, re
+import sys, json, select, re, time
+assert sys.argv[sys.argv.index("--model")+1] == "claude-haiku-5-5"
 def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
 def text(t): send({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": t}}})
 log = open(sys.argv[0] + ".log", "a")
@@ -33,15 +34,25 @@ for raw in sys.stdin:
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
-    elif "open safari" in head: reply = "open Safari\ndone"
+    elif "tell me what" in head: reply = "say That describes an action.\ndone"
+    elif "bad badge" in head: reply = "badge 7.5\ntype unsafe"
+    elif "explain architecture" in head: reply = "say Architecture is how the parts fit together.\ndone"
+    elif "scroll up" in head: reply = "wheel 8"
+    elif "scroll down" in head: reply = "wheel -8"
+    elif "show numbers" in head: reply = "badges on"
+    elif "press number seven" in head or "press 7" in head: reply = "badge 7"
+    elif "click button" in head: reply = "button " + head.split("click button ")[1]
+    elif "focus field" in head: reply = "field " + head.split("focus field ")[1]
+    elif "New request" in head and "open safari" in head: reply = "open Safari\ndone"
     elif "draw a cat" in head: reply = "sketch circle 60 60 30 black\ndone"
     elif "three things" in head: reply = "task open youtube\ntask check my gmail\ntask draw a cat\ndone"
-    elif "guide me" in head: reply = "say Use the button.\ndone" if "Blocked in guide mode" in said else "click 40 40\ntype unsafe"
+    elif "guide me" in head: reply = "say Use the button.\ndone" if "Blocked in guide mode" in said else "guide\nclick 40 40\ntype unsafe"
     elif "concurrent press" in head and "New request" in head: reply = "click 42 42\ndone"
     elif "direct button" in head and "New request" in head: reply = "click 40 40\ntype unsafe"
+    elif "outdated coordinates" in head and "New request" in head: reply = "click 23 23\ntype unsafe"
     elif "stale button" in head and "New request" in head: reply = "click 41 41\ntype unsafe"
     elif "what color" in said: reply = "say Blue.\ndone" if len(parts) > 1 else "look"
-    elif "is finished, reply done" in said: reply = "done"
+    elif "is finished, say the verified outcome" in said: reply = "done"
     elif "now yellow" in said: reply = "click 30 30\ndone"
     elif "wait for me" in said:
         text("click 5 5\n")
@@ -60,24 +71,38 @@ for raw in sys.stdin:
     elif "sign in" in said and "They added" not in said: reply = "handoff Sign in, then tell me."
     else: reply = "done"
     for i in range(0, len(reply), 3): text(reply[i:i+3])
+    if "delayed finish" in head and "New request" in head: time.sleep(0.24)
     send({"type": "result", "is_error": False})
 "#;
 
-struct Desk(Mutex<mpsc::Sender<Value>>, std::sync::atomic::AtomicUsize);
+struct Desk(Mutex<mpsc::Sender<Value>>, std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize);
 impl Host for Desk {
     fn emit(&self, v: Value) {
         let _ = self.0.lock().unwrap().send(v);
     }
     fn native(&self, c: Value) -> Result<Value> {
         match c["cmd"].as_str().unwrap() {
+            "reaction" if std::env::var_os("FLASH_TEST_NO_CHANGE").is_some() => Ok(json!({"changed":false})),
+            "reaction" => {
+                assert!(std::env::var_os("FLASH_TEST_LATE_RESULT").is_none(), "restarted repaint wait after a slow result");
+                assert!(c["timeout_ms"].as_u64().unwrap() <= 180);
+                std::thread::sleep(Duration::from_millis(16));
+                Ok(json!({"changed":true}))
+            }
             "look" => Ok(json!({"image":"/9j/","width":1280,"height":800,"hash":format!("{:?}", Instant::now()),"app":"Finder","title":"","time":""})),
-            "read" if c["exact"] == true => Ok(json!({"complete":true,"controls":[
+            "read" if c["exact"] == true => Ok(json!({"pid":12,"window":34,"complete":true,"controls":[
                 {"key":"good","role":"AXButton","label":"Reply"},
                 {"key":"good","role":"AXTextField","label":"Subject","field":true},
                 {"key":"one","role":"AXButton","label":"Save"},
                 {"key":"two","role":"AXButton","label":"Save"}
             ]})),
-            "read" => Ok(json!({"app":"Finder","title":"Desktop","time":"","controls":[{"key":"parallel","role":"AXButton","label":"Parallel","x":42,"y":42},{"key":"good","role":"AXButton","label":"Next","x":40,"y":40},{"key":"stale","role":"AXButton","label":"Back","x":41,"y":41}],"items":["button \"Send\" 900 900"]})),
+            "scroll_here" => {
+                assert_eq!(c["expected"], json!([12, 34]));
+                self.emit(json!({"verb":"scroll","text":c["lines"].to_string()}));
+                Ok(json!({"sent": true}))
+            }
+            "motion" => Ok(json!({"tick":5,"major":if std::env::var_os("FLASH_TEST_STALE").is_some() { 2 } else { 1 }})),
+            "read" => Ok(json!({"pid":12,"window":34,"motion":{"major":1},"app":"Finder","title":format!("Desktop {}",self.2.load(std::sync::atomic::Ordering::SeqCst)),"time":"","controls":[{"key":"parallel","role":"AXButton","label":"Parallel","x":42,"y":42},{"key":"good","role":"AXButton","label":"Next","x":40,"y":40},{"key":"stale","role":"AXButton","label":"Back","x":41,"y":41}],"items":["button \"Send\" 900 900"]})),
             "spot" => Ok(if c["at"] == json!([900.0, 900.0]) { json!({"role":"AXButton","label":"Send","app":"Messages"}) } else { json!({}) }),
             "number" => Ok(json!({"key":"good","role":"AXButton","label":"Next"})),
             "press" if c["key"] == "parallel" => {
@@ -90,10 +115,15 @@ impl Host for Desk {
                     }
                     std::thread::sleep(Duration::from_millis(3));
                 }
+                self.2.fetch_add(1, Ordering::SeqCst);
                 self.emit(json!({"verb":"press","text":"parallel"}));
                 Ok(json!({}))
             }
             "press" => {
+                if c["key"] == "good" && std::env::var_os("FLASH_TEST_NO_CHANGE").is_none()
+                    && std::env::var_os("FLASH_TEST_OTHER_MOTION").is_none() {
+                    self.2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
                 self.emit(json!({"verb":"press","text":c["key"]}));
                 if c["key"] == "good" { Ok(json!({})) } else { Err("stale".into()) }
             }
@@ -121,7 +151,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
     std::env::set_var("HOME", &home);
     let (tx, rx) = mpsc::channel();
-    let app = Runtime::new(Arc::new(Desk(Mutex::new(tx), std::sync::atomic::AtomicUsize::new(0))), home.clone());
+    let app = Runtime::new(Arc::new(Desk(Mutex::new(tx), std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0))), home.clone());
     app.configure("haiku".into(), "Brief.".into(), false).unwrap();
     app.warm();
     let next = || rx.recv_timeout(Duration::from_secs(10)).expect("Nothing happened");
@@ -152,16 +182,54 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     };
     while next()["kind"] != "brain" {}
 
+    for phrase in ["open safari", "press number seven", "show numbers", "scroll down"] {
+        app.hear(&format!("tell me what {phrase} means")).unwrap();
+        assert_eq!(finish(None), ["says That describes an action.", "end Done"]);
+    }
+    app.hear("explain architecture").unwrap();
+    assert_eq!(finish(None), ["says Architecture is how the parts fit together.", "end Done"]);
+    app.hear("bad badge").unwrap();
+    assert_eq!(finish(None), ["error Invalid button number."]);
     app.hear("guide me through this").unwrap();
     assert_eq!(finish(None), ["says Use the button.", "end Done"]);
+    for (request, expected) in [("scroll up", "scroll 8"), ("scroll down", "scroll -8")] {
+        app.hear(request).unwrap();
+        assert_eq!(finish(None), [expected, "end Scroll sent"]);
+    }
     app.hear("direct button").unwrap();
     assert_eq!(finish(None), ["press good", "end Done"]);
+    if std::env::var_os("FLASH_BENCH_REACTION").is_some() {
+        let mut elapsed = Vec::new();
+        for _ in 0..9 {
+            let start = Instant::now();
+            app.hear("direct button").unwrap();
+            assert_eq!(finish(None), ["press good", "end Done"]);
+            elapsed.push(start.elapsed().as_micros());
+        }
+        elapsed.sort();
+        println!("press-to-finish workload us {elapsed:?}");
+    }
+    std::env::set_var("FLASH_TEST_LATE_RESULT", "1");
+    app.hear("direct button delayed finish").unwrap();
+    assert_eq!(finish(None), ["press good", "end Done"]);
+    std::env::remove_var("FLASH_TEST_LATE_RESULT");
+    std::env::set_var("FLASH_TEST_NO_CHANGE", "1");
+    app.hear("direct button").unwrap();
+    assert_eq!(finish(None), ["press good", "error No visible response to the press. I stopped without pressing again."]);
+    std::env::remove_var("FLASH_TEST_NO_CHANGE");
+    std::env::set_var("FLASH_TEST_OTHER_MOTION", "1");
+    app.hear("direct button").unwrap();
+    assert_eq!(finish(None), ["press good", "error No visible response to the press. I stopped without pressing again."]);
+    std::env::remove_var("FLASH_TEST_OTHER_MOTION");
+    std::env::set_var("FLASH_TEST_STALE", "1");
+    app.hear("outdated coordinates").unwrap();
+    assert_eq!(finish(None), ["error The last step failed. Completion is unverified."]);
+    std::env::remove_var("FLASH_TEST_STALE");
     app.hear("stale button").unwrap();
     assert_eq!(finish(None), ["press stale", "error The last step failed. Completion is unverified."]);
     if std::env::var_os("FLASH_BENCH_OPEN").is_some() {
         let mut timings = Vec::new();
         for _ in 0..25 {
-            let _ = fs::remove_file(home.join("habits.json"));
             let start = Instant::now();
             app.hear("open safari").unwrap();
             loop {
@@ -186,19 +254,34 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // The screen comes as text. A picture only when the model asks for one.
     app.hear("what color is the sky in the picture").unwrap();
     assert_eq!(finish(None), ["says Blue.", "end Done"]);
-    // A reply that never depends on the screen is learned. The same words then run it at once.
-    for _ in 0..2 {
+    // Even a previously learned request needs a fresh model decision.
+    fs::write(home.join("habits.json"), r#"[["play the music",["key mute"]]]"#).unwrap();
+    let repeats = if std::env::var_os("FLASH_BENCH_REACTION").is_some() { 21 } else { 1 };
+    let mut replay = Vec::new();
+    for i in 0..=repeats {
         let asked = Instant::now();
         app.hear("play the music").unwrap();
-        assert_eq!(finish(None), ["key playpause", "end Done"]);
-        println!("play the music took {:?}", asked.elapsed());
+        assert_eq!(finish(None), ["key playpause", "end Key sent"]);
+        if i > 0 { replay.push(asked.elapsed().as_micros()); }
     }
+    replay.sort_unstable();
+    println!("repeated planner command us {replay:?}");
     app.hear("I am talking to bob").unwrap();
     assert_eq!(finish(None), ["drop "]);
 
     // A yes covers the click it was asked for. A no ends the rest of the reply.
     app.hear("send it to mom").unwrap();
     assert_eq!(finish(Some(true)), ["asks Send this to Mom?", "click", "end Done"]);
+    app.hear("send it to mom").unwrap();
+    let grant = loop {
+        let event = next();
+        if event["kind"] == "review" { break event["value"]["grant"].as_u64().unwrap(); }
+    };
+    app.hear("pause commands").unwrap();
+    app.hear("yes").unwrap();
+    assert!(app.approve(grant, true).is_err());
+    app.hear("resume commands").unwrap();
+    assert_eq!(finish(None), ["end Stopped"]);
     // Sending is what they asked for. Only money and erasing for good ever ask.
     app.hear("press send").unwrap();
     assert_eq!(finish(None), ["click", "type after", "end Done"]);
@@ -271,7 +354,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     assert!(work.iter().all(|t| t.contains("button \"Send\" 900 900")));
     let side = work.iter().find(|t| t.lines().next().unwrap().contains("check my gmail")).unwrap();
     assert!(side.contains("Other tasks running at the same time") && side.contains("open youtube"), "{side}");
-    assert_eq!(work.iter().filter(|t| t.contains("play the music")).count(), 1, "Learned once, then run without the model");
+    assert_eq!(work.iter().filter(|t| t.starts_with("New request") && t.lines().next().unwrap().contains("play the music")).count(), repeats + 1, "Each request goes through Claude");
     let steered = work.iter().find(|t| t.contains("They added: no, it is now yellow")).unwrap();
     assert!(steered.contains("They added: no, it is now yellow") && steered.contains("click 5 5") && steered.contains("cut your last reply short"));
     app.hear("show numbers").unwrap();
@@ -300,5 +383,9 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
         pressed += (event["verb"] == "press") as usize;
     }
     assert_eq!(pressed, 5);
+    let log = fs::read_to_string(bin.join("claude.log")).unwrap();
+    for phrase in ["scroll up", "scroll down", "show numbers", "press number seven", "click button reply", "focus field subject", "press 7"] {
+        assert!(log.contains(phrase), "Did not reach planner: {phrase}");
+    }
     fs::remove_dir_all(home).unwrap();
 }

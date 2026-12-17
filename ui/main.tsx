@@ -7,10 +7,18 @@ import '@fontsource-variable/instrument-sans/index.css'
 import './style.css'
 import { Words } from './Words'
 import { Select } from './Select'
+import { Carry, Drop, List, Mic, Move, Swap } from './Setup'
 
 const native = isTauri()
-// Settings with no control in the window stay fixed.
-const fixed = { motion: 1 }
+const cursorSpeeds = [
+  { id: 'slow', name: 'Slow', duration: 2 },
+  { id: 'normal', name: 'Normal', duration: 1 },
+  { id: 'fast', name: 'Fast', duration: 0.5 },
+  { id: 'fastest', name: 'Fastest', duration: 0.25 },
+]
+function cursorDuration(id: unknown) {
+  return cursorSpeeds.find((s) => s.id === id)?.duration ?? 1
+}
 // How Flash talks. Their own instructions are added after it.
 const moods = {
   friendly: { name: 'Friendly', text: 'Warm, upbeat and kind, like a close friend.' },
@@ -41,7 +49,7 @@ function paint(t: Theme) {
   const style = document.documentElement.style
   for (const key of ['hi', 'live', 'lo'] as const) style.setProperty(`--${key}`, themes[t][key])
 }
-const defaults = { sensitivity: 70, speed: 100, spoken: true, autostart: true }
+const defaults = { motion: 1, sensitivity: 70, speed: 100, spoken: true, autostart: true }
 type Planner = 'auto' | 'haiku' | 'gpt-6.1-terra'
 function planner(value: unknown): Planner {
   return value === 'haiku' || value === 'gpt-6.1-terra' ? value : 'auto'
@@ -52,7 +60,12 @@ function speaker(value: unknown): Voice {
   return value === 'harper' ? 'harper' : 'zoey'
 }
 type Prefs = typeof defaults & { model: Planner; voice: Voice; theme: Theme; mood: Mood; instructions: string }
-type Access = { mic: boolean; access: boolean; screen: boolean; all?: boolean }
+type Access = { mic: boolean; access: boolean; screen: boolean; all?: boolean; drag?: boolean; placed?: boolean }
+type Brain = { ready?: boolean; error?: string }
+// Setup, in order. Moving into Applications appears only for a copy macOS runs from a download.
+type Stage = 'hello' | 'move' | 'mic' | 'access' | 'screen' | 'all' | 'try'
+const stageNames: Stage[] = ['hello', 'move', 'mic', 'access', 'screen', 'all', 'try']
+const stageOf = (v: unknown): Stage | null => (stageNames.includes(v as Stage) ? (v as Stage) : null)
 type Model = { ready?: boolean; downloading?: boolean; done?: number; total?: number; error?: string }
 
 const read = (key: string) => {
@@ -64,7 +77,7 @@ const read = (key: string) => {
 }
 function load(): Prefs {
   const saved: unknown = read('flash.voice')
-  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'auto', voice: 'zoey', theme: 'flash', mood: 'friendly', instructions: '' }
+  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'haiku', voice: 'zoey', theme: 'flash', mood: 'friendly', instructions: '' }
   return {
     mood: mood('mood' in saved ? saved.mood : undefined),
     instructions: 'instructions' in saved && typeof saved.instructions === 'string' ? saved.instructions.slice(0, 1500) : '',
@@ -73,6 +86,8 @@ function load(): Prefs {
     voice: speaker('voice' in saved ? saved.voice : undefined),
     spoken: 'spoken' in saved && typeof saved.spoken === 'boolean' ? saved.spoken : defaults.spoken,
     autostart: 'autostart' in saved && typeof saved.autostart === 'boolean' ? saved.autostart : defaults.autostart,
+    motion: 'motion' in saved && typeof saved.motion === 'number' && cursorSpeeds.some((s) => s.duration === saved.motion)
+      ? saved.motion : defaults.motion,
     speed: 'speed' in saved && typeof saved.speed === 'number' && saved.speed >= 60 && saved.speed <= 200 ? saved.speed : defaults.speed,
     sensitivity: 'sensitivity' in saved && typeof saved.sensitivity === 'number' &&
       Number.isInteger(saved.sensitivity) && saved.sensitivity >= 0 && saved.sensitivity <= 100
@@ -80,7 +95,6 @@ function load(): Prefs {
   }
 }
 const sent = ({ theme, mood, instructions, ...prefs }: Prefs) => ({
-  ...fixed,
   ...prefs,
   color: themes[theme].live,
   personality: `${moods[mood].text} ${instructions.trim()}`.trim(),
@@ -92,8 +106,16 @@ function App() {
   const [prefs, setPrefs] = useState(() => ({ ...load(), ...(preview.has('theme') && { theme: theme(preview.get('theme')) }) }))
   useEffect(() => paint(prefs.theme), [prefs.theme])
   const [fallback, setFallback] = useState(false)
-  const [step, setStep] = useState(native ? (read('flash.ready') ? -1 : 0) : Number(preview.get('step') ?? -1))
-  const [access, setAccess] = useState<Access>({ mic: preview.has('allowed'), access: preview.has('allowed'), screen: preview.has('allowed') })
+  const [access, setAccess] = useState<Access>({
+    mic: preview.has('allowed'), access: preview.has('allowed'), screen: preview.has('allowed'), all: preview.has('allowed'),
+    drag: !preview.has('plus'), placed: !preview.has('downloaded'),
+  })
+  const stages = stageNames.filter((s) => s !== 'move' || access.placed === false)
+  const [stage, setStage] = useState<Stage | null>(() =>
+    native ? (read('flash.ready') ? null : stageOf(read('flash.step')) ?? 'hello') : preview.has('step') ? stages[Number(preview.get('step'))] ?? 'hello' : null)
+  // Opened from Settings for one permission: back to Settings once it is on.
+  const [guided, setGuided] = useState(false)
+  const [brain, setBrain] = useState<Brain | null>(native ? null : { ready: true })
   const [hearing, setHearing] = useState<Model>(preview.has('loading') ? { downloading: true, done: 43, total: 100 } : { ready: !native })
   const [speech, setSpeech] = useState<Model>(preview.has('loading') ? { downloading: true, done: 72, total: 100 } : { ready: !native })
   const [playing, setPlaying] = useState('')
@@ -104,7 +126,7 @@ function App() {
   const [project, setProject] = useState('')
   const [error, setError] = useState('')
   const first = useRef(true)
-  const setup = step >= 0
+  const setup = stage !== null
   const set = (p: Partial<Prefs>) => setPrefs((v) => ({ ...v, ...p }))
   const fail = (e: unknown) => setError(String(e))
   function go<T>(work: () => Promise<T>, done?: (r: T) => void) {
@@ -121,6 +143,7 @@ function App() {
           if (kind === 'begin') setHeard(true)
           else if (kind === 'listen') setHearing(value as Model)
           else if (kind === 'speak') setSpeech(value as Model)
+          else if (kind === 'brain') setBrain(value as Brain)
           else if (kind === 'preview') setPlaying(String(value))
           else if (kind === 'mic') setMic(!!value)
           else if (kind === 'voice_setting' && value && typeof value === 'object') {
@@ -169,62 +192,94 @@ function App() {
     return () => clearInterval(id)
   }, [visible, setup])
 
+  useEffect(() => {
+    if (native && stage) localStorage.setItem('flash.step', JSON.stringify(stage))
+  }, [stage])
+  const allowed = (s: Stage | null) =>
+    s === 'mic' ? access.mic : s === 'access' ? access.access : s === 'screen' ? access.screen : s === 'all' ? !!access.all : s === 'move' && !!access.placed
+  const next = () => {
+    if (guided) return setGuided(false), setStage(null)
+    setStage(stages[stages.indexOf(stage!) + 1] ?? 'try')
+  }
   // A screen moves on by itself the moment macOS says yes.
   useEffect(() => {
-    if (!((step === 1 && access.mic) || (step === 2 && access.access) || (step === 3 && access.screen) || (step === 4 && access.all))) return
-    const id = setTimeout(() => setStep(step + 1), 800)
+    if (!allowed(stage)) return
+    const id = setTimeout(next, 900)
     return () => clearTimeout(id)
-  }, [step, access.mic, access.access, access.screen, access.all])
+  }, [stage, access.mic, access.access, access.screen, access.all, access.placed])
+  const guide = (s: Stage) => (setError(''), setGuided(true), setStage(s))
 
-  if (setup) {
-    const share = hearing.downloading && hearing.total ? ` ${Math.floor(((hearing.done ?? 0) / hearing.total) * 100)}%` : ''
-    const listenNow = () => go(() => invoke('microphone', { on: true }))
-    const next = () => setStep(step + 1)
+  if (stage) {
+    const share = hearing.downloading && hearing.total ? Math.floor(((hearing.done ?? 0) / hearing.total) * 100) : -1
+    const listenNow = () => go(() => (guided ? action('microphone') : invoke('microphone', { on: true })))
     const finish = () => {
       localStorage.setItem('flash.ready', 'true')
+      localStorage.removeItem('flash.step')
       setError('')
-      setStep(-1)
+      setGuided(false)
+      setStage(null)
       go(() => action('close'))
     }
-    const [head, line, label, act, skip] = [
-      ['Talk to your Mac', 'Say what you want done. It happens.', 'Continue', next],
-      access.mic
-        ? ['Microphone on', 'Your voice is turned into text on this Mac.']
-        : ['Turn on the microphone', 'Your voice is turned into text on this Mac.', 'Allow', listenNow, next],
-      access.access
-        ? ['App control on', 'You can change this in System Settings.']
-        : ['Allow app control', 'Flash clicks and types for you. Turn it on in the list.', 'Open Settings', () => go(() => action('access')), next],
-      access.screen
-        ? ['Flash can see', 'It looks only while it works on something you asked.']
-        : ['Let Flash see the screen', 'It looks only while it works on something you asked. macOS reopens Flash after this.', 'Open Settings', () => go(() => action('screen')), next],
-      access.all
-        ? ['The whole Mac is yours', 'Apps, files, calendars, contacts, photos and sound.']
-        : ['Give Flash the whole Mac', 'Apps, files, calendars, contacts, photos and sound, asked once. Say no to anything you like.', 'Allow All', () => go(() => action('everything')), next],
-      heard
-        ? ['You’re set', 'Just talk. Answers open under the pill.', 'Done', finish]
+    const move = () => go(() => action('install'), () => {
+      localStorage.setItem('flash.step', JSON.stringify('mic'))
+      go(() => action('quit'))
+    })
+    const drag = access.drag !== false
+    const carry = (on: boolean) => drag && !on && <Carry place={(rect, owner) => (native ? invoke('grip', { rect, owner }) : Promise.resolve())} />
+    const turnOn = drag ? 'Turn on Flash in the list, or drag it in.' : 'Turn on Flash in the list, or press + to add it.'
+    const [head, line, label, act, skip, scene] = ({
+      hello: ['Talk to your Mac', 'Say what you want done. It happens.', 'Continue', next, undefined, <Drop />],
+      move: ['Move Flash to Applications', 'macOS keeps approvals only for apps in there. Flash reopens itself.', 'Move', move, next, <Move />],
+      mic: access.mic
+        ? ['Microphone on', 'Your voice is turned into text on this Mac.', '', undefined, undefined, <Drop glyph={<Mic />} done />]
+        : ['Turn on the microphone', 'Your voice is turned into text on this Mac.', 'Allow', listenNow, next, <Drop glyph={<Mic />} />],
+      access: access.access
+        ? ['App control on', 'Flash can click and type for you.', '', undefined, undefined, <List title="Accessibility" on drag={drag} />]
+        : ['Allow app control', turnOn, 'Open Settings', () => go(() => action('access')), next, <><List title="Accessibility" on={false} drag={drag} />{carry(false)}</>],
+      screen: access.screen
+        ? ['Flash can see', 'It looks only while it works on something you asked.', '', undefined, undefined, <List title="Screen & System Audio Recording" on drag={drag} />]
+        : ['Let Flash see the screen', 'Turn on Flash in the list. If macOS reopens Flash, setup picks up here.', 'Open Settings', () => go(() => action('screen')), next,
+          <><List title="Screen & System Audio Recording" on={false} drag={drag} />{carry(false)}</>],
+      all: access.all
+        ? ['The whole Mac is yours', 'Apps, files, calendars, contacts, photos and sound.', '', undefined, undefined, <Drop done />]
+        : ['Give Flash the whole Mac', 'Apps, files, calendars, contacts, photos and sound, asked once. Say no to anything you like.', 'Allow All', () => go(() => action('everything')), next, <Drop />],
+      try: heard
+        ? ['You’re set', 'Just talk. Answers open under the pill.', 'Done', finish, undefined, <Drop done />]
         : mic
-          ? ['Say “Open Safari”', 'It’s listening.', '', undefined, finish]
-          : ['Say “Open Safari”', 'Turn the microphone on first.', 'Turn On', listenNow, finish],
-    ][step] as [string, string, string?, (() => void)?, (() => void)?]
-    const waiting = act === listenNow && !!hearing.downloading
-    const fill = { '--fill': hearing.total ? 0.15 + (0.75 * (hearing.done ?? 0)) / hearing.total : 0.4 } as React.CSSProperties
+          ? ['Say “Open Safari”', 'It’s listening.', '', undefined, finish, <Drop fill={hearing.total ? 0.15 + (0.75 * (hearing.done ?? 0)) / hearing.total : 0.55} />]
+          : ['Say “Open Safari”', 'Turn the microphone on first.', 'Turn On', listenNow, finish, <Drop />],
+    } as Record<Stage, [string, string, string, (() => void) | undefined, (() => void) | undefined, React.ReactNode]>)[stage]
+    const waiting = act === listenNow && !guided && !!hearing.downloading
+    // What thinks for Flash, and whether it can yet. Downloads come first: nothing hears without them.
+    const thinker = prefs.model === 'gpt-6.1-terra' || fallback ? 'Codex' : 'Claude Code'
+    const [tone, status] = share >= 0
+      ? ['wait', `Getting hearing ready · ${share}%`]
+      : brain?.ready || fallback ? ['ok', `${thinker} is ready`]
+      : brain?.error ? ['bad', /install/i.test(brain.error) ? `Install ${thinker} to start` : /log ?in|auth/i.test(brain.error) ? `Sign in to ${thinker} to start` : brain.error]
+      : ['wait', `Waking ${thinker}`]
+    const at = stages.indexOf(stage)
     return (
       <main className="glass setup">
-        <div className="drop" aria-hidden="true">
-          {waiting && <><i className="tide" style={fill} /><i className="tide" style={fill} /></>}
-          {step >= 2 && step <= 4 ? <span className="switch" role="presentation" aria-checked={[access.access, access.screen, !!access.all][step - 2]} /> : <img src="/logo.svg" alt="" />}
-        </div>
+        <Swap id={stage}>{scene}</Swap>
         <Words as="h1" text={head} />
         <Words text={line} />
         <div className="acts">
           {label && (
             <button className="btn main" disabled={waiting} onClick={act}>
-              {waiting ? `Getting ready${share}` : label}
+              {waiting ? `Getting ready${share >= 0 ? ` ${share}%` : ''}` : label}
             </button>
           )}
-          {skip && <button className="btn bare" onClick={skip}>Skip</button>}
+          {skip && <button className="btn bare" onClick={skip}>{guided ? 'Back' : 'Skip'}</button>}
         </div>
         <div className="fault" role="alert">{error || (waiting && hearing.error)}</div>
+        <footer className="progress">
+          <p className={`state ${tone}`} role="status"><i aria-hidden="true" />{status}</p>
+          {!guided && (
+            <div className="dots" aria-label={`Step ${at + 1} of ${stages.length}`} role="img">
+              {stages.map((s, i) => <i key={s} className={i === at ? 'on' : i < at ? 'past' : ''} />)}
+            </div>
+          )}
+        </footer>
       </main>
     )
   }
@@ -235,10 +290,10 @@ function App() {
       <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={change} />
     </div>
   )
-  const permission = (label: string, on: boolean, name: string) => (
+  const permission = (label: string, on: boolean, stage: Stage) => (
     <div className="row">
       <span>{label}</span>
-      {on ? <small>Allowed</small> : <button className="btn" onClick={() => go(() => action(name))}>Allow</button>}
+      {on ? <small>Allowed</small> : <button className="btn" onClick={() => guide(stage)}>Allow</button>}
     </div>
   )
   const point = (e: React.PointerEvent) => {
@@ -270,95 +325,106 @@ function App() {
   return (
     <main className="glass">
         <div className="glass-light" aria-hidden="true" />
-      <div className="pane">
-        <div className="row">
-          <span>Planner</span>
-          <Select
-            label="Planner"
-            value={prefs.model}
-            onChange={(id) => set({ model: planner(id) })}
-            options={[
-              { id: 'auto', name: fallback ? 'Auto · Codex' : 'Auto · Claude first' },
-              { id: 'haiku', name: 'Claude Code' },
-              { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
-            ]}
+      <div className="settings-scroll">
+        <div className="pane">
+          <div className="row">
+            <span>Planner</span>
+            <Select
+              label="Planner"
+              value={prefs.model}
+              onChange={(id) => set({ model: planner(id) })}
+              options={[
+                { id: 'auto', name: fallback ? 'Auto · Codex' : 'Auto · Claude first' },
+                { id: 'haiku', name: 'Claude Code' },
+                { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
+              ]}
+            />
+          </div>
+          <div className="row">
+            <span>Theme</span>
+            <Select
+              label="Theme"
+              value={prefs.theme}
+              onChange={(id) => set({ theme: theme(id) })}
+              options={Object.entries(themes).map(([id, t]) => ({ id, name: t.name, swatch: t.live }))}
+            />
+          </div>
+          <div className="row">
+            <span>Cursor speed</span>
+            <Select
+              label="Cursor speed"
+              value={cursorSpeeds.find((s) => s.duration === prefs.motion)?.id ?? 'normal'}
+              onChange={(id) => set({ motion: cursorDuration(id) })}
+              options={cursorSpeeds}
+            />
+          </div>
+          <div className="row">
+            <span>Personality</span>
+            <Select label="Personality" value={prefs.mood} onChange={(id) => set({ mood: mood(id) })} options={Object.entries(moods).map(([id, m]) => ({ id, name: m.name }))} />
+          </div>
+          <textarea
+            className="say"
+            aria-label="Your instructions for Flash"
+            placeholder="Your instructions: call me Sam, keep it short, always use Chrome…"
+            maxLength={1500}
+            value={prefs.instructions}
+            onChange={(event) => set({ instructions: event.currentTarget.value })}
           />
-        </div>
-        <div className="row">
-          <span>Theme</span>
-          <Select
-            label="Theme"
-            value={prefs.theme}
-            onChange={(id) => set({ theme: theme(id) })}
-            options={Object.entries(themes).map(([id, t]) => ({ id, name: t.name, swatch: t.live }))}
-          />
-        </div>
-        <div className="row">
-          <span>Personality</span>
-          <Select label="Personality" value={prefs.mood} onChange={(id) => set({ mood: mood(id) })} options={Object.entries(moods).map(([id, m]) => ({ id, name: m.name }))} />
-        </div>
-        <textarea
-          className="say"
-          aria-label="Your instructions for Flash"
-          placeholder="Your instructions: call me Sam, keep it short, always use Chrome…"
-          maxLength={1500}
-          value={prefs.instructions}
-          onChange={(event) => set({ instructions: event.currentTarget.value })}
-        />
-        {toggle('Listen on launch', prefs.autostart, () => set({ autostart: !prefs.autostart }))}
-        {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }))}
-        <div className="row">
-          <span>Voice</span>
-          <div className="pick">
-            <Select label="Voice" width={112} value={prefs.voice} onChange={(id) => set({ voice: speaker(id) })} options={Object.entries(voices).map(([id, name]) => ({ id, name }))} />
-            <button
-              className="btn"
-              disabled={!speech.ready}
-              aria-label={playing ? 'Stop preview' : `Preview ${voices[prefs.voice]}`}
-              onClick={() => go(() => invoke('preview_voice', { voice: playing ? '' : prefs.voice }))}
+          {toggle('Listen on launch', prefs.autostart, () => set({ autostart: !prefs.autostart }))}
+          {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }))}
+          <div className="row">
+            <span>Voice</span>
+            <div className="pick">
+              <Select label="Voice" width={112} value={prefs.voice} onChange={(id) => set({ voice: speaker(id) })} options={Object.entries(voices).map(([id, name]) => ({ id, name }))} />
+              <button
+                className="btn"
+                disabled={!speech.ready}
+                aria-label={playing ? 'Stop preview' : `Preview ${voices[prefs.voice]}`}
+                onClick={() => go(() => invoke('preview_voice', { voice: playing ? '' : prefs.voice }))}
+              >
+                {playing ? 'Stop' : 'Preview'}
+              </button>
+            </div>
+          </div>
+          <div className="row">
+            <span>Sensitivity</span>
+            <div
+              className="slider"
+              role="slider"
+              tabIndex={0}
+              aria-label="Microphone sensitivity"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={prefs.sensitivity}
+              style={{ '--p': prefs.sensitivity / 100 } as React.CSSProperties}
+              onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), point(e))}
+              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && point(e)}
+              onKeyDown={(e) => {
+                const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]
+                if (!by) return
+                e.preventDefault()
+                set({ sensitivity: Math.min(100, Math.max(0, prefs.sensitivity + by * (e.shiftKey ? 10 : 2))) })
+              }}
             >
-              {playing ? 'Stop' : 'Preview'}
-            </button>
+              <i aria-hidden="true" />
+            </div>
           </div>
         </div>
-        <div className="row">
-          <span>Sensitivity</span>
-          <div
-            className="slider"
-            role="slider"
-            tabIndex={0}
-            aria-label="Microphone sensitivity"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={prefs.sensitivity}
-            style={{ '--p': prefs.sensitivity / 100 } as React.CSSProperties}
-            onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), point(e))}
-            onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && point(e)}
-            onKeyDown={(e) => {
-              const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]
-              if (!by) return
-              e.preventDefault()
-              set({ sensitivity: Math.min(100, Math.max(0, prefs.sensitivity + by * (e.shiftKey ? 10 : 2))) })
-            }}
-          >
-            <i aria-hidden="true" />
+        <div className="pane">
+          {permission('Microphone', access.mic, 'mic')}
+          {permission('App control', access.access, 'access')}
+          {permission('Screen', access.screen, 'screen')}
+          {permission('Everything else', !!access.all, 'all')}
+          <div className="row">
+            <span>Memory</span>
+            <button className="btn" onClick={() => native ? go(() => action<string[]>('history'), setHistory) : setHistory([])}>History</button>
+            <button className="btn" onClick={() => go(() => action('memory'))}>Open</button>
           </div>
-        </div>
-      </div>
-      <div className="pane">
-        {permission('Microphone', access.mic, 'microphone')}
-        {permission('App control', access.access, 'access')}
-        {permission('Screen', access.screen, 'screen')}
-        {permission('Everything else', !!access.all, 'everything')}
-        <div className="row">
-          <span>Memory</span>
-          <button className="btn" onClick={() => native ? go(() => action<string[]>('history'), setHistory) : setHistory([])}>History</button>
-          <button className="btn" onClick={() => go(() => action('memory'))}>Open</button>
-        </div>
-        <div className="row">
-          <span>Code folder</span>
-          {project && <small style={{ flex: 1, textAlign: 'right' }}>{project.split('/').pop()}</small>}
-          <button className="btn" onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
+          <div className="row">
+            <span>Code folder</span>
+            {project && <small style={{ flex: 1, textAlign: 'right' }}>{project.split('/').pop()}</small>}
+            <button className="btn" onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
+          </div>
         </div>
       </div>
       <div className="foot">

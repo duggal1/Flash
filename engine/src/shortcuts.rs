@@ -1,133 +1,125 @@
-// Exact destinations only. Extra clauses stay with the planner.
-pub(super) fn destination(words: &str) -> Option<&'static str> {
-    let lower = words
-        .trim()
-        .trim_end_matches(['.', '!'])
-        .to_ascii_lowercase();
-    let request = lower.strip_prefix("please ").unwrap_or(&lower);
-    let name = ["open up ", "open ", "launch ", "go to "]
-        .iter()
-        .find_map(|prefix| request.strip_prefix(prefix))?;
-    match name {
-        "safari" => Some("Safari"),
-        "chrome" | "google chrome" => Some("Google Chrome"),
-        "finder" => Some("Finder"),
-        "notes" => Some("Notes"),
-        "calculator" => Some("Calculator"),
-        "calendar" => Some("Calendar"),
-        "mail" => Some("Mail"),
-        "messages" => Some("Messages"),
-        "music" => Some("Music"),
-        "preview" => Some("Preview"),
-        "system settings" => Some("System Settings"),
-        "gmail" | "gmail inbox" | "gmail in chrome" => Some("https://mail.google.com/mail/"),
-        "gmail compose" | "a new gmail draft" => Some("https://mail.google.com/mail/?view=cm&fs=1"),
-        "google calendar" => Some("https://calendar.google.com/calendar/"),
-        "google calendar event editor" => {
-            Some("https://calendar.google.com/calendar/render?action=TEMPLATE")
-        }
-        "google drive" => Some("https://drive.google.com/"),
-        "google docs" => Some("https://docs.google.com/document/"),
-        "google sheets" => Some("https://docs.google.com/spreadsheets/"),
-        "google slides" => Some("https://docs.google.com/presentation/"),
-        "google maps" => Some("https://maps.google.com/"),
-        "youtube" => Some("https://www.youtube.com/"),
-        "lichess" => Some("https://lichess.org/"),
-        "chess.com" => Some("https://www.chess.com/"),
-        _ => None,
-    }
-}
+//! Standalone accessibility tools. Only a parsed model step enters here.
+use super::*;
 
-pub(super) fn badge(words: &str) -> Option<u16> {
-    let small = [
-        "zero",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine",
-        "ten",
-        "eleven",
-        "twelve",
-        "thirteen",
-        "fourteen",
-        "fifteen",
-        "sixteen",
-        "seventeen",
-        "eighteen",
-        "nineteen",
-    ];
-    let tens = [
-        "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
-    ];
-    let value = if words.bytes().all(|b| b.is_ascii_digit()) {
-        words.parse().ok()?
-    } else if let Some(n) = small.iter().position(|w| *w == words) {
-        n as u16
-    } else {
-        let (ten, unit) = words
-            .split_once([' ', '-'])
-            .map_or((words, None), |(t, u)| (t, Some(u)));
-        let base = 20 + 10 * tens.iter().position(|w| *w == ten)? as u16;
-        match unit {
-            Some(u) => base + 1 + small[1..10].iter().position(|w| *w == u)? as u16,
-            None => base,
-        }
-    };
-    (value > 0).then_some(value)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_explicit_destinations_launch() {
-        assert_eq!(
-            destination("Please open up Gmail!"),
-            Some("https://mail.google.com/mail/")
-        );
-        assert_eq!(
-            destination("open google calendar"),
-            Some("https://calendar.google.com/calendar/")
-        );
-        assert_eq!(destination("open calendar"), Some("Calendar"));
-        for phrase in [
-            "open gmail?",
-            "open gmail and reply",
-            "open gmail.com.example",
-            "open gmail then send",
-            "don't open gmail",
-        ] {
-            assert_eq!(destination(phrase), None);
-        }
-    }
-
-    #[test]
-    fn spoken_badges_are_exact() {
-        for (spoken, value) in [
-            ("seven", 7),
-            ("twenty one", 21),
-            ("sixty-six", 66),
-            ("99", 99),
-        ] {
-            assert_eq!(badge(spoken), Some(value));
-        }
-        for malformed in [
-            "",
-            "0",
-            "zero",
-            "one three",
-            "seven and send",
-            "21!",
-            "sixty ten",
-            "65536",
-        ] {
-            assert_eq!(badge(malformed), None);
+impl Runtime {
+    pub(super) fn access_tool(
+        &self,
+        id: u64,
+        step: &Step,
+        turn: &mut Turn,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<End> {
+        let text = step.text.as_str();
+        match step.verb {
+            "badges" => {
+                match text {
+                    "on" => {
+                        if self.moved(id) != turn.layout {
+                            return Err("Window moved. Read again.".into());
+                        }
+                        self.host
+                            .native(json!({"cmd":"numbers","controls":turn.controls}))?;
+                    }
+                    "off" => {
+                        self.host.native(json!({"cmd":"hide_numbers"}))?;
+                    }
+                    _ => return Err("Invalid badge visibility.".into()),
+                }
+                Ok(End::Done)
+            }
+            "wheel" => {
+                let lines = step.at[0];
+                if lines.fract() != 0.
+                    || lines == 0.
+                    || lines.abs() > 30.
+                    || !self.others(id).is_empty()
+                {
+                    return Err("Scroll needs a single active window and 1 to 30 lines.".into());
+                }
+                self.grab(id)?;
+                let result = if cancelled() {
+                    Ok(Value::Null)
+                } else {
+                    self.host
+                        .native(json!({"cmd":"scroll_here","lines":lines as i32,"expected":turn.window}))
+                };
+                self.free(id);
+                if result?["sent"] != true {
+                    return Err("Scroll was not confirmed.".into());
+                }
+                Ok(End::Scrolled)
+            }
+            "badge" | "button" | "field" => {
+                let target = if step.verb == "badge" {
+                    let number = step.at[0];
+                    if number.fract() != 0. || !(1.0..=65535.0).contains(&number) {
+                        return Err("Invalid button number.".into());
+                    }
+                    self.host
+                        .native(json!({"cmd":"number","number":number as u16}))?
+                } else {
+                    self.grab(id)?;
+                    let scene = self.host.native(json!({"cmd":"read","exact":true}));
+                    self.free(id);
+                    let scene = scene?;
+                    if scene["complete"] != true {
+                        return Err("The control list is incomplete. Say show numbers to choose a visible control.".into());
+                    }
+                    if let Some((pid, window)) = turn.window {
+                        if scene["pid"].as_i64() != Some(pid)
+                            || scene["window"].as_u64() != Some(window)
+                        {
+                            return Err("The target window changed.".into());
+                        }
+                    }
+                    let name = text.trim().to_lowercase();
+                    let mut matches =
+                        scene["controls"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|item| {
+                                let role = if step.verb == "field" {
+                                    item["field"] == true
+                                } else {
+                                    item["role"] == "AXButton"
+                                };
+                                role && item["label"]
+                                    .as_str()
+                                    .is_some_and(|label| label.trim().to_lowercase() == name)
+                            });
+                    let item = matches
+                        .next()
+                        .ok_or("No exact control match. Say show numbers.")?;
+                    if matches.next().is_some() {
+                        return Err("Several controls match. Say show numbers.".into());
+                    }
+                    item.clone()
+                };
+                let key = target["key"].as_str().ok_or("Show numbers again first.")?;
+                if let Some(what) = caution::click(&target) {
+                    let agreed = turn
+                        .agreed
+                        .take()
+                        .is_some_and(|q| caution::covers(&q, &what));
+                    if !agreed && !self.permit(id, &format!("Should I {what}?"), cancelled) {
+                        return Ok(End::Stopped);
+                    }
+                }
+                if cancelled() {
+                    return Ok(End::Stopped);
+                }
+                if self.moved(id) != turn.layout {
+                    return Err("Window moved. Read again.".into());
+                }
+                self.host.native(json!({"cmd":"press","key":key}))?;
+                Ok(if target["field"] == true {
+                    End::Done
+                } else {
+                    End::Dispatched
+                })
+            }
+            _ => Err("Unknown accessibility tool.".into()),
         }
     }
 }

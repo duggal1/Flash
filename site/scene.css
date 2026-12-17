@@ -1,0 +1,205 @@
+article {
+  position: absolute;
+  border-radius: 1.65cqw;
+  background: #fff;
+  overflow: hidden;
+  font-size: 1.85cqw;
+  letter-spacing: -0.035em;
+  line-height: 1.4;
+  will-change: transform, opacity;
+}
+article h2 {
+  font: 640 2.38cqw/1.25 system-ui;
+  letter-spacing: -0.045em;
+}
+article p {
+  color: #353337;
+}
+.bar {
+  height: 4.4cqw;
+  display: flex;
+  align-items: center;
+  gap: 0.62cqw;
+  background: #faf9f9;
+  padding: 0 1.6cqw;
+}
+.bar i {
+  width: 1.08cqw;
+  height: 1.08cqw;
+  border-radius: 50%;
+  background: #ee3581;
+}
+.bar i + i {
+  background: #ff80af;
+}
+.bar i:last-of-type {
+  background: #ffbcd5;
+}
+.bar b {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 550 1.42cqw system-ui;
+  color: #545055;
+}
+.mail {
+  width: 46cqw;
+  left: 4cqw;
+  top: 12cqw;
+  overflow: visible;
+}
+.mail .bar {
+  border-radius: 1.65cqw 1.65cqw 0 0;
+}
+.message {
+  padding: 2cqw 2.6cqw;
+}
+.sender {
+  display: flex;
+  align-items: center;
+  gap: 1.1cqw;
+  font-weight: 570;
+  font-size: 1.7cqw;
+}
+.avatar {
+  width: 4.4cqw;
+  height: 4.4cqw;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #f882b2;
+}
+.avatar img,
+.attachment img,
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: luminosity;
+  display: block;
+}
+.sender time,
+small {
+  color: #6b6670;
+  font-size: 1.42cqw;
+  font-weight: 430;
+  display: block;
+}
+.sender time {
+  margin-left: auto;
+}
+.message h2 {
+  margin: 1.5cqw 0 0.7cqw;
+}
+mark {
+  background: linear-gradient(#ffc9df, #ffc9df) left center no-repeat;
+  color: inherit;
+  border-radius: 0.35cqw;
+}
+.replyLink {
+  margin-top: 1.6cqw;
+  font-size: 1.5cqw;
+  color: #bd145c;
+  background: #fff0f6;
+  display: inline-block;
+  padding: 0.56cqw 1.3cqw;
+  border-radius: 2cqw;
+}
+.draft {
+  position: absolute;
+  top: calc(100% + 1cqw);
+  background: #fff;
+  width: 100%;
+  border-radius: 1.5cqw;
+  padding: 1.65cqw 2.6cqw;
+  height: 12cqw;
+}
+.draft small {
+  color: #ac1456;
+  margin-bottom: 0.6cqw;
+}
+.draft i {
+  display: inline-block;
+  width: 0.16cqw;
+  height: 1.8cqw;
+  background: #ea2178;
+  vertical-align: middle;
+}
+.calendar,
+.agenda {
+  width: 44cqw;
+  right: 4cqw;
+}
+.calendar {
+  top: 6.3cqw;
+  height: 28.4cqw;
+}
+.calendar h2,
+.agenda h2 {
+  margin: 1.3cqw 2.3cqw;
+}
+.calendar h2 span {
+  color: #d61a66;
+}
+.slot {
+  height: 6.5cqw;
+  display: flex;
+  gap: 1cqw;
+  padding-left: 2.4cqw;
+  align-items: start;
+  color: #777;
+  font-size: 1.45cqw;
+}
+.slot:after {
+  content: '';
+  flex: 1;
+  background: #eee;
+  height: 0.1cqw;
+  margin-top: 1cqw;
+}
+.event {
+  position: absolute;
+  left: 8cqw;
+  top: 17.6cqw;
+  width: 33cqw;
+  display: flex;
+  flex-direction: column;
+  background: #ffe3ef;
+  color: #a41653;
+  border-radius: 0.7cqw;
+  font-size: 1.47cqw;
+  padding: 0.6cqw 1.4cqw;
+  transform-origin: left top;
+}
+.event b {
+  font-size: 1.8cqw;
+  font-weight: 580;
+}
+.agenda {
+  top: 36cqw;
+  height: 15cqw;
+}
+.agenda .bar {
+  height: 3.5cqw;
+  background: #fff3f8;
+}
+.agenda h2 {
+  font-size: 2cqw;
+  margin: 1cqw 2.3cqw 0.5cqw;
+}
+.agenda p {
+  margin-left: 2.3cqw;
+  font-size: 1.7cqw;
+}
+.command {
+  width: 54cqw;
+  bottom: 4%;
+  backdrop-filter: none;
+}
+.arrow {
+  position: absolute;
+  width: 4.6cqw;
+  left: -1cqw;
+  top: -0.5cqw;
+  transform-origin: 22% 11%;
+  will-change: transform;
+}

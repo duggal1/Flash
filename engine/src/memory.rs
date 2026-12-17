@@ -1,20 +1,53 @@
 //! What Flash knows about the person, and what it did with them. Two plain text files they can
 //! open and edit: `memory.txt` holds one fact per line, `journal.txt` one line per request.
 use super::*;
-use std::{fs, io::Write as _, process::Command};
+use std::{fs, io::{Read, Seek, SeekFrom, Write as _}, process::Command};
 
 /// Facts and journal lines given to every new request.
 const FACTS: usize = 80;
 const RECENT: usize = 16;
 
+/// The local time as the prompt and journal show it, formatted in process: no `date` to spawn.
 fn local_time() -> String {
-    Command::new("/bin/date")
-        .arg("+%a %d %b %H:%M")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default()
+    #[repr(C)]
+    struct Tm([i32; 9], std::ffi::c_long, *const std::ffi::c_char);
+    extern "C" {
+        fn time(at: *mut i64) -> i64;
+        fn localtime_r(at: *const i64, out: *mut Tm) -> *mut Tm;
+        fn strftime(out: *mut u8, most: usize, format: *const std::ffi::c_char, tm: *const Tm) -> usize;
+    }
+    let mut tm = Tm([0; 9], 0, std::ptr::null());
+    let mut out = [0u8; 64];
+    let n = unsafe {
+        let now = time(std::ptr::null_mut());
+        if localtime_r(&now, &mut tm).is_null() { return String::new(); }
+        strftime(out.as_mut_ptr(), out.len(), c"%a %d %b %H:%M".as_ptr(), &tm)
+    };
+    String::from_utf8_lossy(&out[..n]).into_owned()
 }
+
+// Skip the first fragment before decoding UTF-8. Hand-edited lines can exceed the window.
+fn journal_tail(path: &std::path::Path) -> std::io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let start = file.metadata()?.len().saturating_sub(8192);
+    if start > 0 {
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::with_capacity(8192);
+        file.read_to_end(&mut bytes)?;
+        if let Some(i) = bytes.iter().position(|&b| b == b'\n') {
+            if let Ok(tail) = std::str::from_utf8(&bytes[i + 1..]) {
+                if tail.lines().rev().nth(RECENT - 1).is_some() {
+                    return Ok(tail.to_owned());
+                }
+            }
+        }
+        file.rewind()?;
+    }
+    let mut all = String::new();
+    file.read_to_string(&mut all)?;
+    Ok(all)
+}
+
 fn flat(text: &str, most: usize) -> String {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     text.chars().take(most).collect()
@@ -55,7 +88,7 @@ impl Runtime {
     /// Everything a new request should know: who they are and what happened lately.
     pub(super) fn memory(&self) -> String {
         let facts = self.facts();
-        let journal = fs::read_to_string(self.journal_file()).unwrap_or_default();
+        let journal = journal_tail(&self.journal_file()).unwrap_or_default();
         let recent: Vec<&str> = journal.lines().rev().take(RECENT).collect();
         let mut out = format!("Now: {}", local_time());
         if !facts.is_empty() {
@@ -152,6 +185,65 @@ mod tests {
             0.
         }
     }
+    #[test]
+    fn local_time_matches_date() {
+        let ours = local_time();
+        let theirs = Command::new("/bin/date").arg("+%a %d %b %H:%M").env("LC_ALL", "C").output().unwrap();
+        let theirs = String::from_utf8_lossy(&theirs.stdout).trim().to_owned();
+        // The minute can turn between the two reads.
+        assert_eq!(ours.len(), theirs.len(), "{ours} vs {theirs}");
+        assert_eq!(ours[..10], theirs[..10], "{ours} vs {theirs}");
+        let started = std::time::Instant::now();
+        for _ in 0..1000 { std::hint::black_box(local_time()); }
+        println!("local_time: {:.2} us", started.elapsed().as_secs_f64() * 1000.);
+    }
+
+    #[test]
+    fn tail_matches_full_journal() {
+        let path = std::env::temp_dir().join(format!("flash-tail-{}", std::process::id()));
+        for data in [String::new(), "x\r\n".repeat(16), "🦀".repeat(3000) + &"a\n".repeat(17),
+                     "旧\n".repeat(3000) + &"🦀".repeat(3000), "abc\n".repeat(5000) + "last"] {
+            fs::write(&path, &data).unwrap();
+            let tail = journal_tail(&path).unwrap();
+            assert!(tail.lines().rev().take(RECENT).eq(data.lines().rev().take(RECENT)));
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    #[ignore = "headless timing comparison"]
+    fn bench_memory() {
+        fn median(mut work: impl FnMut()) -> f64 {
+            work();
+            let mut times = Vec::new();
+            for _ in 0..21 {
+                let start = std::time::Instant::now();
+                work();
+                times.push(start.elapsed());
+            }
+            times.sort();
+            times[10].as_secs_f64() * 1e6
+        }
+        let root = std::env::temp_dir().join(format!("flash-memory-bench-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let app = Runtime::new(Arc::new(Quiet), root.clone());
+        fs::write(app.facts_file(), "Likes tea.\n").unwrap();
+        for count in [16, 10_000] {
+            let data: String = (0..count).map(|i| format!(
+                "1700000000 Mon 01 Jan 12:00 | Review the notes for project {i} | {}\n",
+                "Meeting summary. ".repeat(8)
+            )).collect();
+            fs::write(app.journal_file(), data).unwrap();
+            let us = median(|| { std::hint::black_box(app.memory()); });
+            let prompt = app.memory();
+            assert_eq!(prompt.matches("Review the notes").count(), RECENT);
+            assert!(prompt.contains(&format!("project {} |", count - 1)));
+            println!("{count} rows: {us:.3} us");
+        }
+        println!("append: {:.3} us", median(|| app.note("Open Calendar", "Opened.")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn remembers_them_and_what_was_done() {
         let root = std::env::temp_dir().join(format!("flash-memory-{}", std::process::id()));
