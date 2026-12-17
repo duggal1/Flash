@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import '@fontsource-variable/instrument-sans/index.css'
 import './style.css'
 import { Words } from './Words'
+import { Select } from './Select'
 
 const native = isTauri()
 // Settings with no control in the window stay fixed.
@@ -247,6 +248,7 @@ function App() {
   if (history !== null) {
     return (
       <main className="glass">
+        <div className="glass-light" aria-hidden="true" />
         <div className="row">
           <span>Last 24 hours</span>
           <button className="btn" onClick={() => setHistory(null)}>Back</button>
@@ -267,29 +269,33 @@ function App() {
   }
   return (
     <main className="glass">
+        <div className="glass-light" aria-hidden="true" />
       <div className="pane">
-        <label className="row">
-          <span>Planner</span>
-          <select className="planner" value={prefs.model} onChange={(event) => set({ model: planner(event.currentTarget.value) })}>
-            <option value="auto">{fallback ? 'Auto · Codex' : 'Auto · Claude first'}</option>
-            <option value="haiku">Claude Code</option>
-            <option value="gpt-6.1-terra">Codex · 6.1 Terra</option>
-          </select>
-        </label>
         <div className="row">
-          <label htmlFor="theme">Theme</label>
-          <div className="pick">
-            <i className="swatch" aria-hidden="true" />
-            <select id="theme" className="planner" value={prefs.theme} onChange={(event) => set({ theme: theme(event.currentTarget.value) })}>
-              {Object.entries(themes).map(([id, t]) => <option key={id} value={id}>{t.name}</option>)}
-            </select>
-          </div>
+          <span>Planner</span>
+          <Select
+            label="Planner"
+            value={prefs.model}
+            onChange={(id) => set({ model: planner(id) })}
+            options={[
+              { id: 'auto', name: fallback ? 'Auto · Codex' : 'Auto · Claude first' },
+              { id: 'haiku', name: 'Claude Code' },
+              { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
+            ]}
+          />
         </div>
         <div className="row">
-          <label htmlFor="mood">Personality</label>
-          <select id="mood" className="planner" value={prefs.mood} onChange={(event) => set({ mood: mood(event.currentTarget.value) })}>
-            {Object.entries(moods).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}
-          </select>
+          <span>Theme</span>
+          <Select
+            label="Theme"
+            value={prefs.theme}
+            onChange={(id) => set({ theme: theme(id) })}
+            options={Object.entries(themes).map(([id, t]) => ({ id, name: t.name, swatch: t.live }))}
+          />
+        </div>
+        <div className="row">
+          <span>Personality</span>
+          <Select label="Personality" value={prefs.mood} onChange={(id) => set({ mood: mood(id) })} options={Object.entries(moods).map(([id, m]) => ({ id, name: m.name }))} />
         </div>
         <textarea
           className="say"
@@ -302,11 +308,9 @@ function App() {
         {toggle('Listen on launch', prefs.autostart, () => set({ autostart: !prefs.autostart }))}
         {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }))}
         <div className="row">
-          <label htmlFor="voice">Voice</label>
+          <span>Voice</span>
           <div className="pick">
-            <select id="voice" className="planner" value={prefs.voice} onChange={(event) => set({ voice: speaker(event.currentTarget.value) })}>
-              {Object.entries(voices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
+            <Select label="Voice" width={112} value={prefs.voice} onChange={(id) => set({ voice: speaker(id) })} options={Object.entries(voices).map(([id, name]) => ({ id, name }))} />
             <button
               className="btn"
               disabled={!speech.ready}

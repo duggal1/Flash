@@ -23,7 +23,19 @@ private func label(_ text: String, in rect: CGRect, size: CGFloat, color: NSColo
 
 final class FloatView: NSView {
     static let pad: CGFloat = 30
-    private static let face = NSImage(data: Data(flashSVG.utf8)) ?? NSImage()
+    /// The face in the theme colour, remade only when the colour changes.
+    private var faceTint: NSColor?
+    private var faceImage = NSImage()
+    private func face(_ tint: NSColor) -> NSImage {
+        if faceTint != tint, let c = tint.usingColorSpace(.sRGB) {
+            func hex(_ c: NSColor) -> String { String(format: "#%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255)) }
+            let svg = flashSVG.replacingOccurrences(of: "#ff388c", with: hex(c))
+                .replacingOccurrences(of: "#1c0410", with: hex(c.blended(withFraction: 0.86, of: .black) ?? c))
+            faceImage = NSImage(data: Data(svg.utf8)) ?? faceImage
+            faceTint = tint
+        }
+        return faceImage
+    }
     private let model: FloatModel
     private let fluid = Fluid()
     /// Set when a GPU layer sits behind this view. Offscreen drawing paints the same glass itself.
@@ -42,7 +54,17 @@ final class FloatView: NSView {
     private var ink: NSColor { dark ? .white : NSColor(white: 0.07, alpha: 1) }
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    private lazy var arrow = CursorShape.pointer("arrow", tint: model.accent)
+    private var arrowTint: NSColor?
+    private var arrowCursor: NSCursor?
+    /// Flash's own arrow over the pill, in the theme colour.
+    private var arrow: NSCursor {
+        if arrowTint != model.accent || arrowCursor == nil {
+            arrowCursor = CursorShape.pointer("arrow", tint: model.accent)
+            arrowTint = model.accent
+            window?.invalidateCursorRects(for: self)
+        }
+        return arrowCursor!
+    }
     override func resetCursorRects() { addCursorRect(bounds, cursor: arrow) }
 
     init(model: FloatModel) {
@@ -123,10 +145,11 @@ final class FloatView: NSView {
     }
 
     private func drawPill(_ r: CGRect, text: String, now: Double, context: CGContext) {
+        _ = arrow
         let face = CGRect(x: r.minX, y: r.midY - 34, width: 68, height: 68)
         let scale = 17 * (1 + 0.16 * level)
         let icon = face.insetBy(dx: 34 - scale, dy: 34 - scale)
-        Self.face.draw(in: icon, from: .zero, operation: .sourceOver, fraction: model.mic || model.loading != nil ? 1 : 0.5, respectFlipped: true, hints: nil)
+        self.face(model.accent).draw(in: icon, from: .zero, operation: .sourceOver, fraction: model.mic || model.loading != nil ? 1 : 0.5, respectFlipped: true, hints: nil)
         control("mic", model.mic ? "Stop listening" : "Listen", face) { flash_toggle() }
         var right = r.maxX - 13
         if model.over {

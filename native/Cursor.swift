@@ -96,7 +96,7 @@ final class Beacon {
     private var last: CGPoint?
     private var jelly = Jelly()
     private var trail = [(at: CGPoint, time: Double)]()
-    var tint = NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1)
+    var tint = NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1) { didSet { paint() } }
     var travel: Double = 1
 
     init() {
@@ -150,7 +150,12 @@ final class Beacon {
     }
     func paint() {
         let rose = tint.blended(withFraction: 0.35, of: .white) ?? tint
-        let peach = NSColor(srgbRed: 1, green: 0.66, blue: 0.72, alpha: 1), lilac = NSColor(srgbRed: 0.92, green: 0.66, blue: 1, alpha: 1)
+        // The trail drifts from the theme colour towards its warmer and cooler neighbours.
+        func turned(_ by: CGFloat) -> NSColor {
+            guard let c = tint.usingColorSpace(.sRGB) else { return rose }
+            return NSColor(hue: (c.hueComponent + by + 1).truncatingRemainder(dividingBy: 1), saturation: c.saturationComponent * 0.55, brightness: 1, alpha: 1)
+        }
+        let peach = turned(0.04), lilac = turned(-0.08)
         func fade(_ c: NSColor, _ a: CGFloat) -> [CGColor] { [a, a * 0.42, a * 0.1, 0].map { c.withAlphaComponent($0).cgColor } }
         for (i, light) in mist.enumerated() {
             // Rose beside the cursor, drifting through peach to lilac at the far end.
