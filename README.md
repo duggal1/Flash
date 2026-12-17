@@ -11,35 +11,22 @@ Open apps, press buttons, dictate text and follow several tasks at once.</p>
   <a href="docs/reports/features.md">Feature status</a>
 </p>
 
-![Flash onboarding and the full settings window in Flash pink, illustrated from the 400 × 720 interface](docs/art/preview.svg)
+![Flash setup and selected voice controls](docs/art/preview.svg)
 
-## Why I built Flash
+I built Flash for people who need to use a Mac without reaching for a mouse or keyboard.
 
-I built Flash for people who can’t reach for a mouse when a voice command gets stuck. Take a page with three **Reply** buttons. Which one did you mean?
-
-Say **“Show numbers”**, then **“Press seven.”** Flash checks that the control is still in place and uncovered before pressing it. If the page has changed, you can ask for fresh numbers.
-
-## Try it
-
-| Say | What happens |
-| --- | --- |
-| “Open up Gmail” | Flash opens the link in Chrome when installed, then checks the page. |
-| “Focus field Subject” | Flash looks for one exact match and checks that the field received focus. |
-| “Guide me through this window” | Flash can point and explain while you stay in control. |
-| “Draw a diagram on a whiteboard” | Flash draws shapes, labels and arrows on a native overlay. |
-| “Stop” | Flash stops the work. Say “Mute microphone” to close the audio input. |
-
-Each task has its own card. You can stop one task while the others continue. Flash can plan up to six at once. Actions that need the physical mouse or keyboard take turns.
+- **“Open Gmail”** opens your inbox or the sign-in page.
+- **“Show numbers”** labels controls. Say **“Press seven”** to choose one.
+- **“Guide me”** lets Flash point and explain.
+- **“Stop”** ends the work. **“Mute microphone”** closes the audio input.
 
 ## How it works
 
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)
 
-**On your Mac** · Nemotron transcribes speech, with FastConformer as a fallback. Rust handles commands like “Stop” and “Show numbers” locally. Swift can press controls through macOS Accessibility without moving the pointer. Apple Vision can read text when the control list is empty. Phonon speaks the reply.
-
-**When a task needs planning** · For “Find the invoice in my inbox,” Flash can send the transcript, screen text, screenshots and saved context to Claude Code or Codex. Flash carries out each step on your Mac and checks the result.
-
-Speech needs no realtime voice API. You can inspect your local memory and history files in **Settings → Memory**.
+- **Local** — Speech recognition, spoken replies and common commands run on your Mac.
+- **Remote** — Claude Code or Codex may receive transcripts, screenshots and saved context for complex requests.
+- **Parallel** — Up to six tasks can plan at once. They share the mouse and keyboard.
 
 > Flash is a development build. Nearby voices can trigger commands. Flash can run shell commands and send messages without another confirmation. Keep credentials out of requests and supervise sensitive work.
 
