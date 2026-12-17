@@ -3,6 +3,14 @@ import ApplicationServices
 
 /// Only the engine sees the one-use key. AX calls happen outside the cache lock.
 final class PressTargets {
+    static let fields: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+    static let roles = fields.union(["AXButton", "AXLink", "AXCheckBox", "AXMenuButton",
+                                     "AXRadioButton", "AXPopUpButton", "AXMenuItem", "AXTab", "AXDisclosureTriangle"])
+
+    static func protected(_ e: AXUIElement) -> Bool {
+        text(e, "AXSubrole") == "AXSecureTextField" || attr(e, "AXProtectedContent") as? Bool == true
+    }
+
     struct Target {
         let control: AXUIElement
         let window: AXUIElement
@@ -40,7 +48,12 @@ final class PressTargets {
                 guard let window = element(e, "AXWindow"), CFEqual(window, target.window),
                       bounds(e) == target.frame, text(e, "AXRole") == target.role,
                       label(e) == target.name, attr(e, "AXEnabled") as? Bool == true,
-                      attr(e, "AXHidden") as? Bool != true, ready(p) else { return stale }
+                      attr(e, "AXHidden") as? Bool != true, !Self.protected(e), ready(p) else { return stale }
+                if Self.fields.contains(target.role) {
+                    guard AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+                          attr(e, "AXFocused") as? Bool == true else { return error("Field focus could not be verified.") }
+                    return ["note": "Field focused"]
+                }
                 guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else {
                     return error("AXPress unconfirmed. Inspect the result before trying anything else.")
                 }

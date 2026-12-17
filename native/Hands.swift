@@ -32,8 +32,11 @@ func element(_ e:AXUIElement,_ key:String)->AXUIElement?{
 }
 func text(_ e:AXUIElement,_ k:String)->String {attr(e,k) as? String ?? ""}
 func bounds(_ e:AXUIElement)->CGRect?{
+    bounds(attr(e,"AXPosition"), attr(e,"AXSize"))
+}
+private func bounds(_ position: CFTypeRef?, _ size: CFTypeRef?) -> CGRect? {
     var p = CGPoint.zero, s = CGSize.zero
-    guard let a = attr(e,"AXPosition"),let b = attr(e,"AXSize"),
+    guard let a = position, let b = size,
           CFGetTypeID(a)==AXValueGetTypeID(),CFGetTypeID(b)==AXValueGetTypeID(),
           AXValueGetValue(a as! AXValue,.cgPoint,&p),AXValueGetValue(b as! AXValue,.cgSize,&s),
           s.width>0,s.height>0 else{return nil}
@@ -42,7 +45,7 @@ func bounds(_ e:AXUIElement)->CGRect?{
 func label(_ e:AXUIElement)->String{
     for k in ["AXTitle","AXDescription","AXPlaceholderValue"] {
         let s = text(e,k)
-        if !s.isEmpty{return String(s.prefix(96))}
+        if !s.isEmpty{return s}
     }
     return ""
 }
@@ -109,8 +112,8 @@ final class Eyes {
     private var opened = Set<pid_t>()
     /// The screen as text, faster than any picture: the front window's controls, each with its
     /// name and the middle of it in picture pixels. Reading only, nothing is touched.
-    func read() -> Any {
-        let app = workingApp(), (name, window) = title(app)
+    func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false) -> Any {
+        let (name, window) = title(app)
         let clock = DateFormatter()
         clock.dateFormat = "EEE d MMM HH:mm"
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
@@ -130,38 +133,58 @@ final class Eyes {
         seen["window"] = Int(windowNumber(top))
         let area = window ?? display
         var controls = [Object](), snapshot = [String: PressTargets.Target]()
+        var complete = true
         var queue = [top], items = [String](), visited = 0, texts = 0
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.18
-        while visited < queue.count, items.count < 150, visited < 1500, ProcessInfo.processInfo.systemUptime < deadline {
+        let attributes = ["AXRole", "AXSubrole", "AXProtectedContent", "AXHidden", "AXPosition", "AXSize",
+                          "AXTitle", "AXDescription", "AXPlaceholderValue", "AXEnabled", "AXChildren"] as CFArray
+        let deadline = ProcessInfo.processInfo.systemUptime + (exact ? 0.45 : 0.18)
+        while visited < queue.count, (exact || items.count < 150), visited < 1500, ProcessInfo.processInfo.systemUptime < deadline {
             let e = queue[visited]
             visited += 1
-            let role = text(e, "AXRole")
-            if let children = attr(e, "AXChildren") as? [AXUIElement] { queue += children.prefix(200) }
-            guard let kind = Eyes.kinds[role], let frame = bounds(e), area.contains(CGPoint(x: frame.midX, y: frame.midY)),
-                  display.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
-            if kind == "field", text(e, "AXSubrole") == "AXSecureTextField" || attr(e, "AXProtectedContent") as? Bool == true {
+            // One cross-process read per node for metadata. Never request a field value before checking protection.
+            var result: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(e, attributes, [], &result) == .success,
+                  let row = result as? [AnyObject], row.count == CFArrayGetCount(attributes),
+                  let role = row[0] as? String else { complete = false; continue }
+            if row[1] as? String == "AXSecureTextField" || row[2] as? Bool == true {
                 seen["sensitive"] = true
                 continue
             }
-            var words = label(e)
-            let value = attr(e, "AXValue") as? String ?? ""
+            if row[3] as? Bool == true { continue }
+            let kind = Eyes.kinds[role]
+            if let list = row[10] as? [AXUIElement] {
+                let limit = min(200, 1500 - queue.count)
+                if list.count > limit { complete = false }
+                queue += list.prefix(limit)
+            } else if CFGetTypeID(row[10]) == AXValueGetTypeID() {
+                var failure = AXError.success
+                if !AXValueGetValue(row[10] as! AXValue, .axError, &failure)
+                    || (failure != .attributeUnsupported && failure != .noValue) { complete = false }
+            } else { complete = false }
+            if exact && !PressTargets.roles.contains(role) { continue }
+            guard let kind, let frame = bounds(row[4], row[5]), area.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                  display.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+            let name = row[6...8].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
+            var words = name
+            let value = !exact && (kind == "field" || words.isEmpty) ? text(e, "AXValue") : ""
             if words.isEmpty, kind == "text" || kind == "heading" || kind == "cell" { words = value }
             if kind == "field" { words = "\(words) = \"\(value.prefix(60))\"" } else if words.isEmpty { continue }
             if kind == "text" { texts += 1; if texts > 60 || words.count < 2 { continue } }
-            let enabled = attr(e, "AXEnabled") as? Bool
+            let enabled = row[9] as? Bool
             if enabled == false { words += " (off)" }
             let x = ((frame.midX - display.minX) * size.width / display.width).rounded()
             let y = ((frame.midY - display.minY) * size.height / display.height).rounded()
             let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(90))\" \(Int(x)) \(Int(y))"
-            if ["AXButton", "AXLink", "AXCheckBox", "AXMenuButton"].contains(role), enabled == true {
+            if PressTargets.roles.contains(role), enabled == true, !name.isEmpty, name.count <= 96 {
                 let key = UUID().uuidString
-                snapshot[key] = .init(control: e, window: top, frame: frame, role: role, name: words)
-                controls.append(["app": app.localizedName ?? "", "key": key, "x": Int(x), "y": Int(y), "role": role, "label": words,
+                snapshot[key] = .init(control: e, window: top, frame: frame, role: role, name: name)
+                controls.append(["app": app.localizedName ?? "", "key": key, "x": Int(x), "y": Int(y), "role": role, "label": name, "field": kind == "field",
                                  "left": frame.midX, "top": frame.midY])
             }
             if !items.contains(item) { items.append(item) }
         }
         targets.remember(snapshot)
+        seen["complete"] = complete && visited == queue.count
         seen["controls"] = controls
         seen["items"] = items
         return seen
@@ -279,12 +302,12 @@ final class Eyes {
         for _ in 0..<4 {
             guard let e = each else { break }
             let role = text(e, "AXRole")
-            if result["role"] == nil || ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXCheckBox"].contains(role) {
+            if result["role"] == nil || PressTargets.roles.contains(role) {
                 result["role"] = role
                 result["subrole"] = text(e, "AXSubrole")
                 result["label"] = label(e)
             }
-            if at.isEmpty || ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXCheckBox"].contains(role) { break }
+            if at.isEmpty || PressTargets.roles.contains(role) { break }
             if role == "AXSheet" { result["dialog"] = true }
             each = element(e, "AXParent")
         }
@@ -335,6 +358,26 @@ final class Hands {
             _ = self.show(p, "point", "")
             return self.available()
         }
+    }
+    /// Process-directed keys are safe to route only when there is one possible window.
+    func navigate(_ pid: pid_t, _ number: CGWindowID, _ name: String) -> Object {
+        guard ["pageup", "pagedown", "home", "end"].contains(name), let (code, flags) = Hands.combo(name),
+              let app = NSRunningApplication(processIdentifier: pid), !app.isActive, !app.isTerminated,
+              AXIsProcessTrusted() else { return ["sent": false] }
+        let root = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        guard let windows = attr(root, "AXWindows") as? [AXUIElement], windows.count == 1,
+              windowNumber(windows[0]) == number, let focused = element(root, "AXFocusedWindow"),
+              CFEqual(focused, windows[0]), attr(focused, "AXMinimized") as? Bool == false,
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else { return ["sent": false] }
+        guard available() else { return error("Input paused.") }
+        for event in [down, up] {
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: Hands.mark)
+            event.postToPid(pid)
+        }
+        return ["sent": true]
     }
     func halt() { lock.lock(); halted = true; haltedAt = ProcessInfo.processInfo.systemUptime; lock.unlock() }
     private var stopped: Bool { lock.lock(); defer { lock.unlock() }; return halted }
@@ -729,27 +772,22 @@ final class Hands {
         var link = URL(string: target).flatMap { $0.scheme == nil ? nil : $0 }
         if link == nil, target.contains("."), !target.contains(" "), Hands.match(target, installed(), { $0.name }) == nil { link = URL(string: "https://" + target) }
         if let link, link.scheme?.hasPrefix("http") == true || link.scheme == "x-apple.systempreferences" || link.scheme == "mailto" {
-            // A link opens in the browser they are using, else in Chrome, else in their default.
-            var browser: URL?
-            if link.scheme?.hasPrefix("http") == true {
-                let able = space.urlsForApplications(toOpen: link)
-                browser = workingApp()?.bundleURL.flatMap { able.contains($0) ? $0 : nil } ?? space.urlForApplication(withBundleIdentifier: "com.google.Chrome") ?? space.urlForApplication(toOpen: link)
-            }
+            let browser = link.scheme?.hasPrefix("http") == true ? Chrome.application ?? space.urlForApplication(toOpen: link) : nil
             let running = browser.flatMap { url in space.runningApplications.first { $0.bundleURL == url } }
             if let running { page = eyes.title(running).0 }
             // Beside other tasks, a page gets a window of its own, so neither task loses its place.
             if fresh, let browser, let running, let id = running.bundleIdentifier, Hands.windowed.contains(id) {
                 let root = AXUIElementCreateApplication(running.processIdentifier)
                 let before = Set((attr(root, "AXWindows") as? [AXUIElement] ?? []).map(windowNumber))
-                let task = Process()
-                task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-                task.arguments = ["-na", browser.path, "--args", "--new-window", link.absoluteString]
-                guard (try? task.run()) != nil else { return error("the new window did not open") }
+                options.createsNewApplicationInstance = true
+                Chrome.open(link, in: browser, configuration: options) { _, _ in }
                 let started = ProcessInfo.processInfo.systemUptime
                 while !stopped, ProcessInfo.processInfo.systemUptime - started < 5 {
-                    if let top = element(root, "AXFocusedWindow"), !before.contains(windowNumber(top)) {
+                    if let top = element(root, "AXFocusedWindow"), windowNumber(top) != 0, !before.contains(windowNumber(top)) {
                         if !inFront(running) { raise(running) }
                         while !stopped, ProcessInfo.processInfo.systemUptime - started < 5, ["", "New Tab", "Untitled"].contains(eyes.title(running).0) { usleep(25_000) }
+                        guard !stopped, inFront(running), windowed(running),
+                              let current = element(root, "AXFocusedWindow"), CFEqual(top, current) else { return error("New window lost focus.") }
                         return ["note": "\(running.localizedName ?? target) opened it in a new window"]
                     }
                     usleep(25_000)
@@ -758,7 +796,7 @@ final class Hands {
             }
             let result: (NSRunningApplication?, String?)? = waitFor(8) { done in
                 let finish: (NSRunningApplication?, Error?) -> Void = { done(($0, $1?.localizedDescription)) }
-                if let browser { space.open([link], withApplicationAt: browser, configuration: options, completionHandler: finish) }
+                if let browser { Chrome.open(link, in: browser, configuration: options, completion: finish) }
                 else { space.open(link, configuration: options, completionHandler: finish) }
             }
             (opened, failure) = result ?? (nil, "it took too long")
@@ -780,13 +818,14 @@ final class Hands {
             if inFront(app), windowed(app) {
                 // A new page takes its name once it starts to show. That is the moment to look.
                 while let page, !stopped, ProcessInfo.processInfo.systemUptime - started < 2.5, [page, "", "New Tab", "Untitled"].contains(eyes.title(app).0) { usleep(25_000) }
+                guard !stopped, inFront(app) else { return error("The app lost focus.") }
                 return ["note": "\(app.localizedName ?? target) is in front"]
             }
             if waited > 4 { break }
             if !inFront(app) || waited > 1, waited - raised > 0.25 { raised = waited; raise(app) }
             usleep(20_000)
         }
-        return ["note": inFront(app) ? "\(app.localizedName ?? target) is in front but has no window" : "\(app.localizedName ?? target) is open but did not come to the front"]
+        return error(inFront(app) ? "The app has no visible window." : "The app did not come to the front.")
     }
     private func place(_ name: String, _ frame: CGRect) -> Any {
         guard let app = name.isEmpty ? workingApp() : running(name) else { return error("\(name) is not open") }

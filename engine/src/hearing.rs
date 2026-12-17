@@ -7,8 +7,8 @@ const OWN_VOICE: Duration = Duration::from_millis(350);
 const ACKS: [&str; 3] = ["On it.", "Got it.", "Sure, on it."];
 const ACK_ORDER: [usize; 5] = [0, 1, 0, 2, 0];
 
-/// Speech kept queued ahead of the speaker before more is let out: 250 ms.
-const CUSHION: f64 = 0.25;
+/// Each phrase needs its own 250 ms at 24 kHz, even when the previous one is still playing.
+const CUSHION_SAMPLES: usize = 6_000;
 
 /// While Flash talks, the microphone hears both voices. A closing "stop" quiets the speech only.
 fn heard_stop(text: &str) -> bool {
@@ -34,7 +34,7 @@ fn someone_else(heard: &str, uttered: &str) -> bool {
 impl Runtime {
     /// Says `text` after whatever is already queued.
     pub fn speak(&self, task: u64, text: &str) {
-        self.queue(task, text, false)
+        self.queue(task, text)
     }
     /// A request was heard. A question is answered instead, and a lone word may be nothing.
     pub(super) fn acknowledge(&self, words: &str) {
@@ -42,9 +42,9 @@ impl Runtime {
             return;
         }
         let n = ACK_ORDER[self.acks.fetch_add(1, Ordering::AcqRel) % ACK_ORDER.len()];
-        self.queue(0, ACKS[n], true)
+        self.queue(0, ACKS[n])
     }
-    fn queue(&self, task: u64, text: &str, ack: bool) {
+    fn queue(&self, task: u64, text: &str) {
         let words = speech::spoken(text);
         if words.is_empty() || !self.spoken.load(Ordering::Acquire) {
             return;
@@ -60,7 +60,7 @@ impl Runtime {
                     uttered.drain(..cut);
                 }
             }
-            let _ = tx.try_send(Phrase { task, epoch, words, preview: None, ack });
+            let _ = tx.try_send(Phrase { task, epoch, words, preview: None });
         }
     }
     /// Stream a short sample, even with spoken replies off. Nothing is saved.
@@ -78,7 +78,6 @@ impl Runtime {
                     if voice == 0 { "Zoey" } else { "Harper" }
                 ),
                 preview: Some(voice),
-                ack: false,
             })
             .map_err(|_| "The voice is busy. Try again.".into())
     }
@@ -86,11 +85,6 @@ impl Runtime {
     /// True while queued speech is still playing, or ended less than `after` ago.
     pub(super) fn speaking(&self, after: Duration) -> bool {
         self.playback.lock().unwrap().is_some_and(|end| Instant::now() < end + after)
-    }
-    /// Seconds of speech still queued.
-    fn left(&self) -> f64 {
-        let end = *self.playback.lock().unwrap();
-        end.map_or(0., |end| end.saturating_duration_since(Instant::now()).as_secs_f64())
     }
     fn play(&self, task: u64, data: &[f32]) -> bool {
         if data.is_empty() {
@@ -135,9 +129,8 @@ impl Runtime {
                 self.emit(0, "preview", VOICES[n]);
             }
             let speaker = phrase.preview.unwrap_or_else(|| self.voice.load(Ordering::Acquire));
-            if phrase.ack {
-                let n = ACKS.iter().position(|a| *a == phrase.words).unwrap_or(0);
-                self.play(0, &acks[speaker * ACKS.len() + n]);
+            if let Some(n) = ACKS.iter().position(|a| *a == phrase.words) {
+                self.play(phrase.task, &acks[speaker * ACKS.len() + n]);
                 continue;
             }
             // Synthesis runs several times faster than speech, so the whole phrase is queued
@@ -151,7 +144,7 @@ impl Runtime {
                 }
                 if !flowing {
                     held.extend_from_slice(data);
-                    if (held.len() as f64 / 24000.) + self.left() < CUSHION {
+                    if held.len() < CUSHION_SAMPLES {
                         return true;
                     }
                     flowing = true;

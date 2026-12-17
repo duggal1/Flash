@@ -6,25 +6,27 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True)
     page = browser.new_page(viewport={"width": 400, "height": 720})
     page.goto(page_url)
-    planner = page.get_by_role("combobox", name="Planner")
-    assert planner.input_value() == "auto"
-    for model in ["gpt-6.1-terra", "haiku", "auto"]:
-        planner.select_option(model)
+    planner = page.get_by_role("button", name="Planner:")
+    assert planner.inner_text() == "Auto · Claude first"
+    for model, label in [("gpt-6.1-terra", "Codex · 6.1 Terra"), ("haiku", "Claude Code"), ("auto", "Auto · Claude first")]:
+        planner.click()
+        page.get_by_role("option", name=label, exact=True).click()
         page.wait_for_function("model => JSON.parse(localStorage.getItem('flash.voice') || '{}').model === model", arg=model)
         page.reload()
-        assert planner.input_value() == model
+        assert planner.inner_text() == label
     speak = page.get_by_role("switch", name="Speak replies")
     was = speak.is_checked()
     speak.click()
     assert speak.is_checked() != was
-    voice = page.get_by_role("combobox", name="Voice")
-    assert voice.input_value() == "zoey"
-    assert voice.locator("option").all_inner_texts() == ["Zoey", "Harper"]
-    voice.select_option("harper")
+    voice = page.get_by_role("button", name="Voice:")
+    assert voice.inner_text() == "Zoey"
+    voice.click()
+    assert page.get_by_role("option").all_inner_texts() == ["Zoey", "Harper"]
+    page.get_by_role("option", name="Harper").click()
     assert page.get_by_role("button", name="Preview Harper").is_enabled()
     page.wait_for_function("JSON.parse(localStorage.getItem('flash.voice')).voice === 'harper'")
     page.reload()
-    assert voice.input_value() == "harper"
+    assert voice.inner_text() == "Harper"
     page.goto(page_url + "?loading")
     assert page.get_by_role("button", name="Preview Harper").is_disabled()
     assert page.get_by_text("Downloading voice and hearing · 57%").is_visible()

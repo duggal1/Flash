@@ -12,7 +12,13 @@ You take over Flash, a voice agent that controls this Mac for people who cannot 
 - **Test headlessly** by default: the `ask` example (real model, pretend desktop), `tests/SketchShots.swift` for drawings, engine tests. Use the real desktop only when a change cannot be checked any other way.
 - If something does not work after a fair try, **stop and write it down** here rather than piling on patches.
 
-## Yours to do
+## Current handoff
+
+Read the [feature status](features.md#implementation-status-after-headless-testing) and [measurements](failures.md#follow-up-measurements) before the original list below. The current build has direct AX presses, numbered controls, a local app route, OCR, a guide restriction, partial background navigation and a corner pill. The drawing grammar accepts `sketch pet 640 400 520 dog honey` and `cat` in place of `dog`. It draws a stylized portrait. Five fixture renders do not establish realism.
+
+Still open are matched live timings, five real windows, speech-pause planning, verified outcomes, playlist authentication and five distinct saved videos, a strong chess game, and the live permission, audio and overlay checks. No end-to-end results have been added to the 500-case catalog.
+
+## Original work list
 
 1. **Realistic drawings.** Haiku cannot paint a convincing animal from raw coordinates (see failures.md). Try something fundamentally different, for example a small library of parametric shapes (animal bodies, trees, people) the model fills in with a few numbers, or vector art from a local model. Measure with headless renders of the same 5 requests before and after. Do not bring back the medium-effort painter, which was worse.
 2. **Speed of the first action.** Start the model call at the speech pause (see features.md item 7), and press elements through Accessibility instead of moving the mouse (item 1). Report before and after with n ≥ 20.
@@ -34,3 +40,7 @@ FLASH_FEATURES=trial bash scripts/mac.sh   # test build; Flash.app --try FILE he
 ```
 
 `FLASH_SHOW_REPLIES=1` prints the model's raw replies.
+
+## Accessibility follow-up
+
+Use headless tests only until the owner changes that instruction. The visible Chrome probe is opt-in. Read the [plan and evidence](accessibility-plan.md) before interpreting window or control timings. The workspace build does not update the installed app.

@@ -75,7 +75,11 @@ private final class Desktop: NSObject {
             return eyes.look(settle: obj["settle"] as? Bool ?? false, ocr: obj["ocr"] as? Bool ?? false)
         case "read":
             seeing.lock(); defer { seeing.unlock() }
-            return eyes.read()
+            return eyes.read(exact: obj["exact"] as? Bool == true)
+        case "navigate":
+            guard let pid = obj["pid"] as? Int32, pid > 0, let window = obj["window"] as? UInt32, window > 0,
+                  let key = obj["key"] as? String else { return error("Missing task window") }
+            return hands.navigate(pid, window, key)
         case "press": return hands.press(obj["key"] as? String ?? "")
         case "spot": return eyes.spot(at)
         case "sketch":

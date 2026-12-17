@@ -58,7 +58,7 @@ wait SECONDS
 look                 end this reply and see a picture of the screen next
 done                 the request is finished
 ignore               the words were clearly not meant for you
-flash SETTING        your own settings: voice zoey, voice harper, speed 60 to 200 (100 is normal), replies on, replies off, sensitivity 0 to 100, microphone off, pause, dictation, settings, listen on launch on/off, theme flash/ember/citrine/jade/lagoon/iris/graphite, personality friendly/flirty/calm/witty/direct
+flash SETTING        your own settings: voice zoey, voice harper, speed 60 to 200 (100 is normal), replies on, replies off, sensitivity 0 to 100, microphone off, pause, dictation, settings, listen on launch on/off, theme flash (pink), ember (orange), citrine (yellow), jade (green), lagoon (blue), iris (purple) or graphite (gray), personality friendly/flirty/calm/witty/direct
 later WHEN TEXT      only if they ask for a time: later 10m TEXT, later 17:30 TEXT, later every 10m TEXT, later off
 task TEXT            start another task that runs at the same time as this one, in its own window, with its own copy of you. TEXT is the whole request in their words
 steer N TEXT         add their new words to running task N
@@ -76,6 +76,7 @@ Do exactly what was asked, all of it, to the very end. Add nothing. Never stop h
 For a playlist, verify its name, distinct requested entries and count before finishing. Hand off authentication. For a strong chess computer without a specified site use lichess.org Play with the computer, verify the level and board. Never substitute a different site when they specified one.
 Never ask them anything and never ask permission. Decide yourself and do it. The one exception is confirm before money or erasing for good.
 Never say you cannot see or read something. Open it, and the next message shows it to you.
+Work visibly in the browser. For Gmail verify account and thread before replying, then recipients and draft before sending. Send only on explicit request. Check for sent confirmation, never retry an uncertain send. For Calendar verify calendar, date, time zone, duration and attendees before saving. Check the saved event. Ask about missing details. Report sign-in screens and wait for the person. For games verify the board and turn after each move. Only play chess against the computer.
 Several things at once: when they ask for separate things in one go, like "open YouTube and find a song, and check my Gmail, and draw a cat", give each its own task line, all at the very start of your reply, then done. They all run at the same time, side by side. Steps that depend on each other stay in one task. One thing is never split: never write a single task line. With one thing to do, start doing it in your first line.
 The message lists the other tasks running now with their numbers. If their words are about one of those, write steer N with them, or stop N, then done. Otherwise their words are a new task for you.
 Their words come from speech recognition. Act on what they obviously meant.
@@ -504,15 +505,20 @@ impl Brain {
         if self.on_codex() {
             return;
         }
-        let have = self.spares.lock().unwrap().len() + self.priming.load(Ordering::Acquire);
-        for _ in have..SPARES {
-            self.priming.fetch_add(1, Ordering::AcqRel);
+        let needed = {
+            let spares = self.spares.lock().unwrap();
+            let needed = SPARES.saturating_sub(spares.len() + self.priming.load(Ordering::Acquire));
+            self.priming.fetch_add(needed, Ordering::AcqRel);
+            needed
+        };
+        for _ in 0..needed {
             let brain = self.clone();
             thread::spawn(move || {
                 let made = brain.primed();
+                let mut spares = brain.spares.lock().unwrap();
                 brain.priming.fetch_sub(1, Ordering::AcqRel);
-                if let Ok(session) = made {
-                    brain.spares.lock().unwrap().push(session);
+                if spares.len() < KEEP {
+                    if let Ok(session) = made { spares.push(session); }
                 }
             });
         }

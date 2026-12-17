@@ -61,8 +61,6 @@ struct Phrase {
     words: String,
     // A preview names its voice. Replies use the saved one.
     preview: Option<usize>,
-    /// One of `ACKS`, played from audio made at launch.
-    ack: bool,
 }
 struct Frame {
     data: [f32; 512],

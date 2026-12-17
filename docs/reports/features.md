@@ -39,7 +39,27 @@ Status as of 2026-12-17. "Has" means it is in the code. "Verified" means it was 
 | Drawing | Diagrams straight on the live screen; whiteboard only when asked; rounded, bright boxes | Verified live once (Netflix diagram over the Mars window) |
 | Replies | 5 to 8 words on average, never more than 20 | Verified on 5 headless requests (6 to 17 words) |
 
-## Missing (plan, in order of value)
+## Implementation status after headless testing
+
+Numbers below refer to the current local-first plan. The previous optional cloud voice item is outside this plan.
+
+| Item | Implemented scope | Remaining evidence or work |
+|---|---|---|
+| 1–2 | One-use AXPress for exact, unique visible targets. Concurrent engine calls bypass the physical mouse. Page Up, Page Down, Home and End can target an inactive process with one matching window. | Test real apps, inactive windows and input interference. Other keys use the foreground path. |
+| 3 | “Show numbers”, “hide numbers”, “press 7” and “press number 7”. Badges expire after 25 seconds. | Limited to enabled, labeled buttons, links, menu buttons and checkboxes. Test live placement and recognition. |
+| 4 | Apple Vision reads a requested or periodic picture when the AX list is empty. | Measure OCR accuracy and latency on real windows. |
+| 5 | Open | No local pointing model. |
+| 6 | Skip consecutive identical pictures within a Claude session. Preserve screen text for recovery. | Text still repeats. AX-only reads still wait 180 ms outside the input lock. |
+| 7–8 | Open | No speculative partial speech execution or general pixel proof. |
+| 9 | Screen selection follows the pointer. | Verify display changes, scaling and task isolation with physical displays. |
+| 10 | Open | No integrated region capture controls. |
+| 11–12 | Added theme, personality and listen-on-launch commands. External typing delays foreground input and blocks direct presses for 600 ms. | Custom instructions and some setup controls still need the window. Mid-action typing needs testing. |
+| 13 | Omit detected secure AX fields and withhold a picture if one was detected. | No app exclusion list or complete screen redaction. Do not rely on it for secrets. |
+| 14–15 | Open | Model picker, login service, activation handoff and update channel. |
+| 16 | Settings → Memory → History shows new timestamped journal entries from the last day. | Old journal lines lack reliable dates. This is a journal view, not a complete event log. |
+| 17 | “Guide me …” allows explanations, pointing and looking only. | Tested with a scripted planner. Live pointing remains unverified. |
+
+## Original priorities
 
 Everything here works with the existing stack: local speech, local voice, Claude Code or Codex, macOS frameworks. Nothing needs a realtime cloud service or an API key.
 
@@ -60,3 +80,7 @@ Everything here works with the existing stack: local speech, local voice, Claude
 15. **Launch at login, single-instance hand-off, update channel.**
 16. **Session history** of the last 24 hours in settings.
 17. **A guide mode** that only points and explains, never acts.
+
+## Latest accessibility changes
+
+The [control and browser report](accessibility-plan.md) supersedes the earlier badge role list. Exact named button and field commands reject ambiguous matches. Spoken badge numbers from one to ninety-nine and positive digits are accepted. The selected control still has to exist in the current overlay. Common web destinations open through the desktop browser. No realtime API was added.
