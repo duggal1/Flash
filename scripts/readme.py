@@ -1,137 +1,173 @@
-"""Rebuild the GitHub illustrations with Python 3 and the bundled Flash artwork."""
-from html import escape
+# /// script
+# dependencies = ["fonttools", "brotli"]
+# ///
+"""Run uv run scripts/readme.py. Coordinates follow the 400 × 720 React preview."""
 from pathlib import Path
 from xml.etree import ElementTree
+from fontTools.ttLib import TTFont
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.varLib.instancer import instantiateVariableFont
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/art"
-INK, GRAY, PINK = "#211f24", "#65616b", "#fa428d"
+root = Path(__file__).resolve().parents[1]
+font = TTFont(root / "node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2")
+font = instantiateVariableFont(font, {"wght": 450})
+glyphs = font.getGlyphSet()
+cmap = font.getBestCmap()
+ink = "#111113"
+muted = "#59555e"
 parts = []
+add = parts.append
+
+
+def text(x, y, value, size=17, center=False, color=ink, spacing=-.03):
+    scale = size / font["head"].unitsPerEm
+    names = [cmap[ord(c)] for c in value]
+    widths = [(glyphs[n].width * scale + (spacing if n != "space" else .035) * size) for n in names]
+    if center:
+        x -= sum(widths) / 2
+    add(f'<g fill="{color}" aria-label="{value}">')
+    for name, width in zip(names, widths):
+        pen = SVGPathPen(glyphs, ntos=lambda v: str(round(v, 2)))
+        glyphs[name].draw(pen)
+        if pen.getCommands():
+            add(f'<path transform="translate({x:.2f} {y}) scale({scale:.7f} -{scale:.7f})" d="{pen.getCommands()}"/>')
+        x += width
+    add('</g>')
+
+
+def box(x, y, w, h, r, fill, edge="none"):
+    add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="{edge}"/>')
 
 
 def start(title, height):
     parts.clear()
-    parts.append(f'''<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="{height}" viewBox="0 0 1040 {height}" role="img">
-<title>{escape(title)}</title>
-<defs>
-  <linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f6f6f8"/><stop offset="1" stop-color="#ebe9ee"/></linearGradient>
-  <radialGradient id="light"><stop stop-color="#ffacd0" stop-opacity=".53"/><stop offset="1" stop-color="#ffdaea" stop-opacity="0"/></radialGradient>
-  <linearGradient id="glass" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffffff" stop-opacity=".69"/></linearGradient>
-  <clipPath id="edge"><rect width="1040" height="{height}" rx="32"/></clipPath>
-</defs>
-<g clip-path="url(#edge)" font-family="Helvetica Neue,Arial,sans-serif">''')
-    box(0, 0, 1040, height, 0, "url(#paper)")
+    add(f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{height}" viewBox="0 0 960 {height}" role="img"><title>{title}</title>')
+    add('''<defs>
+<linearGradient id="liquid" x2="0" y2="1"><stop stop-color="#ffd4e6"/><stop offset=".14" stop-color="#ff96c1"/><stop offset=".54" stop-color="#fa428d"/><stop offset="1" stop-color="#bd155b"/></linearGradient>
+<linearGradient id="button" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".8"/><stop offset=".12" stop-color="#fff" stop-opacity=".44"/><stop offset=".89" stop-color="#eee9f0" stop-opacity=".48"/><stop offset="1" stop-color="#c5b7c2" stop-opacity=".4"/></linearGradient>
+<radialGradient id="orb" cx=".42" cy=".21" r=".83"><stop stop-color="#fff"/><stop offset=".62" stop-color="#fff3f8"/><stop offset=".84" stop-color="#ffc7df"/><stop offset=".96" stop-color="#fb71ac"/><stop offset="1" stop-color="#df4388"/></radialGradient>
+<radialGradient id="pool"><stop stop-color="#ff73b2"/><stop offset="1" stop-color="#ff9cc4" stop-opacity="0"/></radialGradient>
+<radialGradient id="shine"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+<linearGradient id="dark" x2="0" y2="1"><stop stop-color="#656568"/><stop offset=".18" stop-color="#1b1b1e"/><stop offset="1" stop-color="#09090a"/></linearGradient>
+<clipPath id="window"><rect width="400" height="720" rx="34"/></clipPath>
+</defs>''')
+    box(0, 0, 960, height, 28, "#f1f0f4")
 
 
 def save(name):
-    svg = "\n".join(parts + ["</g></svg>\n"])
+    svg = '\n'.join(parts + ['</svg>\n'])
     ElementTree.fromstring(svg)
-    OUT.mkdir(exist_ok=True)
-    (OUT / f"{name}.svg").write_text(svg, encoding="utf-8")
+    (root / "docs/art" / f"{name}.svg").write_text(svg)
 
 
-def box(x, y, w, h, radius=20, fill="#fff", stroke="none"):
-    parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}" stroke="{stroke}"/>')
+def light(x, y, w, h, opacity, kind="pool"):
+    add(f'<ellipse cx="{x}" cy="{y}" rx="{w}" ry="{h}" opacity="{opacity}" fill="url(#{kind})"/>')
 
 
-def label(x, y, words, size=19, color=INK, weight=400, anchor="start"):
-    parts.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{color}">{escape(words)}</text>')
+def window(x, setup):
+    add(f'<g transform="translate({x} 52)"><g clip-path="url(#window)">')
+    box(0, 0, 400, 720, 34, "#fefcfe" if setup else "#faf8fc")
+    if not setup:
+        light(48, 0, 232, 180, .32)
+        light(414, 168, 190, 200, .29)
+        light(0, 642, 158, 175, .24)
+    light(260, 754, 315, 221, .71)
+    light(288, 717, 135, 48, .92, "shine")
+    light(138, 0, 259, 59, 1, "shine")
+    add('</g>')
+    box(0, 0, 400, 720, 34, "none", "#fff")
+    for i, c in enumerate(["#ff6058", "#ffbd44", "#28c840"]):
+        box(20+i*20, 24, 12, 12, 6, c)
 
 
-def line(d, color="#aca8b2", width=2):
-    parts.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>')
-
-
-def asset(name, x, y, width, units):
-    raw = (ROOT / "public" / f"{name}.svg").read_text()
-    content = raw.split(">", 1)[1].split("</svg>")[0].replace("<title>Flash</title>", "")
-    parts.append(f'<g transform="translate({x} {y}) scale({width / units})">{content}</g>')
+def control(x, y, w, title, dropdown=False):
+    h = 32 if dropdown else 36
+    box(x, y, w, h, 12 if dropdown else 18, "#17152316")
+    box(x, y, w, h, 12 if dropdown else 18, "url(#button)")
+    if dropdown:
+        if title == "Flash pink":
+            box(x+12, y+9, 14, 14, 7, "url(#liquid)")
+            light(x+17, y+13, 5, 5, .9, "shine")
+        text(x+(34 if title == "Flash pink" else 12), y+21, title, 15, spacing=-.014)
+        add(f'<path d="M{x+w-21} {y+14}l4 4 4-4" stroke="#555" stroke-width="1.6" fill="none"/>')
+    else:
+        text(x+w/2, y+23, title, 15, True)
 
 
 def preview():
-    start("Flash listening, two task cards and a detail of the settings window", 554)
-    parts.append('<ellipse cx="290" cy="286" rx="476" ry="414" fill="url(#light)"/>')
-    # The settings detail crops the lower permission rows at the edge of the canvas.
-    box(554, 54, 422, 740, 36, "url(#glass)", "#fff")
-    for i, fill in enumerate(["#ff6058", "#ffc12f", "#28c941"]):
-        box(578 + i*21, 78, 13, 13, 7, fill)
-    box(574, 118, 382, 206, 22, "#fff")
-    for i, (name, choice, width) in enumerate([
-        ("Planner", "Auto · Claude first", 195), ("Theme", "Flash pink", 150),
-        ("Personality", "Friendly", 126), ("Voice", "Zoey", 108)
-    ]):
-        y = [154, 202, 250, 472][i]
-        if i == 3:
-            box(574, 335, 382, 226, 22, "#fff")
-        label(594, y, name, 17)
-        box(937-width, y-24, width, 34, 17, "#f4f3f6")
-        if i == 1:
-            box(801, y-13, 15, 15, 8, PINK)
-        label(937-width+(39 if i == 1 else 15), y-1, choice, 16)
-        line(f"M913 {y-9}l5 5 5-5", GRAY, 1.6)
-    label(594, 297, "Keep replies short. Use Chrome.", 16, GRAY)
-    for y, name in [(375, "Listen on launch"), (424, "Speak replies")]:
-        label(594, y, name, 17)
-        box(892, y-20, 45, 26, 13, PINK)
-        box(913, y-18, 22, 22, 11)
-    label(594, 522, "Sensitivity", 17)
-    box(747, 513, 188, 5, 3, "#edecef")
-    box(747, 513, 132, 5, 3, PINK)
-    box(868, 505, 21, 21, 11, "#fff", "#e5e1e6")
-    box(76, 104, 388, 74, 37, "url(#glass)", "#fff")
-    asset("logo", 94, 121, 40, 24)
-    label(149, 148, "Open Google Calendar", 21, INK, 600)
-    box(416, 133, 16, 16, 4, INK)
-    for y, title, status in [(194, "Open Google Calendar", "Opening Calendar"), (321, "Open Gmail", "Opening Gmail")]:
-        box(76, y, 388, 113, 28, "url(#glass)", "#fff")
-        box(100, y+24, 9, 9, 5, PINK)
-        label(119, y+34, title, 16, GRAY)
-        label(100, y+79, status, 24, INK, 600)
-        box(425, y+23, 12, 12, 3, INK)
-    asset("cursor", 383, 392, 62, 50)
+    start("Flash setup and settings in the Flash pink theme", 824)
+    window(56, True)
+    light(200, 326, 107, 44, .32)
+    box(116, 168, 168, 168, 83, "url(#orb)", "#fff")
+    light(184, 189, 63, 19, 1, "shine")
+    light(224, 323, 46, 10, .94, "shine")
+    logo = (root / "public/logo.svg").read_text().split("</title>")[1].split("</svg>")[0]
+    add(f'<g transform="translate(161 213) scale(3.25)">{logo}</g>')
+    text(200, 396, "Talk to your Mac", 36, True, spacing=-.055)
+    text(200, 430, "Say what you want done. It happens.", 17, True, "#403e43", -.025)
+    box(133, 476, 134, 50, 25, "url(#dark)")
+    text(200, 507, "Continue", 18, True, "#fff")
+    add('</g>')
+    window(504, False)
+    for y, items in [(78, ["Planner", "Theme", "Personality"]),
+                     (261, ["Listen on launch", "Speak replies", "Voice", "Sensitivity"]),
+                     (431, ["Microphone", "App control", "Screen", "Everything else", "Memory", "Code folder"])]:
+        for i, name in enumerate(items):
+            text(26, y+6+i*39, name)
+    for i, choice in enumerate(["Auto · Claude first", "Flash pink", "Friendly"]):
+        control(206, 62+i*39, 168, choice, True)
+    box(26, 177, 348, 58, 14, "#11111315")
+    text(38, 200, "Your instructions: call me Sam, keep it short,", 14, False, muted, -.01)
+    text(38, 219, "always use Chrome…", 14, False, muted, -.01)
+    for y in [245, 284]:
+        box(318, y, 56, 32, 16, "url(#liquid)")
+        box(345, y+3, 26, 26, 13, "#fffafa")
+    control(166, 323, 112, "Zoey", True)
+    control(286, 321, 88, "Preview")
+    box(206, 363, 168, 30, 15, "#1111131a")
+    box(206, 363, 127, 30, 15, "url(#liquid)")
+    box(306, 366, 24, 24, 12, "#fffafa")
+    for i in range(4):
+        control(303, 413+i*39, 71, "Allow")
+    control(155, 569, 81, "History")
+    control(303, 569, 71, "Open")
+    control(289, 608, 85, "Choose")
+    text(343, 684, "Quit", 15, True)
+    add('</g>')
     save("preview")
 
 
 def architecture():
-    start("How a request moves between the Mac, an optional planner and the desktop", 474)
-    label(40, 52, "On your Mac", 23, INK, 600)
-    label(997, 51, "Swift  /  Rust  /  Tauri", 17, GRAY, anchor="end")
-    for x, name, detail in [(40, "Hear", "Nemotron ASR"), (286, "Route", "Rust task engine"),
-                            (532, "Act and check", "macOS Accessibility"), (778, "Speak", "Phonon 31M")]:
-        box(x, 90, 222, 174, 24)
-        label(x+20, 194, name, 22, INK, 600)
-        label(x+20, 228, detail, 17, GRAY)
-        if x != 778:
-            line(f"M{x+222} 177h20m-6-6 6 6-6 6")
-    for i, h in enumerate([8, 19, 32, 15, 24, 10]):
-        line(f"M{64+i*6} {134-h/2}v{h}", PINK, 3)
-    asset("logo", 303, 112, 43, 24)
-    asset("cursor", 542, 108, 51, 50)
-    line("M801 129h7l10-9v28l-10-9h-7z M825 126q8 8 0 16 M831 120q14 14 0 28", PINK, 2.6)
-    line("M397 264V336m-6-6 6 6 6-6 M643 340V268m-6 6 6-6 6 6", "#b52060")
-    label(520, 308, "Free-form requests", 17, "#952053", 500, "middle")
-    box(40, 340, 960, 100, 24, "#26242a")
-    label(66, 382, "Claude Code or Codex", 22, "#ffffff", 600)
-    label(66, 411, "Remote planning", 17, "#d6d2db")
-    label(425, 382, "Receives the request and relevant context.", 19, "#fff")
-    label(425, 411, "Returns the next action for Flash to carry out.", 18, "#d6d2db")
+    start("Local speech, command routing, desktop control and optional remote planning", 404)
+    box(24, 24, 912, 205, 24, "#fff")
+    text(52, 67, "On your Mac", 24)
+    for i, (title, detail) in enumerate([("Listen", "Nemotron ASR"), ("Route", "Rust engine"),
+                                        ("Act", "Accessibility"), ("Reply", "Phonon 31M")]):
+        x = 139 + 226*i
+        text(x, 144, title, 28, True, spacing=-.045)
+        text(x, 178, detail, 18, True, muted)
+        if i < 3:
+            add(f'<path d="M{x+82} 137h62m-8-8 8 8-8 8" fill="none" stroke="#b5afb9" stroke-width="2"/>')
+    box(222, 289, 516, 91, 24, "#ffdeed")
+    text(480, 326, "Claude Code or Codex", 24, True)
+    text(480, 356, "Remote planning for free-form requests", 18, True, muted)
+    add('<path d="M365 201v84m-7-7 7 7 7-7 M591 289v-84m-7 7 7-7 7 7" fill="none" stroke="#d62170" stroke-width="2"/>')
     save("architecture")
 
 
-def latency():
-    start("Median dispatch for open Safari in a simulated desktop test, in milliseconds", 262)
-    label(40, 50, "“Open Safari”", 25, INK, 600)
-    label(1000, 49, "Median dispatch time", 18, GRAY, anchor="end")
-    for i, (name, ms, fill) in enumerate([("Scripted planner", 3.396, "#77727c"), ("Local command", 0.263, PINK)]):
-        y = 100 + i*56
-        label(40, y+7, name)
-        box(245, y-10, round(580*ms/3.396), 20, 10, fill)
-        label(1000, y+7, f"{ms:.3f} ms", 20, INK, 600, "end")
-    label(40, 225, "M1  ·  25 typed requests per version  ·  Simulated desktop  ·  Excludes speech, network and app startup", 17, GRAY)
+def dispatch():
+    start("Median command dispatch in a simulated desktop test", 210)
+    for i, (name, ms) in enumerate([("Scripted planner", 3.396), ("Local route", .263)]):
+        y = 56+i*55
+        text(34, y+7, name, 20)
+        box(226, y-9, 538, 18, 9, "#e3e0e6")
+        box(226, y-9, round(538*ms/3.396), 18, 9, "url(#liquid)" if i else "#85818a")
+        text(855, y+7, f"{ms:.3f} ms", 21, True)
+    text(34, 177, "Median dispatch  ·  25 typed requests per route  ·  Apple M1  ·  Simulated desktop", 18, False, muted)
     save("dispatch")
 
 
 if __name__ == "__main__":
     preview()
     architecture()
-    latency()
+    dispatch()

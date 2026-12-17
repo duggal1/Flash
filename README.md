@@ -11,13 +11,13 @@ Open apps, press buttons, dictate text and follow several tasks at once.</p>
   <a href="docs/reports/features.md">Feature status</a>
 </p>
 
-![Illustration of Flash’s listening pill, two active task cards and the voice and planner settings](docs/art/preview.svg)
+![Flash onboarding and the full settings window in Flash pink, illustrated from the 400 × 720 interface](docs/art/preview.svg)
 
 ## Why I built Flash
 
-“Click Reply” sounds simple until there are three Reply buttons and you can’t reach for a mouse. I built Flash for people who need to get through that moment by voice.
+I built Flash for people who can’t reach for a mouse when a voice command gets stuck. Take a page with three **Reply** buttons. Which one did you mean?
 
-Say **“Show numbers”** and Flash labels the controls it can read. Say **“Press seven”** and it checks that the control is still there before pressing it. If the window changes or the button is covered, Flash can stop and ask you to choose again.
+Say **“Show numbers”**, then **“Press seven.”** Flash checks that the control is still in place and uncovered before pressing it. If the page has changed, you can ask for fresh numbers.
 
 ## Try it
 
@@ -35,11 +35,11 @@ Each task has its own card. You can stop one task while the others continue. Fla
 
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)
 
-**On the Mac.** Nemotron transcribes speech, with FastConformer as a fallback. Rust handles stop, pause, numbered controls and common launches directly. Swift reads the Accessibility tree and can press a button without moving the pointer. When the tree is empty, Apple Vision can read text in a screen image. Phonon generates spoken replies locally.
+**On your Mac** · Nemotron transcribes speech, with FastConformer as a fallback. Rust handles commands like “Stop” and “Show numbers” locally. Swift can press controls through macOS Accessibility without moving the pointer. Apple Vision can read text when the control list is empty. Phonon speaks the reply.
 
-**With a planner.** For a request like “Find the invoice in my inbox,” Flash can send the transcript, screen text, screenshots and saved context to Claude Code or Codex. Flash runs the next action on your Mac and reads the result. A sign-in page can still block the task.
+**When a task needs planning** · For “Find the invoice in my inbox,” Flash can send the transcript, screen text, screenshots and saved context to Claude Code or Codex. Flash carries out each step on your Mac and checks the result.
 
-**What stays private.** Speech recognition and synthesis need no realtime voice API. The planner uses your signed-in service. Memory and history are plain text files you can inspect under **Settings → Memory**.
+Speech needs no realtime voice API. You can inspect your local memory and history files in **Settings → Memory**.
 
 > Flash is a development build. Nearby voices can trigger commands. Flash can run shell commands and send messages without another confirmation. Keep credentials out of requests and supervise sensitive work.
 
@@ -47,7 +47,7 @@ Each task has its own card. You can stop one task while the others continue. Fla
 
 ![On an M1, the median time to dispatch Open Safari fell from 3.396 ms with a scripted planner to 0.263 ms with local routing.](docs/art/dispatch.svg)
 
-The local route skips a planner round trip for a familiar command. This benchmark measured the time until Flash issued the command on a simulated desktop. It excluded speech recognition, network time and Safari startup.
+For **“Open Safari”**, local routing cut median dispatch time from **3.396 ms to 0.263 ms** in a simulated desktop test. This isolates command routing and excludes speech recognition, network time and Safari startup.
 
 In earlier desktop runs, a new request took **0.85–1.1 seconds** to reach its first action after speech. With four or five tasks running, steps took **2–4 seconds**. Those timings still need a fresh end-to-end comparison.
 
@@ -87,7 +87,7 @@ cargo test --manifest-path engine/Cargo.toml --locked
 FLASH_SDK="$PWD/.sdk/stream" cargo test --manifest-path engine/Cargo.toml --features native
 ```
 
-Regenerate the illustrations with `python3 scripts/readme.py`. See the [test guide](tests/README.md), [codebase map](AGENTS.md) and [project documentation](docs/README.md).
+Regenerate the illustrations with `uv run scripts/readme.py`. See the [test guide](tests/README.md), [codebase map](AGENTS.md) and [project documentation](docs/README.md).
 
 </details>
 
