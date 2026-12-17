@@ -34,11 +34,10 @@ AVAudioSinkNode *flash_input_create(int32_t rate) {
         if (!input || !input->mNumberBuffers || !count) return noErr;
         const auto &buffer = input->mBuffers[0];
         if (uint64_t(count)*buffer.mNumberChannels*sizeof(float) > buffer.mDataByteSize) {
-            queue->close();
             return noErr;
         }
-        if (queue->push(static_cast<const float *>(buffer.mData),count,buffer.mNumberChannels))
-            dispatch_source_merge_data(signal,1);
+        queue->push(static_cast<const float *>(buffer.mData),count,buffer.mNumberChannels);
+        dispatch_source_merge_data(signal,1);
         return noErr;
     }];
 }

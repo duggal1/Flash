@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use flash_engine::{
     runtime::{Host, Runtime},
-    Request, Result,
+    Result,
 };
 use serde_json::{json, Value};
 use std::{
     ffi::{c_char, CStr, CString},
+    fs::{File, OpenOptions},
+    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, OnceLock},
 };
 use tauri::{Emitter, Manager};
@@ -13,15 +16,33 @@ static APP: OnceLock<Arc<Runtime>> = OnceLock::new();
 static HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 static STARTED: Mutex<bool> = Mutex::new(false);
 static BOOT: Condvar = Condvar::new();
-static TRANSFERS: Mutex<[Option<Value>; 2]> = Mutex::new([None, None]);
+static TRANSFERS: Mutex<[Option<Value>; 3]> = Mutex::new([None, None, None]);
+/// Set once the pill is up and the saved preferences are known. Never by WebKit.
+static CAPTURE: Mutex<bool> = Mutex::new(false);
 extern "C" {
     fn flash_call(ptr: *const c_char) -> *mut c_char;
     fn flash_release(ptr: *mut c_char);
-    fn flash_play(ptr: *const f32, len: usize) -> bool;
+    fn flash_play(ptr: *const f32, len: usize) -> f64;
 }
-#[path = "../../engine/examples/support/cases.rs"]
-mod cases;
-mod prewarm;
+#[cfg(feature = "trial")]
+mod trial;
+
+fn root() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(home.join("Library/Application Support/studio.flash.desktop/Models-v1"))
+}
+/// One Flash at a time. The lock lasts as long as the process.
+fn acquire(root: &Path) -> std::io::Result<File> {
+    extern "C" {
+        fn flock(fd: i32, operation: i32) -> i32;
+    }
+    std::fs::create_dir_all(root)?;
+    let lock = OpenOptions::new().create(true).write(true).truncate(false).mode(0o600).open(root.join(".owner"))?;
+    if unsafe { flock(lock.as_raw_fd(), 2 | 4) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(lock)
+}
 struct Events;
 impl Events {
     fn emit(&self, name: &str, value: Value) -> Result<()> {
@@ -38,46 +59,35 @@ static PROBE: OnceLock<Mutex<(u64, f64, f64, f64)>> = OnceLock::new();
 static LAUNCHED: OnceLock<std::time::Instant> = OnceLock::new();
 impl Host for Mac {
     fn emit(&self, v: Value) {
-        if v["kind"] == "prepared" || (v["kind"] == "speak" && v["value"]["ready"] == true) {
-            if HANDLE.get().is_none() {
-                eprintln!(
-                    "{}",
-                    json!({"prewarmed":if v["kind"]=="speak"{json!("Piper")}else{v["value"].clone()},"ms":LAUNCHED.get().unwrap().elapsed().as_secs_f64()*1000.0})
-                );
-            }
-            if v["kind"] == "prepared" {
-                return;
-            }
+        #[cfg(feature = "trial")]
+        trial::event(&v);
+        if v["kind"] == "prepared" {
+            return;
         }
         if v["kind"] == "capture" {
             drop(
-                BOOT.wait_while(STARTED.lock().unwrap(), |started| !*started)
+                BOOT.wait_while(CAPTURE.lock().unwrap(), |open| !*open)
                     .unwrap(),
             );
             return;
         }
-        if matches!(v["kind"].as_str(), Some("listen" | "speak")) {
-            let started = STARTED.lock().unwrap();
-            if !*started {
-                let slot = usize::from(v["kind"] == "speak");
-                if v["value"]["ready"] == true {
-                    // Model I/O overlaps WebKit. Capture waits for the saved preferences and event subscribers.
-                    drop(BOOT.wait_while(started, |ready| !*ready).unwrap());
-                } else {
-                    TRANSFERS.lock().unwrap()[slot] = Some(v);
+        if let Some(slot) = ["listen", "speak", "mic"].iter().position(|k| v["kind"] == *k) {
+            // Settings subscribes late and replays the latest state. Nothing waits for it.
+            if !*STARTED.lock().unwrap() {
+                TRANSFERS.lock().unwrap()[slot] = Some(v.clone());
+                if HANDLE.get().is_none() {
                     return;
                 }
             }
         }
         if HANDLE.get().is_none() {
-            eprintln!("Dormant model event {v}");
             return;
         }
         // The native pill consumes levels. Keep them off the WebKit bus.
         let _ = call(json!({"cmd":"event","event":v}));
         if !matches!(
             v["kind"].as_str(),
-            Some("delta" | "partial" | "level" | "transcript" | "status")
+            Some("delta" | "partial" | "level" | "transcript" | "status" | "step" | "timing")
         ) {
             let _ = self.0.emit("flash", v);
         }
@@ -88,7 +98,7 @@ impl Host for Mac {
         }
         call(cmd)
     }
-    fn pcm(&self, x: &[f32]) -> bool {
+    fn pcm(&self, x: &[f32]) -> f64 {
         unsafe { flash_play(x.as_ptr(), x.len()) }
     }
 }
@@ -183,50 +193,52 @@ pub unsafe extern "C" fn flash_sample(p: *const f32, n: usize, rate: i32) {
         }
     }
 }
+/// The Mac's own sound, from the system audio tap.
+#[no_mangle]
+pub unsafe extern "C" fn flash_sound(p: *const f32, n: usize, rate: i32) {
+    if !p.is_null() && n <= 65536 {
+        if let Some(app) = APP.get() {
+            app.sound(std::slice::from_raw_parts(p, n), rate)
+        }
+    }
+}
 fn state() -> Result<&'static Arc<Runtime>> {
     APP.get().ok_or("Still launching".into())
 }
 #[tauri::command]
-fn boot(model: String) -> Result<Value> {
+fn boot() -> Result<Value> {
     let app = state()?;
     let mut started = STARTED.lock().unwrap();
     if !*started {
         *started = true;
-        let name = app.restore();
-        app.restore_event(&name);
-        let _ = call(json!({"cmd":"start"}));
+        app.restore();
         for transfer in TRANSFERS
             .lock()
             .unwrap()
             .iter_mut()
             .filter_map(Option::take)
         {
-            let _ = call(json!({"cmd":"event","event":transfer}));
             if let Some(handle) = HANDLE.get() {
                 let _ = handle.emit("flash", transfer);
             }
         }
-        BOOT.notify_all();
+        allow_capture();
     }
-    app.warm(model);
     call(json!({"cmd":"permissions"}))
-}
-#[tauri::command]
-async fn submit(request: Request) -> Result<Vec<u64>> {
-    state()?.submit(request)
-}
-#[tauri::command]
-fn approve(grant: u64, allow: bool) -> Result<()> {
-    state()?.approve(grant, allow)
-}
-#[tauri::command]
-async fn stop(id: Option<u64>) -> Result<()> {
-    state()?.stop(id);
-    Ok(())
 }
 #[tauri::command]
 async fn microphone(on: bool) -> Result<()> {
     state()?.microphone(on)
+}
+/// An empty name stops the sample that is playing.
+#[tauri::command]
+async fn preview_voice(voice: String) -> Result<()> {
+    let app = state()?;
+    if voice.is_empty() {
+        app.hush();
+        return Ok(());
+    }
+    app.preview(&voice)
 }
 #[tauri::command]
 async fn choose() -> Result<String> {
@@ -234,8 +246,9 @@ async fn choose() -> Result<String> {
 }
 #[tauri::command]
 async fn settings(
-    male: bool,
+    voice: String,
     sensitivity: u64,
+    speed: u64,
     spoken: bool,
     color: String,
     motion: f64,
@@ -243,10 +256,31 @@ async fn settings(
     personality: String,
     autostart: bool,
 ) -> Result<()> {
+    let saved = json!({"voice":voice,"sensitivity":sensitivity,"speed":speed,"spoken":spoken,"color":color,"motion":motion,
+        "model":model,"personality":personality,"autostart":autostart});
     state()?.configure(model, personality, autostart)?;
-    state()?.settings(male, sensitivity, spoken);
+    state()?.settings(&voice, sensitivity, spoken)?;
     call(json!({"cmd":"appearance","color":color,"motion":motion}))?;
-    Ok(())
+    call(json!({"cmd":"speed","value":speed}))?;
+    // The next launch reads this before any window exists.
+    let path = root().ok_or("No home folder")?.join("preferences.json");
+    let part = path.with_extension("part");
+    std::fs::write(&part, saved.to_string())
+        .and_then(|_| std::fs::rename(part, path))
+        .map_err(|e| e.to_string())
+}
+fn allow_capture() {
+    *CAPTURE.lock().unwrap() = true;
+    BOOT.notify_all();
+}
+/// Apply the last saved preferences. Nothing before the first setup has saved any.
+fn preload(app: &Arc<Runtime>, root: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(root.join("preferences.json")).ok()?;
+    let p: Value = serde_json::from_str(&text).ok()?;
+    app.settings(p["voice"].as_str()?, p["sensitivity"].as_u64()?, p["spoken"].as_bool()?).ok()?;
+    let (model, style) = (p["model"].as_str()?.into(), p["personality"].as_str()?.into());
+    app.configure(model, style, p["autostart"].as_bool()?).ok()?;
+    Some(p)
 }
 #[tauri::command]
 fn setup_action(name: String) -> Result<Value> {
@@ -266,7 +300,13 @@ fn setup_action(name: String) -> Result<Value> {
             }
             Ok(Value::Null)
         }
-        "permissions" | "access" | "reveal" | "microphone" => call(json!({"cmd":name})),
+        "history" => Ok(json!(state()?.recent_history()?)),
+        "memory" => {
+            let [facts, journal] = state()?.memory_files();
+            std::process::Command::new("/usr/bin/open").arg("-t").args([facts, journal]).spawn().map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "permissions" | "access" | "screen" | "microphone" | "everything" => call(json!({"cmd":name})),
         "hush" => {
             state()?.hush();
             Ok(Value::Null)
@@ -274,35 +314,14 @@ fn setup_action(name: String) -> Result<Value> {
         _ => Err("Unknown settings action".into()),
     }
 }
-#[tauri::command]
-async fn say(text: String) -> Result<()> {
-    state()?.hear(&text)
-}
 // Keep the advisory lock open for the app lifetime. It also serializes model conversion.
-static OWNER: OnceLock<std::fs::File> = OnceLock::new();
+static OWNER: OnceLock<File> = OnceLock::new();
 fn main() {
-    if std::env::var_os("FLASH_HEADLESS_CASES").as_deref() == Some(std::ffi::OsStr::new("1")) {
-        cases::run(|c| {
-            if c["cmd"] == "direct"
-                && matches!(
-                    c["kind"].as_str(),
-                    Some("web" | "chrome" | "gmail" | "github" | "youtube" | "google")
-                )
-            {
-                Some(
-                    call(json!({"cmd":"web_address","kind":c["kind"],"value":c["value"]}))
-                        .expect("Known web destination"),
-                )
-            } else {
-                None
-            }
-        });
-        return;
-    }
     let _ = LAUNCHED.set(std::time::Instant::now());
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check-input")) {
         let probe = PROBE.get_or_init(|| Mutex::new((0, 0., 0., 0.)));
-        let mut result = call(json!({"cmd":"check_input"})).expect("Input diagnostic failed");
+        let mut result = call(json!({"cmd":"check_input"}))
+            .unwrap_or_else(|error| json!({"failure":error}));
         let (count, first, last, gap) = *probe.lock().unwrap();
         result["callbacks"] = json!(count);
         if count > 0 {
@@ -316,41 +335,27 @@ fn main() {
         }
         return;
     }
-    let root = prewarm::root().expect("No model directory");
-    let flag = std::env::args_os().nth(1);
-    let dormant = flag.as_deref() == Some(std::ffi::OsStr::new("--prewarm"));
-    if flag.as_deref() == Some(std::ffi::OsStr::new("--probe-standby")) {
-        prewarm::wake(&root, true).expect("No matching dormant Flash process");
-        return;
-    }
-    let owner = match prewarm::acquire(&root) {
+    let root = root().expect("No home folder");
+    let owner = match acquire(&root) {
         Ok(lock) => lock,
-        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-            if let Err(err) = prewarm::wake(&root, dormant) {
-                eprintln!("Flash is already running ({err})");
-            }
-            return;
-        }
-        Err(e) => panic!("Cannot acquire model directory: {e}"),
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return eprintln!("Flash is already running"),
+        Err(e) => panic!("Cannot use the model folder: {e}"),
     };
     let _ = OWNER.set(owner);
-    let standby =
-        dormant.then(|| prewarm::Standby::bind(&root).expect("Cannot create private wake socket"));
     let runtime = Runtime::new(Arc::new(Mac(Events)), root.clone());
     let _ = APP.set(runtime.clone());
+    // Preferences first, so the right planner and voice are the ones that warm up.
+    let saved = preload(&runtime, &root);
     for role in ["listen", "speak"] {
         runtime.start_voice(role.into())
     }
-    if let Some(standby) = standby {
-        standby.wait().expect("Standby interrupted");
-    }
-    tauri::Builder::default()
+    runtime.warm();
+    let desktop = tauri::Builder::default()
         .setup(move |app| {
             if app.path().app_local_data_dir()?.join("Models-v1") != root {
                 return Err("Unexpected model directory".into());
             }
-            let _ = HANDLE.set(app.handle().clone());
-            let _ = call(json!({"cmd":"permissions"}));
+            tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -362,15 +367,31 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             boot,
-            say,
-            submit,
-            approve,
-            stop,
             microphone,
             settings,
             setup_action,
+            preview_voice,
             choose
         ])
-        .run(tauri::generate_context!())
-        .expect("Flash could not start")
+        .build(tauri::generate_context!())
+        .expect("Flash could not start");
+    // Tauri runs `setup` only once the event loop is ready. The microphone opens before that,
+    // and every native call is refused as inactive until this handle exists.
+    let _ = HANDLE.set(desktop.handle().clone());
+    // Tao owns NSApplication now. Present before its Ready event and WebKit setup.
+    call(json!({"cmd":"start"})).expect("Flash could not present the pill");
+    // Returning users are listening before WebKit starts. First use waits for setup.
+    if let Some(p) = saved {
+        let _ = call(json!({"cmd":"appearance","color":p["color"],"motion":p["motion"]}));
+        let _ = call(json!({"cmd":"speed","value":p["speed"]}));
+        allow_capture();
+    }
+    #[cfg(feature = "trial")]
+    trial::start(runtime);
+    desktop.run(|_, event| {
+        // Opening Flash again shows its window.
+        if let tauri::RunEvent::Reopen { .. } = event {
+            flash_open();
+        }
+    });
 }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const read = (name) =>
-  readFileSync(new URL('../docs/results/m1/' + name + '.jsonl', import.meta.url), 'utf8')
+  readFileSync(new URL('../docs/history/results/m1/' + name + '.jsonl', import.meta.url), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))

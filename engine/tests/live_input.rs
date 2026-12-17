@@ -24,8 +24,8 @@ impl Host for Device {
             _ => Err("No real desktop in test".into()),
         }
     }
-    fn pcm(&self, _: &[f32]) -> bool {
-        true
+    fn pcm(&self, _: &[f32]) -> f64 {
+        0.
     }
 }
 #[test]

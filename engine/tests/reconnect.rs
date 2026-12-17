@@ -17,53 +17,34 @@ impl Host for Fake {
     fn emit(&self, c: Value) {
         self.0.send(c).unwrap()
     }
-    fn pcm(&self, _: &[f32]) -> bool {
-        true
+    fn pcm(&self, _: &[f32]) -> f64 {
+        0.
     }
 }
 #[test]
 #[ignore = "requires FLASH_MODELS"]
-fn missing_callbacks_restart_and_mute_cancels_retry() {
+fn microphone_opens_once_and_only_mute_closes_it() {
     let (tx, rx) = mpsc::channel();
     let app = Runtime::new(
         Arc::new(Fake(tx)),
         std::env::var_os("FLASH_MODELS").unwrap().into(),
     );
     app.start_voice("listen".into());
-    let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    while next()["on"] != true {}
+    while rx.recv_timeout(Duration::from_secs(5)).unwrap()["on"] != true {}
+    // Silence, a dropped block and "stop" are all normal. None of them touches the device.
     let start = Instant::now();
-    loop {
-        let event = next();
-        assert_ne!(event["value"], true, "Listening before any sample: {event}");
-        if event["on"] == true {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(4));
-    }
-    let start = Instant::now();
-    loop {
-        assert!(start.elapsed() < Duration::from_secs(2));
+    while start.elapsed() < Duration::from_secs(4) {
         app.audio(&[0.; 512], 16000);
-        if let Ok(e) = rx.recv_timeout(Duration::from_millis(20)) {
-            if e["kind"] == "mic" && e["value"] == true {
-                break;
-            }
-        }
+        std::thread::sleep(Duration::from_millis(32));
     }
-    // The device started delivering samples, then its route went away.
-    let lost = Instant::now();
-    loop {
-        let event = rx
-            .recv_timeout(Duration::from_millis(750).saturating_sub(lost.elapsed()))
-            .expect("stalled active input was still marked live after 750 ms");
-        if event["on"] == true {
-            break;
-        }
+    app.audio(&[], 16000);
+    app.stop(None);
+    std::thread::sleep(Duration::from_secs(2));
+    while let Ok(event) = rx.try_recv() {
+        assert_ne!(event["cmd"], "mic", "The microphone was touched: {event}");
+        assert!(event["kind"] != "mic" || event["value"] == true, "{event}");
+        assert_ne!(event["kind"], "notice", "Nothing needed saying: {event}");
     }
     app.microphone(false).unwrap();
-    while next()["on"] != false {}
-    while let Ok(e) = rx.recv_timeout(Duration::from_secs(2)) {
-        assert_ne!(e["on"], true)
-    }
+    while rx.recv_timeout(Duration::from_secs(1)).unwrap()["on"] != false {}
 }

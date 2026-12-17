@@ -15,6 +15,7 @@ void flash_stop(void);
 void flash_cancel(int64_t id);
 void flash_open(void);
 void flash_sample(const float *data, intptr_t length, int32_t rate);
+void flash_sound(const float *data, intptr_t length, int32_t rate);
 void flash_toggle(void);
 void flash_mic_allowed(void);
 void flash_close(void);

@@ -29,11 +29,11 @@ release=https://github.com/k2-fsa/sherpa-onnx/releases/download
 sdk=sherpa-onnx-v1.12.23-osx-universal2-shared
 fetch "$sdk.tar.bz2" 396be5ea5bfd22c37f939f94bf3dbfcb5a953aa1cd13b4453c4f799eb128578d "$release/v1.12.23/$sdk.tar.bz2" &
 sdk_pid=$!
-fetch ryan.tar.bz2 08d0522884652402b32d6995d9df776e85c7451a333fabe97e9e4635faf568ac "$release/tts-models/vits-piper-en_US-ryan-low.tar.bz2" &
-voice_pid=$!
-fetch vits-piper-en_US-lessac-low.tar.bz2 8fb427b8637334072ee5723d72fa418c45bfdd4b7deebeacdf2938662618c1cb "$release/tts-models/vits-piper-en_US-lessac-low.tar.bz2"
+# One worker streams both Phonon voices. Weights download at runtime.
+CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path speech-worker/Cargo.toml
+cp speech-worker/target/release/flash-voice "$FLASH_SDK/FlashVoice.new"
+mv "$FLASH_SDK/FlashVoice.new" "$FLASH_SDK/FlashVoice"
 wait "$sdk_pid"
-wait "$voice_pid"
 (
  cd "$FLASH_SDK"
  tar xf "$sdk.tar.bz2" "$sdk/include" "$sdk/lib/libsherpa-onnx-c-api.dylib" "$sdk/lib/libonnxruntime.1.23.2.dylib"
@@ -42,21 +42,13 @@ wait "$voice_pid"
    lipo -thin arm64 "$sdk/lib/$name" -output "lib/$name"
    codesign -fs - "lib/$name"
  done
- tar xf ryan.tar.bz2 vits-piper-en_US-ryan-low/{espeak-ng-data,tokens.txt,MODEL_CARD}
- tar xf vits-piper-en_US-lessac-low.tar.bz2 vits-piper-en_US-lessac-low/{tokens.txt,MODEL_CARD}
- mkdir -p speech
- cp -R vits-piper-en_US-ryan-low/espeak-ng-data speech/
- for voice in ryan lessac; do
-   cp "vits-piper-en_US-$voice-low/tokens.txt" "speech/$voice.txt"
-   cp "vits-piper-en_US-$voice-low/MODEL_CARD" "speech/$voice-card.txt"
- done
 )
 if [[ "${1:-}" == "sdk" ]]; then exit 0; fi
 if [[ ! -x node_modules/.bin/tauri ]]; then npm ci --no-audit --no-fund; fi
 node scripts/paths.mjs
 cargo test --manifest-path engine/Cargo.toml --locked
 if [[ "${1:-}" == "dev" ]]; then exec npm run tauri -- dev; fi
-npm run tauri -- build --no-bundle
+npm run tauri -- build --no-bundle ${FLASH_FEATURES:+--features "$FLASH_FEATURES"}
 # Sign the complete release off to the side. Preserve the last verified
 # bundle if a helper, dylib or the final signature fails.
 release_dir=$(mktemp -d "$PWD/.sdk/verified.XXXXXX")
@@ -66,7 +58,6 @@ cp "$FLASH_SDK/FlashASR" "$FLASH_SDK/FlashInput" "$FLASH_SDK/FlashVoice" "$bundl
 cp src-tauri/target/release/flash "$bundle/MacOS/Flash"
 mkdir -p "$bundle/Resources/Licenses"
 cp -R docs/licenses/* "$bundle/Resources/Licenses/"
-cp -R "$FLASH_SDK/speech" "$bundle/Resources/"
 cp src-tauri/icons/icon.icns "$bundle/Resources/"
 cp node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2 "$bundle/Resources/InstrumentSans.woff2"
 cp -R "$FLASH_SDK/$nemo/share/licenses/nemo-speech" "$bundle/Resources/"
@@ -77,7 +68,9 @@ done
 for f in "$FLASH_SDK"/lib/*.dylib;do
  if [[ ! -L "$f" ]];then cp "$f" "$bundle/Frameworks/"; fi
 done
-identity="${FLASH_SIGN_IDENTITY:--}"
+# macOS ties approvals to the signature. One fixed identity keeps them across rebuilds.
+local_identity=$(security find-identity -p codesigning | awk '/"Flash Local Development"/ {print $2; exit}')
+identity="${FLASH_SIGN_IDENTITY:-${local_identity:--}}"
 for f in "$bundle"/Frameworks/*.dylib;do codesign --force --sign "$identity" "$f";done
 codesign --force --sign "$identity" "$bundle/MacOS/FlashASR"
 codesign --force --sign "$identity" "$bundle/MacOS/FlashInput"

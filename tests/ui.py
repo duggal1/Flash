@@ -4,20 +4,43 @@ import os, pathlib
 page_url = pathlib.Path("Preview.html").resolve().as_uri()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True)
-    page = browser.new_page(viewport={"width": 400, "height": 500})
+    page = browser.new_page(viewport={"width": 400, "height": 720})
     page.goto(page_url)
+    planner = page.get_by_role("combobox", name="Planner")
+    assert planner.input_value() == "auto"
+    for model in ["gpt-6.1-terra", "haiku", "auto"]:
+        planner.select_option(model)
+        page.wait_for_function("model => JSON.parse(localStorage.getItem('flash.voice') || '{}').model === model", arg=model)
+        page.reload()
+        assert planner.input_value() == model
     speak = page.get_by_role("switch", name="Speak replies")
     was = speak.is_checked()
     speak.click()
     assert speak.is_checked() != was
-    page.get_by_role("radio", name="Male", exact=True).click()
-    assert page.get_by_role("radio", name="Male", exact=True).is_checked()
+    voice = page.get_by_role("combobox", name="Voice")
+    assert voice.input_value() == "zoey"
+    assert voice.locator("option").all_inner_texts() == ["Zoey", "Harper"]
+    voice.select_option("harper")
+    assert page.get_by_role("button", name="Preview Harper").is_enabled()
+    page.wait_for_function("JSON.parse(localStorage.getItem('flash.voice')).voice === 'harper'")
+    page.reload()
+    assert voice.input_value() == "harper"
+    page.goto(page_url + "?loading")
+    assert page.get_by_role("button", name="Preview Harper").is_disabled()
+    assert page.get_by_text("Downloading voice and hearing · 57%").is_visible()
+    assert page.get_by_role("progressbar").is_visible()
+    page.goto(page_url)
     assert page.evaluate("(() => { const g = document.querySelector('.glass'); return g.scrollHeight - g.clientHeight })()") <= 0
+    for name in ["Microphone", "App control", "Screen"]:
+        assert page.locator(".row", has_text=name).get_by_role("button", name="Allow").is_visible()
+    page.get_by_role("button", name="History").click()
+    assert page.get_by_text("Last 24 hours").is_visible()
+    page.get_by_role("button", name="Back").click()
     page.goto(page_url + "?step=0")
     page.get_by_role("button", name="Continue").click()
-    page.get_by_role("button", name="Skip").click()
-    page.get_by_role("button", name="Skip").click()
-    page.get_by_role("button", name="Skip").click()
+    for head in ["Turn on the microphone", "Allow app control", "Let Flash see the screen", "Give Flash the whole Mac", "Say “Open Safari”"]:
+        page.wait_for_function("t => document.querySelector('h1').innerText.replace(/\\s+/g, ' ').includes(t)", arg=head)
+        page.get_by_role("button", name="Skip").click()
     assert page.get_by_role("switch", name="Speak replies").is_visible()
     browser.close()
 print("PASS • settings and onboarding")

@@ -30,7 +30,13 @@ int main(){
     assert(queue.push(stereo.data(),32,1));
     assert(!queue.push(stereo.data(),32768,1));
     assert(!queue.push(stereo.data(),1,1));
-    queue.drain([](auto,auto){assert(false);});
+    unsigned before=0, gaps=0;
+    queue.drain([&](const float *,unsigned n){ if(n) before+=n; else gaps++; });
+    assert(before==32 && gaps==1);
+    assert(queue.push(stereo.data(),32,1));
+    queue.drain([&](const float *,unsigned n){ assert(n==32); });
+    queue.close();
+    assert(!queue.push(stereo.data(),1,1));
     InputQueue concurrent;
     std::thread producer([&]{
         for(int i=0;i<30000;++i) {
@@ -48,5 +54,5 @@ int main(){
     }
     producer.join();
     assert(read==30000);
-    puts("PASS wrap, interleaving, invalidation, concurrent order");
+    puts("PASS wrap, interleaving, gap recovery, concurrent order");
 }

@@ -18,8 +18,8 @@ impl Host for Probe {
         self.emit(c);
         Ok(json!(true))
     }
-    fn pcm(&self, _: &[f32]) -> bool {
-        false
+    fn pcm(&self, _: &[f32]) -> f64 {
+        -1.
     }
 }
 #[test]

@@ -25,46 +25,39 @@ impl Ear {
         self.0.push(x, rate, end)
     }
 }
+/// Names the resident worker loads, in wire order. The first is the default.
+pub const VOICES: [&str; 2] = ["zoey", "harper"];
+pub fn voice_index(name: &str) -> Option<usize> {
+    VOICES.iter().position(|v| *v == name)
+}
+/// One Phonon process holds the shared weights and both voices.
 pub struct Voice {
     worker: Option<metal::Worker>,
     dir: PathBuf,
-    resources: PathBuf,
 }
 impl Voice {
     pub fn open(dir: &Path) -> Result<Self> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let resources = exe
-            .parent()
-            .ok_or("Missing executable directory")?
-            .join("../Resources/speech");
-        let resources = if resources.is_dir() {
-            resources
-        } else {
-            std::path::PathBuf::from(
-                std::env::var_os("FLASH_SDK").ok_or("Missing speech resources")?,
-            )
-            .join("speech")
-        };
-        let worker = metal::Worker::spawn("FlashVoice", &[dir, &resources])?;
         Ok(Self {
-            worker: Some(worker),
+            worker: Some(metal::Worker::spawn("FlashVoice", &[dir])?),
             dir: dir.to_owned(),
-            resources,
         })
     }
     pub fn run(
         &mut self,
-        s: &str,
-        male: bool,
+        text: &str,
+        voice: usize,
         callback: &mut dyn FnMut(&[f32]) -> bool,
     ) -> Result<()> {
-        if self.worker.is_none() {
-            self.worker = Some(metal::Worker::spawn(
-                "FlashVoice",
-                &[&self.dir, &self.resources],
-            )?);
+        if voice >= VOICES.len() {
+            return Err("Unknown voice".into());
         }
-        let result = self.worker.as_mut().unwrap().speak(s, male, callback);
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        if self.worker.is_none() {
+            self.worker = Some(metal::Worker::spawn("FlashVoice", &[&self.dir])?);
+        }
+        let result = self.worker.as_mut().unwrap().speak(text, voice, callback);
         if result.is_err() {
             // Never replay a partially delivered phrase. Reconnect for the next phrase.
             self.worker.take();

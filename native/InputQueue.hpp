@@ -4,23 +4,24 @@
 #include <atomic>
 #include <cstdint>
 
-// One hardware producer, one serial consumer. A gap invalidates the route.
-// No partial block or later suffix can pass as a whole command.
+// One hardware producer, one serial consumer. After a gap the whole backlog is dropped and
+// reported as an empty block, so no partial command can pass as a whole one. Input goes on.
 class InputQueue {
     static constexpr uint32_t capacity = 32768;
     std::array<float, capacity> pcm{};
     alignas(64) std::atomic<uint32_t> head{0};
     alignas(64) std::atomic<uint32_t> tail{0};
     std::atomic<bool> active{true};
+    std::atomic<bool> gap{false};
 public:
     void close() { active.store(false, std::memory_order_release); }
 
     bool push(const float *src, uint32_t n, uint32_t stride) {
-        if (!active.load(std::memory_order_acquire)) return false;
+        if (!active.load(std::memory_order_acquire) || gap.load(std::memory_order_acquire)) return false;
         auto h = head.load(std::memory_order_relaxed);
         const auto used = h - tail.load(std::memory_order_acquire);
         if (!src || !stride || n > capacity - used) {
-            close();
+            gap.store(true, std::memory_order_release);
             return false;
         }
         for (uint32_t i = 0; i < n; ++i) pcm[(h+i)%capacity] = src[size_t(i)*stride];
@@ -36,6 +37,11 @@ public:
             consume(pcm.data()+t%capacity,n);
             t += n;
             tail.store(t, std::memory_order_release);
+        }
+        if (gap.load(std::memory_order_acquire) && active.load(std::memory_order_acquire)) {
+            tail.store(head.load(std::memory_order_acquire), std::memory_order_release);
+            consume(pcm.data(), 0);
+            gap.store(false, std::memory_order_release);
         }
     }
 };

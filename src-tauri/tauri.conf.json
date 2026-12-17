@@ -13,10 +13,11 @@
     "windows": [
       {
         "title": "Flash",
+        "create": false,
         "width": 400,
-        "height": 500,
+        "height": 720,
         "minWidth": 400,
-        "minHeight": 500,
+        "minHeight": 720,
         "transparent": true,
         "resizable": false,
         "trafficLightPosition": { "x": 20, "y": 24 },

@@ -1,5 +1,5 @@
 //! Times each stage of the voice path on real models. Prints one JSON object per line.
-//! FLASH_MODELS=<Models-v1> cargo run --release --features native --example voice_bench -- <hash|ear|piper> [wav dir]
+//! FLASH_MODELS=<Models-v1> cargo run --release --features native --example voice_bench -- <hash|ear|voice> [wav dir]
 use flash_engine::{assets, voice::*};
 use std::{path::PathBuf, time::Instant};
 fn ms(t: Instant) -> f64 {
@@ -27,10 +27,10 @@ fn main() {
             ear.push(&[0.; 16000], 16000, true).unwrap();
             println!("{{\"stage\":\"ear_first_push\",\"ms\":{}}}", ms(t));
         }
-        Some("piper") => {
+        Some("voice") => {
             let t = Instant::now();
-            let mut voice = Voice::open(&root.join("speak")).unwrap();
-            println!("{{\"stage\":\"piper_open\",\"ms\":{}}}", ms(t));
+            let mut voice = Voice::open(&root.join("speak/phonon-31m")).unwrap();
+            println!("{{\"stage\":\"voice_open\",\"ms\":{}}}", ms(t));
             for text in [
                 "Opening Safari now.",
                 "Opening Safari now.",
@@ -38,7 +38,7 @@ fn main() {
             ] {
                 let (t, mut first, mut samples) = (Instant::now(), 0., 0usize);
                 voice
-                    .run(text, false, &mut |x| {
+                    .run(text, 0, &mut |x| {
                         if !x.is_empty() {
                             if samples == 0 {
                                 first = ms(t)
@@ -48,8 +48,8 @@ fn main() {
                         true
                     })
                     .unwrap();
-                let audio = samples as f64 / 16.;
-                println!("{{\"stage\":\"piper_say\",\"first_audio_ms\":{first},\"total_ms\":{},\"audio_ms\":{audio:.0},\"rtf\":{:.2}}}", ms(t), ms(t) / audio);
+                let audio = samples as f64 / 24.;
+                println!("{{\"stage\":\"voice_say\",\"first_audio_ms\":{first},\"total_ms\":{},\"audio_ms\":{audio:.0},\"rtf\":{:.2}}}", ms(t), ms(t) / audio);
             }
         }
         _ => panic!("choose a stage"),

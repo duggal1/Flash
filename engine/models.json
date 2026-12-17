@@ -25,14 +25,32 @@
   },
   {
     "role": "speak",
-    "url": "https://huggingface.co/csukuangfj/vits-piper-en_US-lessac-low/resolve/7f5edb341cadf35daab356f857ed5ae8545d22bf/en_US-lessac-low.onnx",
-    "size": 63201425,
-    "sha256": "7552bd58d49baaee47628e945f5045b6876a6af0aa3bb5605efcaa755ea9640f"
+    "url": "https://huggingface.co/gradium/phonon-31m-en/resolve/0a1604157a6c659480e779361a61f809451d0d49/config.json",
+    "size": 4634,
+    "sha256": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ecfd40490aae39ae85"
   },
   {
     "role": "speak",
-    "url": "https://huggingface.co/csukuangfj/vits-piper-en_US-ryan-low/resolve/abe831a9c18fda101bc36a376347e4aaa9ee44af/en_US-ryan-low.onnx",
-    "size": 63104657,
-    "sha256": "2ad52f13bf0cbfa3bf0cc9afbab91e71485a6a3f6aee507cbc6c2c753b30d0d1"
+    "url": "https://huggingface.co/gradium/phonon-31m-en/resolve/0a1604157a6c659480e779361a61f809451d0d49/tokenizer.json",
+    "size": 277967,
+    "sha256": "691a00068fa7b989f2f3e5ae5daa2d1a5bb319f2d5360deafcfb19a8bb6e7936"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-31m-en/resolve/0a1604157a6c659480e779361a61f809451d0d49/model.q8.gguf",
+    "size": 64512352,
+    "sha256": "a7d9aad2cd6dc66473f24a08bc6d2939030ef4d751ef82349361fbef3272dbae"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/NbpkqMVS3CJeq2j8.safetensors",
+    "size": 256136,
+    "sha256": "97c7f8c253413574406ab80dd23f49c3ebb2517163b00a9bf86b9c4cf43e7e23"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/4SZHfMpw-p46Ywgs.safetensors",
+    "size": 256136,
+    "sha256": "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123"
   }
 ]

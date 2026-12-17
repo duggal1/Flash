@@ -7,6 +7,8 @@ private final class Hit: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func draw(_ dirtyRect: NSRect) {}
     @objc func invokeControl() { invoke() }
+    static let pointer = CursorShape.pointer("point", tint: NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1))
+    override func resetCursorRects() { addCursorRect(bounds, cursor: Hit.pointer) }
 }
 private func measure(_ text: String, _ font: NSFont) -> CGFloat {
     ceil((text as NSString).size(withAttributes: [.font: font]).width)
@@ -24,6 +26,8 @@ final class FloatView: NSView {
     private static let face = NSImage(data: Data(flashSVG.utf8)) ?? NSImage()
     private let model: FloatModel
     private let fluid = Fluid()
+    /// Set when a GPU layer sits behind this view. Offscreen drawing paints the same glass itself.
+    weak var glass: GlassView?
     private var frames: Timer?
     private var buttons = [String: Hit]()
     private var used = Set<String>()
@@ -38,6 +42,8 @@ final class FloatView: NSView {
     private var ink: NSColor { dark ? .white : NSColor(white: 0.07, alpha: 1) }
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private lazy var arrow = CursorShape.pointer("arrow", tint: model.accent)
+    override func resetCursorRects() { addCursorRect(bounds, cursor: arrow) }
 
     init(model: FloatModel) {
         self.model = model
@@ -121,7 +127,7 @@ final class FloatView: NSView {
         let scale = 17 * (1 + 0.16 * level)
         let icon = face.insetBy(dx: 34 - scale, dy: 34 - scale)
         Self.face.draw(in: icon, from: .zero, operation: .sourceOver, fraction: model.mic || model.loading != nil ? 1 : 0.5, respectFlipped: true, hints: nil)
-        control("mic", model.mic ? "Mute microphone" : "Turn on microphone", face) { flash_toggle() }
+        control("mic", model.mic ? "Stop listening" : "Listen", face) { flash_toggle() }
         var right = r.maxX - 13
         if model.over {
             right -= 36
@@ -134,7 +140,7 @@ final class FloatView: NSView {
             let box = CGRect(x: right, y: r.midY - 18, width: 36, height: 36)
             ink.setFill()
             NSBezierPath(roundedRect: box.insetBy(dx: 11, dy: 11), xRadius: 3, yRadius: 3).fill()
-            control("stop","Stop everything",box) { flash_stop() }
+            control("stop","Stop",box) { flash_stop() }
         }
         let row = CGRect(x: face.maxX, y: r.midY - 12, width: max(0,right - face.maxX - 5), height: 26)
         if !model.live.words.isEmpty { words(model.live, box: row, card: nil, now: now, context: context) }
@@ -152,9 +158,10 @@ final class FloatView: NSView {
         NSBezierPath(ovalIn: CGRect(x: left,y: r.minY + 23,width: 8,height: 8)).fill()
         let header = CGRect(x:left + 15, y:r.minY + 18, width:r.width - 84,height:20)
         label(card.title.isEmpty ? card.status : card.title, in: header, size:13,color:quiet)
-        let box = CGRect(x:left,y:r.minY + 46,width:r.width - 44,height:r.height - 60)
+        let compact = r.height < 92
+        let box = CGRect(x:left,y:r.minY + (compact ? 38 : 46),width:r.width - 44,height:r.height - (compact ? 44 : 60))
         if let grant = card.grant {
-            let preview = "Review \(grant) · " + card.preview
+            let preview = card.preview
             let body = CGRect(x: box.minX,y:box.minY,width:box.width,height:box.height - 46)
             let font = Type.ns(17,strong:true)
             let size = (preview as NSString).boundingRect(with: CGSize(width:body.width,height:10000),options:[.usesLineFragmentOrigin], attributes:[.font:font]).height
@@ -166,7 +173,7 @@ final class FloatView: NSView {
             context.clip(to:body)
             label(preview,in:CGRect(x:left,y:body.minY - (excess-offset),width:body.width,height:ceil(size)+3),size:17,color:ink,wrap:true)
             context.restoreGState()
-            for (i,title) in ["Approve","Reject"].enumerated() {
+            for (i,title) in ["Yes","No"].enumerated() {
                 let bead = CGRect(x:left + CGFloat(i)*109,y:r.maxY - 51,width:100,height:35)
                 (i==0 ? ink : ink.withAlphaComponent(0.09)).setFill()
                 NSBezierPath(roundedRect:bead,xRadius:17.5,yRadius:17.5).fill()
@@ -178,7 +185,7 @@ final class FloatView: NSView {
             if card.state == .working {
                 ink.setFill()
                 NSBezierPath(roundedRect:close.insetBy(dx:11,dy:11),xRadius:2,yRadius:2).fill()
-                control("cancel\(id)","Stop task \(id)",close) { flash_cancel(Int64(id)) }
+                control("cancel\(id)","Stop this",close) { flash_cancel(Int64(id)) }
             } else {
                 label("×",in:close.offsetBy(dx:0,dy:4),size:21,color:quiet,center:true)
                 control("close\(id)","Dismiss",close) { [weak self] in self?.model.dismiss(id) }
@@ -209,7 +216,7 @@ final class FloatView: NSView {
         used.removeAll(keepingCapacity: true)
         level = model.mic ? min(1, max(0, model.level ?? 0)) : 0
         let status = !model.note.isEmpty ? model.note : model.over || model.paused || model.dictating ? model.label : ""
-        let text = !model.live.words.isEmpty ? model.live.text : model.loading ?? status
+        let text = !model.live.words.isEmpty ? model.live.text : model.loading ?? (status.isEmpty ? model.doing : status)
         let buttonsWidth: CGFloat = (model.running > 0 ? 36 : 0) + (model.over ? 36 : 0)
         let extra = buttonsWidth + (text.isEmpty ? 0 : measure(text, Type.ns(19,strong:true)) + 12)
         let width = min(bounds.width - Self.pad * 2, 68 + extra + (extra > 0 ? 18 : 0))
@@ -219,8 +226,11 @@ final class FloatView: NSView {
         let ids = Set(visible.map(\.id))
         overflow = overflow.filter { ids.contains($0.key) }
         scrolling = scrolling.filter { ids.contains($0.key) }
-        let heights: [CGFloat] = visible.map { $0.grant != nil ? 212 : $0.line.words.count > 10 || $0.result.count > 65 ? 166 : 104 }
         let room = min(bounds.height, window?.screen?.visibleFrame.height ?? bounds.height) - 2 * Self.pad - pill.height
+        let heights: [CGFloat] = visible.map { card in
+            if card.grant != nil { return 212 }
+            return card.line.words.count > 10 || card.result.count > 65 ? 166 : 104
+        }
         scrollLimit = max(0, heights.reduce(0,+) + 11 * CGFloat(heights.count) - room)
         scroll = min(scrollLimit,scroll)
         var distance = -scroll
@@ -236,14 +246,15 @@ final class FloatView: NSView {
         cardClip = stack
         fluid.step(goals, now, still:still)
         let path = fluid.outline(now)
-        context.saveGState()
+        var shown = path
         if scrollLimit > 0 {
-            context.addRect(stack)
-            context.addRect(pill.insetBy(dx:-12,dy:-4))
-            context.clip()
+            let room = CGMutablePath()
+            room.addRect(stack)
+            room.addRect(pill.insetBy(dx:-12,dy:-4))
+            shown = path.intersection(room)
         }
-        GlassLight.paint(path,in:context,tint:model.accent,dark:dark)
-        context.restoreGState()
+        if let glass { glass.show(shown,tint:model.accent,dark:dark) }
+        else { GlassLight.paint(shown,in:context,tint:model.accent,dark:dark) }
         model.regions.removeAll(keepingCapacity:true)
         for mass in fluid.masses where !mass.leaving {
             let r = mass.rect
@@ -260,7 +271,7 @@ final class FloatView: NSView {
                     context.restoreGState()
                 }
                 drawPill(r,text:text,now:now,context:context)
-            } else if let card = visible.first(where:{ "card\($0.id)" == key }), r.width >= 280, r.height >= (card.grant == nil ? 88 : 170), r.intersects(stack) {
+            } else if let card = visible.first(where:{ "card\($0.id)" == key }), r.width >= 280, r.height >= (card.grant == nil ? 72 : 170), r.intersects(stack) {
                 model.regions[key] = r.intersection(stack)
                 context.saveGState()
                 context.clip(to:stack)
