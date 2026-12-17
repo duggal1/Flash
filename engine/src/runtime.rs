@@ -23,6 +23,8 @@ use std::{
 
 #[path = "agent.rs"]
 mod agent;
+#[path = "pause.rs"]
+mod pause;
 #[path = "hearing.rs"]
 mod hearing;
 #[path = "recognition.rs"]
@@ -111,7 +113,6 @@ pub struct Runtime {
     spoken: AtomicBool,
     voice: AtomicUsize,
     epoch: AtomicU64,
-    acks: AtomicUsize,
     /// When the speech already queued finishes playing.
     playback: Mutex<Option<Instant>>,
     /// What Flash said lately, to tell its own voice from the person's.
@@ -155,7 +156,6 @@ impl Runtime {
             voice: AtomicUsize::new(0),
             epoch: AtomicU64::new(1),
             playback: Mutex::default(),
-            acks: AtomicUsize::new(0),
             uttered: Mutex::default(),
             room: room::Room::default(),
         });
@@ -196,6 +196,11 @@ impl Runtime {
             return Ok(());
         }
         let word = control::word(text);
+        if self.paused.load(Ordering::Acquire)
+            && !matches!(word, Some(Word::Resume | Word::Stop | Word::Mute))
+        {
+            return Ok(());
+        }
         if matches!(word, Some(Word::Yes | Word::No)) {
             let mut question = self.question.lock().unwrap();
             if question.as_ref().is_some_and(|q| q.asked < started) {
@@ -205,11 +210,6 @@ impl Runtime {
             if question.is_some() {
                 return Ok(());
             }
-        }
-        if self.paused.load(Ordering::Acquire)
-            && !matches!(word, Some(Word::Resume | Word::Stop | Word::Mute))
-        {
-            return Ok(());
         }
         match word {
             Some(Word::Stop) => {
@@ -230,13 +230,11 @@ impl Runtime {
     }
     fn ask(&self, words: String, saved: bool) {
         let stops = self.stops.load(Ordering::Acquire);
-        if !saved {
-            self.acknowledge(&words);
-        }
         let _ = self.inbox.send(Said { words, stops, saved });
     }
     fn pause(&self, on: bool) {
         self.paused.store(on, Ordering::Release);
+        if on { self.question.lock().unwrap().take(); }
         self.emit(0, "paused", on);
     }
     fn dictate(&self, on: bool) {
@@ -349,6 +347,7 @@ impl Runtime {
 
     pub fn microphone(&self, on: bool) -> Result<()> {
         let _guard = self.capture_lock.lock().unwrap();
+        if !on { self.question.lock().unwrap().take(); }
         self.deaf.store(false, Ordering::Release);
         self.listening_wanted.store(on, Ordering::Release);
         self.set_capture(on)
@@ -363,6 +362,7 @@ impl Runtime {
             self.deaf.store(deaf, Ordering::Release);
             self.talking.store(false, Ordering::Release);
             if deaf {
+                self.question.lock().unwrap().take();
                 self.emit(0, "partial", "");
             }
             self.emit(0, "mic", !deaf);
@@ -430,10 +430,18 @@ impl Runtime {
     }
     pub fn start_voice(self: &Arc<Self>, role: String) {
         let app = self.clone();
+        // Accept the first reply while Phonon is loading.
+        let speech = if role == "speak" {
+            let mut speaker = self.speaker.lock().unwrap();
+            if speaker.is_some() { return; }
+            let (tx, rx) = mpsc::sync_channel(64);
+            *speaker = Some(tx);
+            Some(rx)
+        } else { None };
         thread::spawn(move || {
             let result = match role.as_str() {
                 "listen" => app.listen(),
-                "speak" => app.talk(),
+                "speak" => app.talk(speech.expect("speaker channel")),
                 _ => return,
             };
             if let Err(e) = result {
@@ -441,6 +449,7 @@ impl Runtime {
                     *app.listener.lock().unwrap() = None;
                     let _ = app.microphone(false);
                 }
+                if role == "speak" { app.speaker.lock().unwrap().take(); }
                 app.emit(0, &role, json!({"error":e}));
             }
         });

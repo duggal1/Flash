@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Control your Mac by voice. Flash reads the screen, clicks controls and types in your apps.">
+  <title>Flash — Control your Mac by voice</title>
+  <link rel="icon" href="./flash.svg">
+  <link rel="preload" href="./instrument.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./flash.css">
+  <link rel="stylesheet" href="./computer.css">
+  <script type="module" src="./flash.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="#top"><img src="./flash.svg" alt="" width="34" height="34">Flash</a>
+      <a href="#examples" aria-label="Watch demo"><span class="wide">Watch demo</span><span class="narrow">Demo</span></a>
+      <a href="#faq">FAQ</a>
+      <a class="repo" href="https://github.com/duggal1/Flash">GitHub <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Meet Flash</h1>
+      <p class="lead">Control your Mac by voice. Flash clicks, types and moves between apps while you watch.</p>
+      <div class="actions">
+        <a class="pill ink" href="#install"><img src="./apple.svg" width="19" height="19" alt="">Get Flash for Mac</a>
+        <button class="platform" aria-label="Windows availability" aria-pressed="false"><img src="./windows.svg" width="17" height="17" alt="Windows"></button>
+        <button class="platform" aria-label="Linux availability" aria-pressed="false"><img src="./linux.svg" width="21" height="21" alt="Linux"></button>
+      </div>
+      <p class="note" id="caption" role="status">Open source · Apple silicon · macOS 14.2+</p>
+    </section>
+    <section class="demo" id="examples" aria-label="Computer control example">
+      <div class="computer">
+        <div class="screen">
+          <video aria-label="Animated example of Flash reading a meeting request in Mail, adding a Calendar event, and preparing a Notes agenda and a reply draft in parallel." muted loop playsinline preload="metadata" src="./design-review.mp4"></video>
+        </div>
+        <div class="base"></div>
+      </div>
+      <button class="playback" aria-label="Pause demo" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12"/></svg>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6Z"/></svg>
+      </button>
+    </section>
+    <section id="control" aria-labelledby="how-title">
+      <h2 id="how-title"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 14v4M10 8v16M16 3v26M22 10v12M28 14v4" stroke-width="3.5"/></svg>How Flash works</h2>
+      <div class="feature">
+        <div class="clip">
+          <video muted loop playsinline preload="none" aria-label="Flash numbers three folders and opens Coast, revealing three pictures." src="./finder.mp4"></video>
+        </div>
+        <div>
+          <h3 id="finder-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l15 7-7 2-2 7Z M14 15l5 5"/></svg>Pick a control</h3>
+          <p>Say “Show numbers” to label the controls on screen. Then say “Press two” to open the Coast folder without touching the mouse.</p>
+        </div>
+      </div>
+      <div class="feature reverse">
+        <div class="clip">
+          <video muted loop playsinline preload="none" aria-label="Flash circles a sailboat in a photograph and draws an arrow pointing to it." src="./sketch.mp4"></video>
+        </div>
+        <div>
+          <h3 id="sketch-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17 16 5a2.8 2.8 0 0 1 4 4L8 21H3Z M14 7l4 4 M4 17l4 4"/></svg>Draw on screen</h3>
+          <p>Say “Circle the boat,” then “Add an arrow.” Flash draws over the photo without changing the original.</p>
+        </div>
+      </div>
+      <div class="feature">
+        <div class="clip">
+          <video muted loop playsinline preload="none" aria-label="Flash transcribes a message to Maya about meeting at the marina." src="./dictation.mp4"></video>
+        </div>
+        <div>
+          <h3 id="dictation-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3"/></svg>Write by voice</h3>
+          <p>In a message or document, say “Start dictation.” Speak your draft, then say “Stop dictation” to go back to giving commands.</p>
+        </div>
+      </div>
+    </section>
+    <section class="row" id="faq">
+      <h2>Questions</h2>
+      <div class="questions">
+        <details><summary>What stays on my Mac?</summary><p>Speech recognition and voice synthesis run locally. Your planner receives requests, recent context and screen text. It can also receive screenshots. Keep passwords and sensitive information out of requests.</p></details>
+        <details><summary>Can I use Flash hands-free?</summary><p>After setup, you can use your voice for everyday tasks. Permissions, secure sign-ins and reopening a fully muted microphone can require another input method.</p></details>
+        <details><summary>How do I interrupt it?</summary><p>Say “Stop” to cancel work or “Quiet” to silence a reply. “Pause commands” lets you resume with “Wake up.” “Mute microphone” closes the input until you use the Flash button.</p></details>
+        <details><summary>Can Flash speak back?</summary><p>Yes. Flash generates spoken replies on your Mac. Preview either voice below.</p>
+      <div class="sound">
+        <div class="player glass">
+          <button id="play">
+            <img src="./flash.svg" width="52" height="52" alt="">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4 Q5 2 7 3L17 9 Q19 10 17 11L7 17Q5 18 5 16Z"/></svg>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg>
+            <span>Hear Zoey</span>
+          </button>
+          <button id="voices" aria-label="Choose preview voice" aria-controls="choices" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          </button>
+          <div id="choices" role="group" aria-label="Voice" hidden>
+            <button aria-pressed="true">Zoey</button><button aria-pressed="false">Harper</button>
+          </div>
+        </div>
+      </div>
+        <p id="speech" role="status"></p></details>
+        <details><summary>Which model does Flash use?</summary><p>Flash uses Claude Haiku 5.5 through Claude Code by default on new installations. You can also choose Codex in Settings. You’ll need a separate sign-in. Your provider’s usage limits and fees apply.</p></details>
+        <details><summary>Does it always ask before acting?</summary><p>No. Flash can run commands and send messages. It asks before detected purchases and permanent deletion, but its checks can miss actions. Supervise sensitive work.</p></details>
+      </div>
+    </section>
+    <section class="row" id="install">
+      <div>
+        <h2>Get Flash for Mac</h2>
+        <p>Build the open-source preview on an Apple silicon Mac with macOS 14.2 or later.</p>
+        <a class="guide" href="https://github.com/duggal1/Flash#get-started">Setup guide <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+      </div>
+      <div>
+        <p>Install Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code or Codex.</p>
+        <div class="commands">
+          <pre><code>git clone https://github.com/duggal1/Flash.git
+cd Flash
+bash scripts/mac.sh
+open Flash.app</code></pre>
+          <button class="pill" id="copy" aria-live="polite">Copy</button>
+        </div>
+        <p class="note">First launch downloads about 1 GB of speech models. This development build isn’t notarized.</p>
+      </div>
+    </section>
+  </main>
+  <footer><a class="brand" href="#top"><img src="./flash.svg" width="28" height="28" alt="">Flash</a><a href="https://github.com/duggal1/Flash/issues">Report an issue ↗</a></footer>
+</body>
+</html>

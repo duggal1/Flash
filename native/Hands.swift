@@ -1,10 +1,7 @@
 import AppKit
 import ApplicationServices
-import CryptoKit
-import ImageIO
 import Vision
 import ScreenCaptureKit
-import UniformTypeIdentifiers
 
 // Flash's eyes and hands. The input techniques follow Altitude (Apache-2.0, see docs/licenses/THIRD-PARTY.md).
 // Everything here runs on the engine's own thread, so the pill never waits for it.
@@ -72,11 +69,12 @@ func workingApp() -> NSRunningApplication? {
 
 final class Eyes {
     /// The display in the last picture, in global points, and the size of that picture.
+    private(set) var currentDisplay = CGMainDisplayID()
     private(set) var display = CGDisplayBounds(CGMainDisplayID())
     private(set) var size = CGSize(width: 1280, height: 800)
     private var filters = [CGDirectDisplayID: SCContentFilter]()
     /// The last picture the model saw.
-    private var before = Data()
+    private var before: Picture?
     static let width: CGFloat = 1280
 
     static var allowed: Bool { CGPreflightScreenCaptureAccess() }
@@ -108,17 +106,22 @@ final class Eyes {
         "AXTab": "tab", "AXSlider": "slider", "AXDisclosureTriangle": "toggle", "AXMenuBarItem": "menubar", "AXMenuItem": "item",
         "AXHeading": "heading", "AXStaticText": "text", "AXImage": "image", "AXCell": "cell", "AXRow": "row", "AXIncrementor": "stepper",
     ]
+    private let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "EEE d MMM HH:mm"
+        return formatter
+    }()
     let targets = PressTargets()
     private var opened = Set<pid_t>()
     /// The screen as text, faster than any picture: the front window's controls, each with its
     /// name and the middle of it in picture pixels. Reading only, nothing is touched.
     func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false) -> Any {
         let (name, window) = title(app)
-        let clock = DateFormatter()
-        clock.dateFormat = "EEE d MMM HH:mm"
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
         guard let app, AXIsProcessTrusted() else { return seen }
         let id = screen(window)
+        currentDisplay = id
         display = CGDisplayBounds(id)
         size = CGSize(width: Eyes.width, height: (Eyes.width * display.height / display.width).rounded())
         let root = AXUIElementCreateApplication(app.processIdentifier)
@@ -134,6 +137,7 @@ final class Eyes {
         let area = window ?? display
         var controls = [Object](), snapshot = [String: PressTargets.Target]()
         var complete = true
+        var listed = Set<String>()
         var queue = [top], items = [String](), visited = 0, texts = 0
         let attributes = ["AXRole", "AXSubrole", "AXProtectedContent", "AXHidden", "AXPosition", "AXSize",
                           "AXTitle", "AXDescription", "AXPlaceholderValue", "AXEnabled", "AXChildren"] as CFArray
@@ -169,19 +173,23 @@ final class Eyes {
             let value = !exact && (kind == "field" || words.isEmpty) ? text(e, "AXValue") : ""
             if words.isEmpty, kind == "text" || kind == "heading" || kind == "cell" { words = value }
             if kind == "field" { words = "\(words) = \"\(value.prefix(60))\"" } else if words.isEmpty { continue }
+            if !exact, ["checkbox", "option", "toggle"].contains(kind), let state = attr(e, "AXValue") as? NSNumber {
+                words += state.intValue == 0 ? " (unchecked)" : state.intValue == 1 ? " (checked)" : " (mixed)"
+            }
             if kind == "text" { texts += 1; if texts > 60 || words.count < 2 { continue } }
             let enabled = row[9] as? Bool
             if enabled == false { words += " (off)" }
             let x = ((frame.midX - display.minX) * size.width / display.width).rounded()
             let y = ((frame.midY - display.minY) * size.height / display.height).rounded()
-            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(90))\" \(Int(x)) \(Int(y))"
             if PressTargets.roles.contains(role), enabled == true, !name.isEmpty, name.count <= 96 {
                 let key = UUID().uuidString
                 snapshot[key] = .init(control: e, window: top, frame: frame, role: role, name: name)
                 controls.append(["app": app.localizedName ?? "", "key": key, "x": Int(x), "y": Int(y), "role": role, "label": name, "field": kind == "field",
                                  "left": frame.midX, "top": frame.midY])
             }
-            if !items.contains(item) { items.append(item) }
+            if exact { continue }
+            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(90))\" \(Int(x)) \(Int(y))"
+            if listed.insert(item).inserted { items.append(item) }
         }
         targets.remember(snapshot)
         seen["complete"] = complete && visited == queue.count
@@ -190,10 +198,16 @@ final class Eyes {
         return seen
     }
     private func screen(_ window: CGRect?) -> CGDirectDisplayID {
-        let pointer = CGEvent(source: nil)?.location
-        guard let point = pointer ?? window.map({ CGPoint(x: $0.midX, y: $0.midY) }) else { return CGMainDisplayID() }
         var id = CGMainDisplayID(), count: UInt32 = 0
-        CGGetDisplaysWithPoint(point, 1, &id, &count)
+        if let window, !window.isEmpty, !window.isInfinite {
+            CGGetDisplaysWithPoint(CGPoint(x: window.midX, y: window.midY), 1, &id, &count)
+            if count > 0 { return id }
+            CGGetDisplaysWithRect(window, 1, &id, &count)
+            if count > 0 { return id }
+        }
+        if let pointer = CGEvent(source: nil)?.location {
+            CGGetDisplaysWithPoint(pointer, 1, &id, &count)
+        }
         return count > 0 ? id : CGMainDisplayID()
     }
     private func filter(_ id: CGDirectDisplayID) -> SCContentFilter? {
@@ -201,12 +215,12 @@ final class Eyes {
         let content: SCShareableContent? = waitFor(3) { done in
             SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { found, _ in done(found) }
         }
-        guard let content, let display = content.displays.first(where: { $0.displayID == id }) ?? content.displays.first else { return nil }
+        guard let content, let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
         let made = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == getpid() }, exceptingWindows: [])
         filters[id] = made
         return made
     }
-    func forget() { filters = [:] }
+    func forget() { filters = [:]; before = nil }
 
     private func shot(_ id: CGDirectDisplayID) -> CGImage? {
         let area = CGDisplayBounds(id), scale = min(1, Eyes.width / area.width)
@@ -253,8 +267,6 @@ final class Eyes {
     }
     func look(settle: Bool, ocr: Bool = false) -> Any {
         let app = workingApp(), (name, window) = title(app)
-        let clock = DateFormatter()
-        clock.dateFormat = "EEE d MMM HH:mm"
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "hash": "", "width": 0, "height": 0]
         let id = screen(window)
         guard Eyes.allowed, var image = shot(id) else { return seen }
@@ -268,17 +280,13 @@ final class Eyes {
             let data = pixels(next), still = Eyes.change(now, data) < 0.004
             image = next
             now = data
-            if still, now != before || waited > 0.35 { break }
+            if still, before?.matches(id, image, now) != true || waited > 0.35 { break }
         }
-        before = now
-        let hash = Insecure.MD5.hash(data: now).map { String(format: "%02x", $0) }.joined()
-        let data = NSMutableData()
-        guard let out = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return seen }
-        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-        guard CGImageDestinationFinalize(out) else { return seen }
+        if before?.matches(id, image, now) != true { before = Picture(id, image, now) }
+        guard let before else { return seen }
         if ocr { seen["ocr"] = recognize(image) }
-        seen["image"] = (data as Data).base64EncodedString()
-        seen["hash"] = hash
+        seen["image"] = before.jpeg
+        seen["hash"] = before.hash
         seen["width"] = image.width
         seen["height"] = image.height
         return seen
@@ -340,17 +348,18 @@ final class Hands {
         // Posting must never freeze the person's own mouse for a moment.
         source?.localEventsSuppressionInterval = 0
     }
-    private var lastTyping = -Double.infinity
-    func typed() {
+    private var lastUserInput = -Double.infinity
+    func userInput() {
         lock.lock()
-        lastTyping = ProcessInfo.processInfo.systemUptime
+        halted = true
+        lastUserInput = ProcessInfo.processInfo.systemUptime
         lock.unlock()
     }
     private func available() -> Bool {
         lock.lock()
         defer { lock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
-        return now - lastTyping >= 0.6 && now - haltedAt >= 0.2
+        return now - lastUserInput >= 0.6 && now - haltedAt >= 0.2
     }
     func press(_ key: String) -> Object {
         eyes.targets.press(key) { p in
@@ -433,12 +442,36 @@ final class Hands {
         return ["note": "", "moved": moved] as Object
     }
 
-    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false) -> Any {
+    // A model response can arrive after the person changed windows.
+    func scrollHere(_ lines: Int, pid: Int, number: Int) -> Object {
+        guard (-30...30).contains(lines), lines != 0, available(), AXIsProcessTrusted(),
+              let app = workingApp(), Int(app.processIdentifier) == pid, inFront(app) else { return error("No active window to scroll.") }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        guard let window = element(root, "AXFocusedWindow"), Int(windowNumber(window)) == number, let frame = bounds(window),
+              let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
+                                  wheel1: Int32(lines * 40), wheel2: 0, wheel3: 0) else { return error("No scroll target.") }
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        var hit: AXUIElement?
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.1)
+        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success,
+              let hit, let owner = element(hit, "AXWindow"), CFEqual(window, owner),
+              inFront(app), available() else { return error("Scroll target moved or is covered.") }
+        event.location = point
+        event.flags = []
+        event.post(tap: .cghidEventTap)
+        _ = show(point, "open", "")
+        return ["sent": true]
+    }
+
+    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false,
+             valid: () -> Bool = { true }) -> Any {
         // A stop that arrived just before this step still ends it.
         lock.lock(); halted = ProcessInfo.processInfo.systemUptime - haltedAt < 0.2; lock.unlock()
         if stopped { return error("stopped") }
-        while !available() && !stopped { usleep(20_000) }
-        if stopped { return error("stopped") }
+        guard available() else { return error("Input paused. Read the screen again.") }
+        guard valid() else { return error("The screen changed. Read again.") }
         let points = stride(from: 0, to: at.count - 1, by: 2).map { eyes.point(at[$0], at[$0 + 1]) }
         if verb == "open" {
             let opened = open(words, fresh: fresh)
@@ -451,16 +484,23 @@ final class Hands {
         if mouse { aside(true) }
         defer { if mouse { aside(false) } }
         switch verb {
-        case "click": yield(); click(points[0], .left, 1)
-        case "double": yield(); click(points[0], .left, 2)
-        case "right": yield(); click(points[0], .right, 1)
-        case "move": yield(); fly(points[0], "arrow"); post(.mouseMoved, points[0], .left)
+        case "click", "double", "right":
+            yield()
+            guard click(points[0], verb == "right" ? .right : .left, verb == "double" ? 2 : 1, valid) else {
+                return error("Click cancelled. Read the screen again.")
+            }
+        case "move":
+            yield(); fly(points[0], "arrow")
+            if !stopped { post(.mouseMoved, points[0], .left) }
         case "drag": yield(); drag(points)
         case "draw": yield(); drag(points, stroke: true)
         case "point":
             rest(show(points[0], "arrow", words))
         case "scroll": yield(); scroll(points[0], Int(at[2]), at.count > 3 ? at[3] : 0)
-        case "type": if let p = caret() { fly(p, "point") }; type(words)
+        case "type":
+            if let p = caret() { fly(p, "point") }
+            guard !stopped, valid() else { return error("Typing cancelled. Read the screen again.") }
+            type(words)
         case "key": if let p = caret() { _ = show(p, "point", "") }; return key(words)
         case "hold": return hold(words)
         case "window": return place(words, CGRect(origin: points[0], size: CGSize(width: at[2] * eyes.display.width / eyes.size.width, height: at[3] * eyes.display.height / eyes.size.height)))
@@ -512,18 +552,21 @@ final class Hands {
         left = p
         e.post(tap: .cghidEventTap)
     }
-    private func click(_ p: CGPoint, _ button: CGMouseButton, _ count: Int) {
+    private func click(_ p: CGPoint, _ button: CGMouseButton, _ count: Int, _ valid: () -> Bool) -> Bool {
         fly(p, "point")
-        if stopped { return }
+        if stopped { return false }
         let (down, up): (CGEventType, CGEventType) = button == .right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         post(.mouseMoved, p, button)
         usleep(12_000)
+        guard !stopped, available(), valid() else { return false }
         for n in 1...count {
+            if stopped { return false }
             post(down, p, button, n)
             usleep(18_000)
             post(up, p, button, n)
         }
         rest(0.06)
+        return true
     }
     private func drag(_ points: [CGPoint], stroke: Bool = false) {
         guard points.count > 1 else { return }
@@ -544,7 +587,7 @@ final class Hands {
             from = to
         }
         if !stroke {
-            for d in [2.0, -2, 0] { post(.leftMouseDragged, CGPoint(x: from.x + d, y: from.y), .left); usleep(50_000) }
+            for d in [2.0, -2, 0] where !stopped { post(.leftMouseDragged, CGPoint(x: from.x + d, y: from.y), .left); usleep(50_000) }
         }
         // The button always comes back up, even after a stop.
         post(.leftMouseUp, left ?? from, .left, 1)
@@ -662,10 +705,15 @@ final class Hands {
         let parts = words.split(separator: " ")
         guard parts.count == 2, let seconds = Double(parts[1]), let (code, flags) = Hands.combo(parts[0].lowercased()) else { return error("say a key and seconds") }
         focus()
+        if stopped { return error("stopped") }
         let end = ProcessInfo.processInfo.systemUptime + min(max(seconds, 0.05), 60)
         send(code, flags, true)
-        while !stopped, ProcessInfo.processInfo.systemUptime < end { usleep(45_000); send(code, flags, true, repeats: true) }
+        while !stopped, ProcessInfo.processInfo.systemUptime < end {
+            usleep(45_000)
+            if !stopped { send(code, flags, true, repeats: true) }
+        }
         send(code, flags, false)
+        if stopped { return error("stopped") }
         return ["note": ""]
     }
     static func combo(_ text: String) -> (CGKeyCode, CGEventFlags)? {

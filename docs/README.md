@@ -2,6 +2,8 @@
 
 | | |
 |---|---|
+| [Desktop parity and iPhone navigation](reports/desktop-parity.md) | Current bundle, headless evidence and outstanding comparisons |
+| [Hands-free parity plan](reports/hands-free-parity.md) | Keyboard-free recovery, speed targets and evidence for all 500 cases |
 | [plan.md](plan.md) | The product contract: what Flash must do and in what order |
 | [principles.md](principles.md) | How work is done here: ambition, measurement, honesty |
 | [use-cases.csv](use-cases.csv) | 500 spoken requests Flash must handle. Requirements, not results: none is proven end to end |

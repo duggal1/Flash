@@ -11,6 +11,13 @@ func flash_open() {}
 @main struct HandsTests {
     static func main() {
         let eyes = Eyes()
+        let hands = Hands(eyes: eyes) { _, _, _ in preconditionFailure("Unexpected cursor") }
+        hands.userInput()
+        let blocked = hands.act("test", [], "") { preconditionFailure("User input must win before validation") }
+        precondition((blocked as? Object)?["failure"] != nil)
+        hands.halt()
+        let halted = hands.act("test", [], "") as? Object
+        precondition(halted?["failure"] as? String == "stopped")
         let shown = eyes.display
         precondition(eyes.point(0, 0) == shown.origin)
         precondition(eyes.point(1e9, 1e9) == CGPoint(x: shown.maxX, y: shown.maxY), "Never off the screen")
@@ -30,6 +37,6 @@ func flash_open() {}
         precondition(Hands.combo("down")!.1.contains(.maskNumericPad))
         precondition(Hands.combo("cmd+nonsense") == nil && Hands.combo("") == nil && Hands.combo("cmd") == nil)
         for (i, c) in "abcdefghijklmnopqrstuvwxyz0123456789".enumerated() { precondition(Hands.combo(String(c)) != nil, "\(i) \(c)") }
-        print("PASS coordinates, app names and key names")
+        print("PASS input priority, stop, coordinates, app names and key names")
     }
 }

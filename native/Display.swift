@@ -474,45 +474,60 @@ final class Capsule: NSObject {
     func event(_ e: Object) { present(); model.event(e) }
 }
 
-// MARK: - Guide beside System Settings
+// MARK: - Setup beside System Settings
 
-enum Control {
-    /// From 27.3 macOS refuses a dragged app, so the guide changes with it.
+/// What setup needs from AppKit: where the settings window is, the app itself to drag into a
+/// privacy list, and a home in Applications. Trust still comes only from macOS.
+enum Setup {
+    /// From 27.3 macOS refuses a dragged app, so setup shows the + button instead.
     static var drag: Bool {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         return (v.majorVersion, v.minorVersion) < (27, 3)
     }
-}
-/// The pasteboard carries the installed app itself. Trust still comes only from macOS.
-final class Tile: NSView, NSDraggingSource {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-    override func mouseDown(with event: NSEvent) {
-        let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
-        let side = NSRect(x: 16, y: bounds.midY - 24, width: 48, height: 48)
-        item.setDraggingFrame(side, contents: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
-        beginDraggingSession(with: [item], event: event, source: self)
+    /// A download run in place, or from its disk image, runs from a hidden read-only copy that
+    /// macOS may forget approvals for. Everywhere else is a fine home, including a build folder.
+    static var placed: Bool {
+        let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+        let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads").path + "/"
+        return !(path.contains("/AppTranslocation/") || path.hasPrefix("/Volumes/") || path.hasPrefix(downloads))
     }
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
-}
-final class AccessHelper: NSObject {
-    private let state = GuideView()
-    private let window: NSPanel = Pane(contentRect: NSRect(x: 0, y: 0, width: 316 + FloatView.pad * 2, height: 360), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    private var poll: Timer?
-    override init() {
-        super.init()
-        window.level = .floating
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.hidesOnDeactivate = false
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        window.contentView = state
-        state.close = { [weak self] in self?.hide() }
+    private static var window: NSWindow? {
+        NSApp.windows.first { !($0 is NSPanel) && $0.title == "Flash" }
     }
-    private func hide() { poll?.invalidate(); poll = nil; window.orderOut(nil) }
+    /// A clear native patch over the Flash tile in setup. The press lands on AppKit itself, so
+    /// the drag carries the real Flash.app, the same as dragging it out of Finder.
+    private final class Grip: NSView, NSDraggingSource {
+        var owner = ""
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+        override func mouseDown(with event: NSEvent) {
+            let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+            icon.size = NSSize(width: 64, height: 64)
+            let at = convert(event.locationInWindow, from: nil)
+            let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
+            item.setDraggingFrame(NSRect(x: at.x - 32, y: at.y - 32, width: 64, height: 64), contents: icon)
+            beginDraggingSession(with: [item], event: event, source: self)
+        }
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+    }
+    private static let patch = Grip()
+    /// Puts the grip over the tile at `rect` (web points from the window's top left), or takes it
+    /// away. Only the tile that placed it can take it away.
+    static func grip(_ rect: [Double]?, owner: String) -> Any {
+        guard let rect, rect.count == 4 else {
+            if patch.owner == owner { patch.removeFromSuperview(); patch.owner = "" }
+            return true
+        }
+        guard let view = window?.contentView else { return ["failure": "Setup is closed"] }
+        let y = view.isFlipped ? rect[1] : view.bounds.height - rect[1] - rect[3]
+        patch.frame = NSRect(x: rect[0], y: y, width: rect[2], height: rect[3])
+        patch.owner = owner
+        if patch.superview !== view { view.addSubview(patch, positioned: .above, relativeTo: nil) }
+        view.window?.invalidateCursorRects(for: patch)
+        return true
+    }
     /// Frame of the System Settings window. Needs no permission.
-    private func settings() -> NSRect? {
+    private static func settings() -> NSRect? {
         guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.processIdentifier,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
               let info = list.first(where: { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }),
@@ -520,30 +535,49 @@ final class AccessHelper: NSObject {
               let main = NSScreen.screens.first else { return nil }
         return NSRect(x: box.minX, y: main.frame.maxY - box.maxY, width: box.width, height: box.height)
     }
-    /// Stands beside Settings, never on top of it.
-    private func follow() {
-        guard let area = NSScreen.main?.visibleFrame else { return }
-        guard let box = settings() else { return window.setFrameOrigin(NSPoint(x: area.minX, y: area.midY - window.frame.height / 2)) }
-        let left = box.minX - window.frame.width + 18, fits = left >= area.minX - FloatView.pad
-        if state.right != fits { state.right = fits }
-        window.setFrameOrigin(NSPoint(x: fits ? left : min(box.maxX - 18, area.maxX - window.frame.width + FloatView.pad), y: box.midY - window.frame.height / 2))
-    }
-    func show() {
-        if AXIsProcessTrusted() { return }
-        state.done = false
-        follow()
-        window.orderFrontRegardless()
-        poll?.invalidate()
-        var tick = 0
-        poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
-            guard let self, self.window.isVisible else { return timer.invalidate() }
-            self.follow()
-            tick += 1
-            if tick % 8 == 0, AXIsProcessTrusted() {
-                timer.invalidate()
-                self.state.done = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { self.hide() }
+    private static var follow: Timer?
+    /// Setup glides beside System Settings once it opens, so the list and Flash are both in reach.
+    static func beside() {
+        follow?.invalidate()
+        var ticks = 0, moved = false
+        follow = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
+            ticks += 1
+            guard let window, window.isVisible, ticks < 60 else { return timer.invalidate() }
+            guard let box = settings(), let area = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+            let size = window.frame.size, gap: CGFloat = 14
+            var x = box.minX - size.width - gap
+            if x < area.minX { x = box.maxX + gap }
+            if x + size.width > area.maxX { x = box.minX - area.minX > area.maxX - box.maxX ? area.minX : area.maxX - size.width }
+            let y = min(max(box.midY - size.height / 2, area.minY), area.maxY - size.height)
+            let frame = NSRect(origin: NSPoint(x: x.rounded(), y: y.rounded()), size: size)
+            guard abs(frame.minX - window.frame.minX) > 1 || abs(frame.minY - window.frame.minY) > 1 else { return }
+            if moved { return window.setFrame(frame, display: true) }
+            moved = true
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.62
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                window.animator().setFrame(frame, display: true)
             }
         }
+    }
+    /// Copies Flash into Applications and opens that copy once this one has quit.
+    static func install() -> Any {
+        let target = URL(fileURLWithPath: "/Applications/Flash.app"), files = FileManager.default
+        guard Bundle.main.bundleURL.resolvingSymlinksInPath() != target else { return true }
+        do {
+            if files.fileExists(atPath: target.path) { try files.trashItem(at: target, resultingItemURL: nil) }
+            try files.copyItem(at: Bundle.main.bundleURL, to: target)
+        } catch { return ["failure": "Flash couldn’t move itself: \(error.localizedDescription)"] }
+        // They already chose to open Flash. Without this, macOS runs the new copy hidden away again.
+        let clear = Process()
+        clear.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        clear.arguments = ["-dr", "com.apple.quarantine", target.path]
+        try? clear.run()
+        clear.waitUntilExit()
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+        reopen.arguments = ["-c", "while /bin/kill -0 $0 2>/dev/null; do sleep 0.1; done; /usr/bin/open \"$1\"", "\(getpid())", target.path]
+        do { try reopen.run() } catch { return ["failure": "Flash moved but couldn’t reopen. Open it from Applications."] }
+        return true
     }
 }

@@ -8,6 +8,12 @@ pub struct Step {
 
 /// Verb, how many numbers may lead, and whether text follows.
 const VERBS: &[(&str, usize, usize, bool)] = &[
+    ("guide", 0, 0, false),
+    ("badges", 0, 0, true),
+    ("badge", 1, 1, false),
+    ("button", 0, 0, true),
+    ("field", 0, 0, true),
+    ("wheel", 1, 1, false),
     ("open", 0, 0, true),
     ("quit", 0, 0, true),
     ("click", 2, 2, false),

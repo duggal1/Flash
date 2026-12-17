@@ -24,17 +24,15 @@ I built Flash for people who need to use a Mac without reaching for a mouse or k
 
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)
 
-- **Local** — Speech recognition, spoken replies and common commands run on your Mac.
-- **Remote** — Claude Code or Codex may receive transcripts, screenshots and saved context for complex requests.
+- **Local** — Speech recognition, voice synthesis, emergency controls and desktop actions run on your Mac.
+- **Remote** — Claude Haiku 5.5 is the default for new installations. Every ordinary request, including repeats, sends text and recent context to the selected planner. It can also receive screen text and images. Auto can fall back to Codex.
 - **Parallel** — Up to six tasks can plan at once. They share the mouse and keyboard.
 
 > Flash is a development build. Nearby voices can trigger commands. Flash can run shell commands and send messages without another confirmation. Keep credentials out of requests and supervise sensitive work.
 
 ## Performance
 
-![On an M1, the median time to dispatch Open Safari fell from 3.396 ms with a scripted planner to 0.263 ms with local routing.](docs/art/dispatch.svg)
-
-For **“Open Safari”**, local routing cut median dispatch time from **3.396 ms to 0.263 ms** in a simulated desktop test. This isolates command routing and excludes speech recognition, network time and Safari startup.
+In two headless conversations with live Haiku and local Phonon, the first non-silent audio reached the test sink in **2.07–2.41 seconds** for the first question and **1.05–1.18 seconds** for the follow-up. These are [typed-input measurements](docs/reports/reaction.md#model-directed-conversation) on one Mac. Microphone and speaker latency are excluded.
 
 In earlier desktop runs, a new request took **0.85–1.1 seconds** to reach its first action after speech. With four or five tasks running, steps took **2–4 seconds**. Those timings still need a fresh end-to-end comparison.
 
@@ -42,7 +40,7 @@ In earlier desktop runs, a new request took **0.85–1.1 seconds** to reach its 
 
 ## Get started
 
-Use an Apple Silicon Mac with macOS 14.2 or later, Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code or Codex for free-form requests.
+Use an Apple Silicon Mac with macOS 14.2 or later, Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code, or choose Codex in Settings.
 
 ```sh
 git clone https://github.com/duggal1/Flash.git
@@ -55,11 +53,24 @@ First launch downloads about 1 GB of checksum-verified speech models. Follow set
 
 The development build is not notarized. Use `bash scripts/mac.sh dmg` for a disk image or set `FLASH_SIGN_IDENTITY` to sign with your own key.
 
+### Opening a downloaded copy
+
+A Flash.app built on your own Mac opens normally. A copy downloaded from someone else isn’t notarized, so macOS warns that it can’t check it for malicious software. To open it:
+
+1. Drag **Flash** into **Applications**.
+2. Open Flash. When macOS says it can’t be opened, choose **Done**.
+3. Open **System Settings → Privacy & Security**, scroll to **Security**, choose **Open Anyway** next to Flash, then enter your password.
+
+You only do this once. Or run `xattr -dr com.apple.quarantine /Applications/Flash.app` in Terminal instead of steps 2 and 3. If Flash runs from Downloads or its disk image, setup offers to move it into Applications and reopens it there. Approvals last only for a copy in Applications.
+
+Setup then shows each privacy list it needs. Flash moves beside System Settings, and you turn Flash on in each list. If Flash isn’t in a list, drag the Flash tile from setup into it.
+
 <details>
 <summary><strong>Development and headless tests</strong></summary>
 
 | Source | Responsibility |
 | --- | --- |
+| [site](site) | Flash landing page. Run `npm run site` to preview, or `npm run site:build` to build into `site/dist`. |
 | [engine](engine) | Rust task loop, voice routing, planning and memory |
 | [native](native) | macOS controls, floating pill, drawing and audio |
 | [speech-worker](speech-worker) | Local voice synthesis |

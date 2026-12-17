@@ -51,3 +51,7 @@ secrets*
 
 # --- Generated previews (node scripts/preview.mjs) ---
 Preview.html
+
+# Voice previews rendered by the Flash Phonon worker
+!site/zoey.wav
+!site/harper.wav

@@ -39,6 +39,10 @@ impl Detector {
     pub(crate) fn noisy_tail(&self, rate: u32) -> bool {
         self.broadband_samples >= rate / 7 && self.broadband_rms > 0.00018
     }
+    #[cfg(feature = "native")]
+    pub(crate) fn clean_pause(&self) -> u32 {
+        if self.patient || self.broadband_samples > 0 { 0 } else { self.off }
+    }
     /// Wait longer before ending this sentence.
     pub fn patient(&mut self, on: bool) {
         self.patient = on;

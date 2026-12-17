@@ -3,10 +3,6 @@ use super::*;
 
 /// Speakers and room keep Flash's last words audible for a moment after they finish.
 const OWN_VOICE: Duration = Duration::from_millis(350);
-/// Said the moment a request is heard, so nobody waits in silence for the model.
-const ACKS: [&str; 3] = ["On it.", "Got it.", "Sure, on it."];
-const ACK_ORDER: [usize; 5] = [0, 1, 0, 2, 0];
-
 /// Each phrase needs its own 250 ms at 24 kHz, even when the previous one is still playing.
 const CUSHION_SAMPLES: usize = 6_000;
 
@@ -36,14 +32,6 @@ impl Runtime {
     pub fn speak(&self, task: u64, text: &str) {
         self.queue(task, text)
     }
-    /// A request was heard. A question is answered instead, and a lone word may be nothing.
-    pub(super) fn acknowledge(&self, words: &str) {
-        if words.split_whitespace().count() < 2 || words.trim_end().ends_with('?') {
-            return;
-        }
-        let n = ACK_ORDER[self.acks.fetch_add(1, Ordering::AcqRel) % ACK_ORDER.len()];
-        self.queue(0, ACKS[n])
-    }
     fn queue(&self, task: u64, text: &str) {
         let words = speech::spoken(text);
         if words.is_empty() || !self.spoken.load(Ordering::Acquire) {
@@ -60,7 +48,9 @@ impl Runtime {
                     uttered.drain(..cut);
                 }
             }
-            let _ = tx.try_send(Phrase { task, epoch, words, preview: None });
+            if tx.try_send(Phrase { task, epoch, words, preview: None }).is_err() {
+                self.emit(task, "audio", "Voice output could not be queued.");
+            }
         }
     }
     /// Stream a short sample, even with spoken replies off. Nothing is saved.
@@ -99,26 +89,12 @@ impl Runtime {
         true
     }
 
-    pub(super) fn talk(&self) -> Result<()> {
+    pub(super) fn talk(&self, rx: Receiver<Phrase>) -> Result<()> {
         let folder = assets::install(&self.root, "speak", |done, total, downloading| {
             self.emit(0, "speak", json!({"done":done,"total":total,"downloading":downloading}))
         })?;
         self.emit(0, "speak", json!({"loading":true}));
         let mut voice = Voice::open(&folder)?;
-        // Making these also warms the voice.
-        let mut acks = vec![];
-        for n in 0..VOICES.len() {
-            for words in ACKS {
-                let mut pcm = vec![];
-                voice.run(words, n, &mut |x| {
-                    pcm.extend_from_slice(x);
-                    true
-                })?;
-                acks.push(pcm);
-            }
-        }
-        let (tx, rx) = mpsc::sync_channel::<Phrase>(64);
-        *self.speaker.lock().unwrap() = Some(tx);
         self.emit(0, "speak", json!({"ready":true}));
         for phrase in rx {
             let valid = || self.epoch.load(Ordering::Acquire) == phrase.epoch;
@@ -129,10 +105,6 @@ impl Runtime {
                 self.emit(0, "preview", VOICES[n]);
             }
             let speaker = phrase.preview.unwrap_or_else(|| self.voice.load(Ordering::Acquire));
-            if let Some(n) = ACKS.iter().position(|a| *a == phrase.words) {
-                self.play(phrase.task, &acks[speaker * ACKS.len() + n]);
-                continue;
-            }
             // Synthesis runs several times faster than speech, so the whole phrase is queued
             // almost at once and nothing else can make it stutter. A slow first moment is
             // absorbed by holding the start until a short cushion is ready.
@@ -176,6 +148,7 @@ impl Runtime {
         let mut echo = false;
         let mut utterance_start = Instant::now();
         let mut detector = Detector::default();
+        let mut pause = pause::Pause::default();
         let mut ring = VecDeque::<f32>::new();
         let mut last = 0;
         let mut old_rate = 0;
@@ -197,6 +170,7 @@ impl Runtime {
             }
             if last != frame.generation || old_rate != frame.rate {
                 if active {
+                    pause.clear();
                     ear.reset(self)?;
                     self.emit(0, "partial", "");
                     lost_audio = true;
@@ -209,12 +183,14 @@ impl Runtime {
                 detector = Detector::default();
             }
             if !active {
+                pause.clear();
                 ear.boundary(self);
             }
             // Flash hears its own voice through the speakers. It never interrupts itself, and
             // once it finishes, the next words start a clean sentence.
             let speaking = self.speaking(OWN_VOICE);
             if active && echo && !speaking {
+                pause.clear();
                 ear.reset(self)?;
                 self.emit(0, "partial", "");
                 detector = Detector::default();
@@ -231,6 +207,7 @@ impl Runtime {
             }
             if lost_audio {
                 if active {
+                    pause.clear();
                     ear.reset(self)?;
                     self.emit(0, "partial", "");
                 }
@@ -279,7 +256,8 @@ impl Runtime {
             let text = if end && detector.noisy_tail(rate as u32) {
                 ear.finish_in_noise(self, input, rate)?
             } else {
-                ear.push(self, input, rate, end)?
+                let quiet = if echo { 0 } else { detector.clean_pause() };
+                pause.push(input, rate, end, quiet, |pcm, finish| ear.push(self, pcm, rate, finish))?
             };
             ring.clear();
             if self.mic_gen.load(Ordering::Acquire) == last {
@@ -313,6 +291,7 @@ impl Runtime {
                 }
             }
             if end {
+                pause.clear();
                 active = false;
                 self.talking.store(false, Ordering::Release);
             }

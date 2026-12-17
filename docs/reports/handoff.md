@@ -14,7 +14,7 @@ You take over Flash, a voice agent that controls this Mac for people who cannot 
 
 ## Current handoff
 
-Read the [feature status](features.md#implementation-status-after-headless-testing) and [measurements](failures.md#follow-up-measurements) before the original list below. The current build has direct AX presses, numbered controls, a local app route, OCR, a guide restriction, partial background navigation and a corner pill. The drawing grammar accepts `sketch pet 640 400 520 dog honey` and `cat` in place of `dog`. It draws a stylized portrait. Five fixture renders do not establish realism.
+Read the [feature status](features.md#implementation-status-after-headless-testing) and [measurements](failures.md#follow-up-measurements) before the original list below. The current build has direct AX presses, numbered controls, model-directed app launches, OCR, a guide restriction, partial background navigation and a corner pill. The drawing grammar accepts `sketch pet 640 400 520 dog honey` and `cat` in place of `dog`. It draws a stylized portrait. Five fixture renders do not establish realism.
 
 Still open are matched live timings, five real windows, speech-pause planning, verified outcomes, playlist authentication and five distinct saved videos, a strong chess game, and the live permission, audio and overlay checks. No end-to-end results have been added to the 500-case catalog.
 

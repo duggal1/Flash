@@ -16,7 +16,7 @@ static APP: OnceLock<Arc<Runtime>> = OnceLock::new();
 static HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 static STARTED: Mutex<bool> = Mutex::new(false);
 static BOOT: Condvar = Condvar::new();
-static TRANSFERS: Mutex<[Option<Value>; 3]> = Mutex::new([None, None, None]);
+static TRANSFERS: Mutex<[Option<Value>; 4]> = Mutex::new([None, None, None, None]);
 /// Set once the pill is up and the saved preferences are known. Never by WebKit.
 static CAPTURE: Mutex<bool> = Mutex::new(false);
 extern "C" {
@@ -71,7 +71,7 @@ impl Host for Mac {
             );
             return;
         }
-        if let Some(slot) = ["listen", "speak", "mic"].iter().position(|k| v["kind"] == *k) {
+        if let Some(slot) = ["listen", "speak", "mic", "brain"].iter().position(|k| v["kind"] == *k) {
             // Settings subscribes late and replays the latest state. Nothing waits for it.
             if !*STARTED.lock().unwrap() {
                 TRANSFERS.lock().unwrap()[slot] = Some(v.clone());
@@ -282,6 +282,11 @@ fn preload(app: &Arc<Runtime>, root: &Path) -> Option<Value> {
     app.configure(model, style, p["autostart"].as_bool()?).ok()?;
     Some(p)
 }
+/// The Flash tile in setup, where AppKit takes the press and drags the app itself.
+#[tauri::command]
+fn grip(rect: Option<Vec<f64>>, owner: String) -> Result<Value> {
+    call(json!({"cmd":"grip","rect":rect,"owner":owner}))
+}
 #[tauri::command]
 fn setup_action(name: String) -> Result<Value> {
     match name.as_str() {
@@ -306,7 +311,7 @@ fn setup_action(name: String) -> Result<Value> {
             std::process::Command::new("/usr/bin/open").arg("-t").args([facts, journal]).spawn().map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
-        "permissions" | "access" | "screen" | "microphone" | "everything" => call(json!({"cmd":name})),
+        "permissions" | "access" | "screen" | "microphone" | "everything" | "install" => call(json!({"cmd":name})),
         "hush" => {
             state()?.hush();
             Ok(Value::Null)
@@ -370,6 +375,7 @@ fn main() {
             microphone,
             settings,
             setup_action,
+            grip,
             preview_voice,
             choose
         ])

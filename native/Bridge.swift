@@ -17,7 +17,6 @@ private final class Desktop: NSObject {
     private lazy var sketch = Sketch()
     private let pill = Capsule()
     private let hints = NumberHints()
-    private lazy var helper = AccessHelper()
     private var watchers = [Any]()
     private let room = Room()
     let eyes = Eyes()
@@ -30,13 +29,13 @@ private final class Desktop: NSObject {
         // Flash's own clicks and keys carry its mark. Only the person's input counts here.
         if let w = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel], handler: { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return }
-            if event.type == .keyDown { self?.hands.typed() }
+            self?.hands.userInput()
             if self?.beacon.holding != true { self?.beacon.hide() }
             guard event.type == .keyDown else { return }
             if event.keyCode == 53 { flash_stop() }
             if event.keyCode == 3, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .option] { flash_open() }
         }) { watchers.append(w) }
-        watchers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.eyes.forget() })
+        watchers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.stopWatching() })
         _ = hands
         // The Mac's own sound, so a video is never taken for the person talking.
         DispatchQueue.global(qos: .utility).async { [room] in _ = room.start() }
@@ -66,16 +65,50 @@ private final class Desktop: NSObject {
     }
     /// Runs on the calling thread. Looking and acting must never hold up the pill.
     private let seeing = NSLock()
+    private let changes = ScreenChanges()
+    private func stopWatching() {
+        changes.watch(nil)
+        // Never block the main thread waiting for an in-flight capture.
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            seeing.lock(); defer { seeing.unlock() }
+            eyes.forget()
+        }
+    }
     func work(_ command: String, _ obj: Object) -> Any? {
         let at = (obj["at"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
         switch command {
         case "look":
             // An early picture taken while they talk may overlap a normal one.
             seeing.lock(); defer { seeing.unlock() }
-            return eyes.look(settle: obj["settle"] as? Bool ?? false, ocr: obj["ocr"] as? Bool ?? false)
+            let expected = obj["expected"] as? [Int]
+            func matches() -> Bool {
+                guard let expected else { return true }
+                guard let (pid, window) = eyes.front() else { return false }
+                return [pid, window] == expected
+            }
+            guard matches() else { return Object() }
+            let picture = eyes.look(settle: obj["settle"] as? Bool ?? false, ocr: obj["ocr"] as? Bool ?? false)
+            guard matches() else { eyes.forget(); return Object() }
+            return picture
         case "read":
             seeing.lock(); defer { seeing.unlock() }
-            return eyes.read(exact: obj["exact"] as? Bool == true)
+            var scene = eyes.read(exact: obj["exact"] as? Bool == true) as? Object ?? [:]
+            if scene["sensitive"] as? Bool == true || scene["window"] == nil || !Eyes.allowed {
+                changes.watch(nil)
+                eyes.forget()
+            } else if obj["watch"] as? Bool == true {
+                changes.watch(eyes.currentDisplay)
+                scene["motion"] = changes.marker()
+            }
+            return scene
+        case "unwatch": stopWatching(); return true
+        case "scroll_here":
+            guard let expected = obj["expected"] as? [Int], expected.count == 2 else { return error("Missing scroll window.") }
+            return hands.scrollHere(obj["lines"] as? Int ?? 0, pid: expected[0], number: expected[1])
+        case "motion": return changes.marker()
+        case "reaction":
+            guard let tick = obj["tick"] as? Int else { return false }
+            return ["changed": changes.changed(since: tick, timeoutMS: obj["timeout_ms"] as? Int ?? 180)]
         case "navigate":
             guard let pid = obj["pid"] as? Int32, pid > 0, let window = obj["window"] as? UInt32, window > 0,
                   let key = obj["key"] as? String else { return error("Missing task window") }
@@ -87,7 +120,13 @@ private final class Desktop: NSObject {
             let drawn: Any = mainThread { sketch.draw(line, map: eyes.point, area: eyes.display) }
             return drawn
         case "act":
-            let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false)
+            let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false) {
+                if let revision = obj["major"] as? Int, self.changes.marker()["major"] != revision { return false }
+                if let expected = obj["expected"] as? [Int] {
+                    guard let (pid, window) = self.eyes.front(), expected == [pid, window] else { return false }
+                }
+                return true
+            }
             // Which window is in front after it, so the task knows where it works.
             guard var done = result as? Object, done["failure"] == nil, let (pid, window) = eyes.front() else { return result }
             done["pid"] = pid
@@ -95,9 +134,10 @@ private final class Desktop: NSObject {
             return done
         case "front": return hands.front(pid_t(obj["pid"] as? Int ?? 0), CGWindowID(obj["window"] as? Int ?? 0))
         case "tile": return hands.tile((obj["windows"] as? [[Int]]) ?? [])
-        case "halt": hands.halt(); mainThread { hints.clear() }; return true
+        case "halt": stopWatching(); hands.halt(); mainThread { hints.clear() }; return true
         case "working":
             let on = obj["on"] as? Bool ?? false
+            if !on { stopWatching() }
             mainThread {
                 beacon.holding = on
                 if on {
@@ -129,21 +169,25 @@ private final class Desktop: NSObject {
         case "speed": audio.speed = Float((obj["value"] as? NSNumber)?.doubleValue ?? 100) / 100
         case "mic": return audio.mic(obj["on"] as? Bool ?? false)
         case "permissions":
-            return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "all": Permissions.rest]
+            return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "all": Permissions.rest,
+                    "drag": Setup.drag, "placed": Setup.placed]
         case "everything":
-            Permissions.askAll { [weak self] in self?.helper.show() }
-        case "microphone": pane("Privacy_Microphone")
+            Permissions.askAll { Setup.beside() }
+        case "microphone": pane("Privacy_Microphone"); Setup.beside()
         case "access":
             guard !AXIsProcessTrusted() else { break }
             clear("Accessibility")
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             pane("Privacy_Accessibility")
-            helper.show()
+            Setup.beside()
         case "screen":
             guard !Eyes.allowed else { break }
             clear("ScreenCapture")
             _ = CGRequestScreenCaptureAccess()
             pane("Privacy_ScreenCapture")
+            Setup.beside()
+        case "grip": return Setup.grip((obj["rect"] as? [NSNumber])?.map(\.doubleValue), owner: obj["owner"] as? String ?? "")
+        case "install": return Setup.install()
         case "choose":
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true

@@ -10,7 +10,7 @@ After the initial system permission prompts, the person can keep both hands away
 2. Remove the dashboard and the task navigation. Keep settings, onboarding, the real permission helper, a speaking indicator, task count, text fallback and an accessible review surface. Ask macOS for microphone trust. Show actionable status during model downloads.
 3. Give the recognizer a direct route to a cancellation-aware supervisor. Keep Stop, pause, resume, settings, status, dictation escape and scoped interruption outside the language model. Treat text inside dictation literally. Never let synthesized speech confirm an effect.
 4. Split compound requests into independent tasks with evidence and cancellation per task. Use a tool-free planner for natural phrasing. Provide explicit spoken separators as a fallback. Run project agents and reasoning concurrently. Share the keyboard and focus only for short validated effects. Bound concurrency, retry only before an unknown mutation, and report blocks.
-5. Add fast speech routes for launching apps, browser destinations and searches, text composition, navigation, window layout and game controls. Add read-only code review and staged change proposals. Keep originals untouched until a person reviews changes.
+5. Keep launches, browser requests, text editing, navigation, window layout and games under model control. Stream tool calls and spoken replies. Add read-only code review and staged change proposals. Keep originals untouched until a person reviews changes.
 6. Stress the queue and voice control plane with deterministic provider fixtures. Include failures. Test on a Mac with disposable accounts before unattended use.
 
 ## Five-goal acceptance session
