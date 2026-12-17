@@ -54,7 +54,7 @@ impl Worker {
     pub(super) fn speak(
         &mut self,
         text: &str,
-        male: bool,
+        voice: usize,
         callback: &mut dyn FnMut(&[f32]) -> bool,
     ) -> Result<()> {
         if text.len() > 65536 || text.contains('\0') {
@@ -66,11 +66,10 @@ impl Worker {
         let input = self.0.stdin.as_mut().ok_or("Voice input closed")?;
         input
             .write_all(&(text.len() as u32).to_ne_bytes())
-            .and_then(|_| input.write_all(&(male as u32).to_ne_bytes()))
+            .and_then(|_| input.write_all(&(voice as u32).to_ne_bytes()))
             .and_then(|_| input.write_all(text.as_bytes()))
             .map_err(|e| format!("Send text: {e}"))?;
         let output = self.0.stdout.as_mut().ok_or("Voice output closed")?;
-        let mut live = true;
         let mut bytes = [0u8; 6400];
         let mut samples = [0f32; 1600];
         loop {
@@ -86,16 +85,17 @@ impl Worker {
             output
                 .read_exact(&mut bytes[..4 * n])
                 .map_err(|e| format!("Voice samples: {e}"))?;
-            // Drain a cancelled response completely before taking the next phrase.
-            if live {
-                for (sample, raw) in samples.iter_mut().zip(bytes[..4 * n].chunks_exact(4)) {
-                    *sample = f32::from_ne_bytes(raw.try_into().unwrap());
-                    if !sample.is_finite() {
-                        return Err("Nonfinite speech data".into());
-                    }
+            for (sample, raw) in samples.iter_mut().zip(bytes[..4 * n].chunks_exact(4)) {
+                *sample = f32::from_ne_bytes(raw.try_into().unwrap());
+                if !sample.is_finite() {
+                    return Err("Nonfinite speech data".into());
                 }
-                live = callback(&samples[..n]);
             }
+            // Synthesis waits for each reply, so a cancelled phrase stops at once.
+            let more = callback(&samples[..n]);
+            input
+                .write_all(&[u8::from(more)])
+                .map_err(|e| format!("Voice reply: {e}"))?;
         }
     }
     #[cfg(test)]

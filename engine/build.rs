@@ -3,8 +3,6 @@ fn main() {
     println!("cargo:rerun-if-changed=../native/decoder.hpp");
     println!("cargo:rerun-if-changed=../native/listen.cpp");
     println!("cargo:rerun-if-changed=../native/nemotron.cpp");
-    println!("cargo:rerun-if-changed=../native/speak.cpp");
-    println!("cargo:rerun-if-changed=../native/voice_worker.cpp");
     if std::env::var_os("CARGO_FEATURE_NATIVE").is_none() {
         return;
     }
@@ -12,11 +10,6 @@ fn main() {
         let root = std::path::PathBuf::from(dir);
         for (binary, src, lib) in [
             ("FlashASR", "../native/nemotron.cpp", "-lnemo_speech_asr_c"),
-            (
-                "FlashVoice",
-                "../native/voice_worker.cpp",
-                "-lsherpa-onnx-c-api",
-            ),
             ("FlashInput", "../native/listen.cpp", "-lsherpa-onnx-c-api"),
         ] {
             let helper = root.join(binary);

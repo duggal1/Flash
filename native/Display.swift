@@ -6,178 +6,6 @@ import Foundation
 import QuartzCore
 
 
-// MARK: - Cursor
-
-/// The agent's own pointer: a gradient arrow with a soft light around it and a comet tail. It condenses out of blur, flies a
-/// slight arc, sends one pulse of light where it lands, then dissolves. Positions refer to the tip.
-final class Beacon {
-    private static let side: CGFloat = 300
-    private let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: side, height: side), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    private let root = CALayer(), glow = CAGradientLayer(), pulse = CAGradientLayer()
-    private let tail = CAGradientLayer(), tailMask = CAShapeLayer()
-    private let edge = CAShapeLayer(), body = CAGradientLayer(), bodyMask = CAShapeLayer()
-    private var timer: Timer?
-    private var last: CGPoint?
-    private var trail = [(at: CGPoint, time: Double)]()
-    var tint = NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1)
-    var travel: Double = 1
-
-    init() {
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.ignoresMouseEvents = true
-        window.hasShadow = false
-        window.level = .statusBar
-        window.hidesOnDeactivate = false
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: Beacon.side, height: Beacon.side))
-        view.wantsLayer = true
-        window.contentView = view
-        root.frame = view.bounds
-        for light in [glow, pulse] {
-            light.type = .radial
-            light.startPoint = CGPoint(x: 0.5, y: 0.5)
-            light.endPoint = CGPoint(x: 1, y: 1)
-            light.bounds = CGRect(x: 0, y: 0, width: 110, height: 110)
-            light.position = CGPoint(x: Beacon.side / 2 + 5, y: Beacon.side / 2 - 8)
-        }
-        pulse.position = CGPoint(x: Beacon.side / 2, y: Beacon.side / 2)
-        pulse.opacity = 0
-        tail.frame = root.bounds
-        tail.type = .radial
-        tail.startPoint = CGPoint(x: 0.5, y: 0.5)
-        tail.endPoint = CGPoint(x: 1, y: 1)
-        tail.mask = tailMask
-        edge.fillColor = NSColor.white.cgColor
-        edge.strokeColor = NSColor.white.cgColor
-        edge.lineWidth = 3
-        edge.lineJoin = .round
-        edge.shadowColor = NSColor.black.cgColor
-        edge.shadowOpacity = 0.3
-        edge.shadowRadius = 5
-        edge.shadowOffset = CGSize(width: 0, height: -3)
-        body.frame = root.bounds
-        body.mask = bodyMask
-        [glow, pulse, tail, edge, body].forEach(root.addSublayer)
-        view.layer?.addSublayer(root)
-    }
-    private func paint() {
-        let warm = NSColor(srgbRed: 1, green: 0.72, blue: 0.55, alpha: 1)
-        let deep = tint.blended(withFraction: 0.18, of: .black) ?? tint
-        func c(_ color: NSColor, _ a: CGFloat) -> CGColor { color.withAlphaComponent(a).cgColor }
-        glow.colors = [c(tint, 0.42), c(tint, 0.14), c(tint, 0)]
-        glow.locations = [0, 0.32, 0.7]
-        pulse.colors = [c(.white, 0.9), c(tint, 0.5), c(tint, 0)]
-        pulse.locations = [0, 0.3, 0.7]
-        tail.colors = [c(tint, 0.75), c(warm, 0.4), c(warm, 0)]
-        tail.locations = [0, 0.4, 0.95]
-        body.colors = [warm.cgColor, tint.cgColor, deep.cgColor]
-        // The gradient spans the arrow itself, not the whole canvas.
-        let m = Beacon.side / 2
-        body.startPoint = CGPoint(x: (m - 4) / Beacon.side, y: (m + 2) / Beacon.side)
-        body.endPoint = CGPoint(x: (m + 18) / Beacon.side, y: (m - 30) / Beacon.side)
-    }
-    private func mist(_ out: Bool, _ time: Double) {
-        for (key, from, to) in [("transform.scale", 0.84, 1.0), ("opacity", 0.0, 1.0)] {
-            let a = CABasicAnimation(keyPath: key)
-            a.fromValue = out ? to : from
-            a.toValue = out ? from : to
-            a.duration = time
-            a.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-            root.add(a, forKey: key)
-        }
-        root.opacity = out ? 0 : 1
-    }
-    func hide() { timer?.invalidate(); timer = nil; window.orderOut(nil); last = nil; trail = [] }
-    private func draw(_ t: Double, from start: CGPoint, to target: CGPoint, hand: String) {
-        let dx = target.x - start.x, dy = target.y - start.y, d = max(1, hypot(dx, dy))
-        let s = t * t * t * (10 + t * (-15 + 6 * t)), speed = 16 * t * t * (1 - t) * (1 - t)
-        // A hand never moves in a ruler line.
-        let bow = min(46, d * 0.09) * 4 * s * (1 - s)
-        let p = CGPoint(x: start.x + s * dx - dy / d * bow, y: start.y + s * dy + dx / d * bow)
-        let now = CACurrentMediaTime(), m = Beacon.side / 2
-        trail.append((p, now))
-        trail.removeAll { now - $0.time > 0.16 }
-        let gesture = t >= 1 ? hand : "arrow"
-        let hot = gesture == "arrow" ? CGPoint(x: 11, y: 6) : CGPoint(x: 13, y: 4)
-        var tx = CGAffineTransform(translationX: m, y: m)
-        tx = tx.rotated(by: -0.26 * speed * dx / d)
-        tx = tx.scaledBy(x: 0.92, y: -0.92 * (1 + 0.12 * speed))
-        tx = tx.translatedBy(x: -hot.x, y: -hot.y)
-        let path = cursorPath(gesture).copy(using: &tx)
-        // The tail is one tapered shape through the last few positions.
-        let points = trail.map { CGPoint(x: $0.at.x - p.x + m, y: $0.at.y - p.y + m) }
-        let comet = CGMutablePath()
-        if points.count > 2 {
-            var left = [CGPoint](), right = [CGPoint]()
-            for i in points.indices {
-                let a = points[max(0, i - 1)], b = points[min(points.count - 1, i + 1)], l = max(0.01, hypot(b.x - a.x, b.y - a.y))
-                let w = 9 * CGFloat(i) / CGFloat(points.count - 1)
-                let n = CGPoint(x: -(b.y - a.y) / l * w, y: (b.x - a.x) / l * w), q = CGPoint(x: points[i].x + 5, y: points[i].y - 10)
-                left.append(CGPoint(x: q.x + n.x, y: q.y + n.y))
-                right.append(CGPoint(x: q.x - n.x, y: q.y - n.y))
-            }
-            comet.addLines(between: left + right.reversed())
-            comet.closeSubpath()
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edge.path = path
-        bodyMask.path = path
-        tailMask.path = comet
-        tail.opacity = Swift.Float(min(1, speed * 1.4))
-        window.setFrameOrigin(CGPoint(x: p.x - m, y: p.y - m))
-        CATransaction.commit()
-        last = p
-    }
-    private func land() {
-        let grow = CABasicAnimation(keyPath: "transform.scale"), fade = CABasicAnimation(keyPath: "opacity")
-        grow.fromValue = 0.1; grow.toValue = 1.5
-        fade.fromValue = 1; fade.toValue = 0
-        for a in [grow, fade] {
-            a.duration = 0.62
-            a.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-            pulse.add(a, forKey: a.keyPath)
-        }
-        let press = CAKeyframeAnimation(keyPath: "transform.scale")
-        press.values = [1, 0.86, 1]
-        press.keyTimes = [0, 0.3, 1]
-        press.duration = 0.28
-        for layer in [edge, body] as [CALayer] { layer.add(press, forKey: "press") }
-    }
-    func show(_ rect: CGRect, gesture: String) {
-        guard let main = NSScreen.screens.first else { return }
-        let target = CGPoint(x: rect.midX, y: main.frame.maxY - rect.midY)
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(target) }) else { return }
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || travel == 0
-        let fresh = !window.isVisible || last == nil
-        // A new cursor flies in from just below and beside, so you see where it came from.
-        let start = fresh ? CGPoint(x: target.x + 90, y: target.y - 70) : last!
-        let d = hypot(target.x - start.x, target.y - start.y)
-        let flight = still || d < 6 ? 0 : min(0.34, 0.12 + 0.007 * sqrt(d)) * max(0.1, travel)
-        timer?.invalidate()
-        paint()
-        trail = []
-        edge.frame = root.bounds
-        draw(flight == 0 ? 1 : 0, from: start, to: target, hand: gesture)
-        if fresh { still ? (root.opacity = 1) : mist(false, 0.3) } else { root.removeAllAnimations(); root.filters = nil; root.opacity = 1 }
-        window.orderFrontRegardless()
-        let began = CACurrentMediaTime()
-        var landed = false, leaving = false
-        timer = Timer.scheduledTimer(withTimeInterval: 1 / Double(max(60, screen.maximumFramesPerSecond)), repeats: true) { [weak self] timer in
-            guard let self else { return timer.invalidate() }
-            let t = CACurrentMediaTime() - began
-            if !landed {
-                self.draw(flight == 0 ? 1 : min(1, t / flight), from: start, to: target, hand: gesture)
-                if t >= flight { landed = true; if !still { self.land() } }
-            }
-            if !leaving, t > flight + 0.5 { self.root.filters = nil }
-            if !leaving, t > flight + 1.5 { leaving = true; if !still { self.mist(true, 0.42) } }
-            if t > flight + 1.9 { timer.invalidate(); self.window.orderOut(nil); self.root.filters = nil }
-        }
-    }
-}
-
 // MARK: - Look
 
 /// Instrument Sans at 450 and 400. Those are the only two weights in Flash.
@@ -188,7 +16,16 @@ enum Type {
               let found = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] else { return nil }
         return found.first
     }()
+    private static var made = [CGFloat: NSFont]()
+    /// Building a variable font costs far more than drawing with it. Main thread only.
     static func ns(_ size: CGFloat, strong: Bool = false) -> NSFont {
+        let key = strong ? size : -size
+        if let font = made[key] { return font }
+        let font = make(size, strong)
+        made[key] = font
+        return font
+    }
+    private static func make(_ size: CGFloat, _ strong: Bool) -> NSFont {
         guard let source else { return .systemFont(ofSize: size, weight: .regular) }
         let weight = [kCTFontVariationAttribute: [0x77676874: strong ? 450 : 400]] as CFDictionary
         return CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithAttributes(source, weight), size, nil) as NSFont
@@ -361,11 +198,7 @@ struct Card: Identifiable, Equatable {
     var grant: Int?
     var preview = ""
     var ended = 0.0
-    var brief = false
 }
-private let kinds = ["launch": "Open an app", "web": "Open a site", "key": "Press a key", "terminal": "Draft in the terminal",
-    "numbers": "Show numbers", "clear_numbers": "Hide numbers", "press": "Press a control", "point": "Point to a control",
-    "focus": "Choose a field", "youtube": "Search YouTube", "github": "Search GitHub", "gmail": "Search Gmail", "google": "Search Google"]
 
 final class FloatModel {
     var live = Line()
@@ -374,6 +207,8 @@ final class FloatModel {
     var paused = false
     var dictating = false
     var note = ""
+    /// Finished caption lines; the line still being heard is added when shown.
+    private var heardSoFar = ""
     var level: CGFloat?
     var motion = true { didSet { changed?() } }
     var below = true { didSet { changed?() } }
@@ -386,7 +221,7 @@ final class FloatModel {
     private var loose = -1
     private var clearLive: Timer?
     private var sweep: Timer?
-    static let shown = 6
+    static let shown = 3
 
     private var now: Double { CACurrentMediaTime() }
     var still: Bool { !motion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -397,18 +232,19 @@ final class FloatModel {
     var loading: String? { ["listen", "speak"].compactMap { setup[$0] }.first }
     func reach(_ on: Bool) { if over != on { move { over = on } } }
     var label: String {
-        return !mic ? "Microphone off" : paused ? "Paused" : dictating ? "Dictating" : "Listening"
+        return !mic ? "Not listening" : paused ? "Paused" : dictating ? "Dictating" : "Listening"
     }
+    /// What the pill says while Flash works.
+    var doing: String { cards.first { $0.state == .working }?.status ?? (running > 0 ? "Needs you" : "") }
     var running: Int { cards.filter { $0.state == .working || $0.state == .waiting }.count }
-    /// Running and waiting cards always keep their place. Finished ones give way first.
+    /// Work in progress always keeps its place. Finished cards give way first.
     var visible: [Card] {
-        var room = FloatModel.shown - cards.filter { $0.state == .working || $0.state == .waiting }.count
-        var out = [Card]()
-        for card in cards {
-            if card.state == .working || card.state == .waiting { out.append(card) }
-            else if room > 0 { out.append(card); room -= 1 }
-        }
-        return Array(out.sorted { ($0.state == .waiting ? 0 : 1) < ($1.state == .waiting ? 0 : 1) })
+        var room = FloatModel.shown - running
+        return cards.filter { card in
+            if card.state == .working || card.state == .waiting { return true }
+            room -= 1
+            return room >= 0
+        }.sorted { ($0.state == .waiting ? 0 : 1) < ($1.state == .waiting ? 0 : 1) }
     }
     private func edit(_ id: Int, _ change: (inout Card) -> Void) {
         if !cards.contains(where: { $0.id == id }) { cards.insert(Card(id: id, title: "Request"), at: 0) }
@@ -422,7 +258,7 @@ final class FloatModel {
         sweep = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             let old = self.cards.filter {
-                ($0.state == .done || $0.state == .stopped) && $0.id != self.hovered && self.now - $0.ended > ($0.brief ? 3 : 12)
+                ($0.state == .done || $0.state == .stopped) && $0.id != self.hovered && self.now - $0.ended > ($0.reply.isEmpty && $0.result.isEmpty ? 2 : 12)
             }.map(\.id)
             if !old.isEmpty { self.move { self.cards.removeAll { old.contains($0.id) } } }
             if !self.cards.contains(where: { $0.state == .done || $0.state == .stopped }) { timer.invalidate(); self.sweep = nil }
@@ -468,11 +304,13 @@ final class FloatModel {
                 self?.move { self?.live.set("") }
             }
         case "begin":
-            let goal = data["goal"] as? String ?? ""
-            var card = Card(id: id, title: spoken() ?? kinds[goal] ?? (goal.isEmpty ? "Request" : goal))
+            said = nil
+            var card = Card(id: id, title: data["goal"] as? String ?? "")
             if let n = data["agent"] as? Int, let all = data["count"] as? Int, all > 1 { card.title += " · \(n) of \(all)" }
-            card.brief = goal == "key" || goal == "Dictation"
             move { cards.removeAll { $0.id == id }; cards.insert(card, at: 0) }
+        case "title": edit(id) { $0.title = text }
+        case "drop": move { cards.removeAll { $0.id == id } }
+        case "waiting": edit(id) { $0.status = text }
         case "status": edit(id) { if $0.state != .waiting { $0.status = text } }
         case "delta":
             guard let i = cards.firstIndex(where: { $0.id == id }) else { return }
@@ -480,17 +318,13 @@ final class FloatModel {
             if cards[i].reply.count > 6000 { cards[i].reply = String(cards[i].reply.suffix(4000)) }
             let reply = cards[i].reply
             move { cards[i].line.set(reply, keep: 320) }
-        case "receipt": edit(id) { $0.result = text }
         case "end":
             edit(id) {
-                let stopped = text == "Stopped"
-                $0.state = stopped ? .stopped : .done
-                $0.status = stopped ? "Stopped" : "Done"
+                $0.state = text == "Stopped" ? .stopped : .done
+                $0.status = text == "Stopped" ? "Stopped" : "Done"
                 $0.ended = now
                 $0.grant = nil
-                let routine = ["Answered", "Inserted", "Key sent", "Stopped", "Finished planning"].contains(text)
-                if !routine, !$0.reply.contains(text) { $0.result = text }
-                if !stopped, $0.reply.isEmpty, $0.result.isEmpty { $0.result = text == "Answered" ? "Done" : text }
+                if text != "Stopped", text != "Done" { $0.result = text }
             }
         case "error":
             if id == 0 { tell(text, failed: true) } else {
@@ -507,6 +341,19 @@ final class FloatModel {
                 }
             }
         case "notice", "audio": tell(text)
+        case "caption":
+            // Live captions of what the Mac plays: one card whose words keep rolling.
+            let captions = Int.min, line = data["text"] as? String ?? ""
+            if line.isEmpty { heardSoFar = ""; return move { cards.removeAll { $0.id == captions } } }
+            let shown = String((heardSoFar + " " + line).suffix(1200)).trimmingCharacters(in: .whitespaces)
+            if data["final"] as? Bool == true { heardSoFar = shown }
+            move {
+                if !cards.contains(where: { $0.id == captions }) { cards.insert(Card(id: captions, title: "What’s playing", status: "Captions"), at: 0) }
+                if let i = cards.firstIndex(where: { $0.id == captions }) {
+                    cards[i].reply = shown
+                    cards[i].line.set(String(shown.suffix(220)))
+                }
+            }
         case "mic": move { mic = value as? Bool ?? false; if !mic { level = nil } }
         case "paused": move { paused = value as? Bool ?? false }
         case "dictating": move { dictating = value as? Bool ?? false }
@@ -514,9 +361,9 @@ final class FloatModel {
         case "listen", "speak":
             let kind = e["kind"] as? String ?? "", name = kind == "listen" ? "Hearing" : "Voice"
             if let failure = data["error"] as? String { setup[kind] = nil; return tell("\(name) isn’t working. \(failure)", failed: true) }
-            var line: String? = "Getting ready"
-            if data["ready"] as? Bool == true { line = nil }
-            else if data["downloading"] as? Bool == true, let done = data["done"] as? Double, let total = data["total"] as? Double, total > 0 {
+            // Only a real download is worth showing. Loading finishes on its own.
+            var line: String?
+            if data["downloading"] as? Bool == true, let done = data["done"] as? Double, let total = data["total"] as? Double, total > 0 {
                 line = "\(Int(done * 100 / total))%"
                 move { progress = CGFloat(0.12 + 0.8 * done / total) }
             }
@@ -540,6 +387,8 @@ final class Capsule: NSObject {
     private static let size = NSSize(width: 384 + FloatView.pad * 2, height: 860)
     var motion = true { didSet { model.motion = motion } }
     var tint = NSColor.systemPink { didSet { model.accent = tint } }
+    /// While Flash moves the mouse, its own glass lets every click through.
+    var acting = false { didSet { if acting { panel.ignoresMouseEvents = true } else { aim() } } }
 
     override init() {
         panel = Pane(contentRect: NSRect(origin: .zero, size: Capsule.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -551,7 +400,11 @@ final class Capsule: NSObject {
         panel.level = .floating
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentView = FloatView(model: model)
+        let face = FloatView(model: model), glass = GlassView(frame: face.frame), stage = NSView(frame: face.frame)
+        face.glass = glass
+        stage.addSubview(glass)
+        stage.addSubview(face)
+        panel.contentView = stage
         // Only the glass takes clicks. Everything between the cards belongs to the app behind.
         let moved: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let w = NSEvent.addGlobalMonitorForEvents(matching: moved, handler: { [weak self] _ in self?.aim() }) { watchers.append(w) }
@@ -562,7 +415,7 @@ final class Capsule: NSObject {
         model.regions[name].map { NSRect(x: panel.frame.minX + $0.minX, y: panel.frame.maxY - $0.maxY, width: $0.width, height: $0.height) }
     }
     private func aim() {
-        guard grab == nil else { return }
+        guard grab == nil, !acting else { return }
         let at = NSEvent.mouseLocation
         let on = model.regions.contains { key, rect in
             let p = CGPoint(x:at.x - panel.frame.minX, y:panel.frame.maxY - at.y)
@@ -614,7 +467,7 @@ final class Capsule: NSObject {
     }
     private func present() {
         guard !panel.isVisible, let area = NSScreen.main?.visibleFrame else { return }
-        panel.setFrameOrigin(NSPoint(x: area.midX - Capsule.size.width / 2, y: area.maxY - 8 + FloatView.pad - Capsule.size.height))
+        panel.setFrameOrigin(NSPoint(x: area.maxX - Capsule.size.width + 12, y: area.maxY - 8 + FloatView.pad - Capsule.size.height))
         panel.orderFrontRegardless()
     }
     func show(_ message: String) { present(); model.say(message) }
@@ -692,51 +545,5 @@ final class AccessHelper: NSObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { self.hide() }
             }
         }
-    }
-}
-
-// MARK: - Numbers
-
-/// Placed from live accessibility bounds. Badges never take the pointer.
-final class NumberHints {
-    private var panels = [NSPanel]()
-    private var timeout: Timer?
-    func clear() {
-        timeout?.invalidate()
-        panels.forEach { $0.orderOut(nil) }
-        panels.removeAll()
-    }
-    func show(_ items: [(Int, CGRect)], accent: NSColor) {
-        clear()
-        guard let primary = NSScreen.screens.first else { return }
-        var taken = [CGRect]()
-        for (key, rect) in items {
-            let at = CGPoint(x: rect.minX, y: primary.frame.maxY - rect.minY)
-            guard let display = NSScreen.screens.first(where: { $0.frame.contains(at) }) else { continue }
-            let area = display.visibleFrame
-            var frame = CGRect(x: min(area.maxX - 30, max(area.minX, at.x - 6)), y: min(area.maxY - 22, max(area.minY, at.y - 16)), width: 29, height: 21)
-            for _ in 0..<3 where taken.contains(where: { $0.intersects(frame) }) { frame.origin.y -= 22 }
-            if !area.contains(frame) || taken.contains(where: { $0.intersects(frame) }) { continue }
-            taken.append(frame)
-            let badge = Pane(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            badge.level = .floating
-            badge.ignoresMouseEvents = true
-            badge.hidesOnDeactivate = false
-            badge.isOpaque = false
-            badge.backgroundColor = .clear
-            badge.hasShadow = false
-            badge.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-            let number = NSTextField(labelWithString: String(key))
-            number.alignment = .center
-            number.font = Type.ns(13, strong: true)
-            number.textColor = .white
-            number.wantsLayer = true
-            number.layer?.cornerRadius = 10
-            number.layer?.backgroundColor = (accent.blended(withFraction: 0.52, of: .black) ?? .black).cgColor
-            badge.contentView = number
-            badge.orderFrontRegardless()
-            panels.append(badge)
-        }
-        timeout = Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { [weak self] _ in self?.clear() }
     }
 }

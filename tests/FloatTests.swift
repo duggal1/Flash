@@ -48,25 +48,38 @@ func flash_open() {fatalError("Unexpected settings event")}
         precondition(model.level==0.75)
         draw()
         precondition(model.regions["pill"]!.height==68 && model.regions["pill"]!.width<=384)
-        for id in 1...6 {
-            model.event(["kind":"begin","id":id,"value":["goal":"Job \(id)"]])
+        // One request is one card, named by what the person said and never by a number.
+        model.event(["kind":"begin","id":7,"value":["goal":"open chrome and scroll"]])
+        precondition(model.cards.count==1 && model.cards[0].title=="open chrome and scroll")
+        model.event(["kind":"title","id":7,"value":"open chrome and scroll down"])
+        model.event(["kind":"status","id":7,"value":"Opening Google Chrome"])
+        precondition(model.cards[0].title=="open chrome and scroll down" && model.doing=="Opening Google Chrome")
+        model.event(["kind":"begin","id":8,"value":["goal":"talking to somebody else"]])
+        model.event(["kind":"drop","id":8,"value":""])
+        precondition(model.cards.count==1)
+        for id in 1...4 {
+            model.event(["kind":"begin","id":id,"value":["goal":"Old \(id)"]])
+            model.event(["kind":"delta","id":id,"value":"Answer \(id)"])
+            model.event(["kind":"end","id":id,"value":"Done"])
         }
         draw()
-        precondition(model.regions.count==7)
-        let first = model.regions["card6"]!, second = model.regions["card5"]!
+        // Work in progress stays. Only the newest finished cards join it, three in all.
+        precondition(Set(model.visible.map(\.id))==[4,3,7] && model.regions.count==4)
+        let first = model.regions["card4"]!, second = model.regions["card3"]!
         precondition(first.maxY < second.minY)
-        let cancel = button("Stop task 5")!
+        let cancel = button("Stop this")!
         precondition(cancel.sendAction(cancel.action,to:cancel.target))
-        precondition(canceled==5)
-        model.event(["kind":"review","id":2,"value":["grant":31,"preview":"Change setting"]])
+        precondition(canceled==7)
+        model.event(["kind":"review","id":7,"value":["grant":31,"preview":"Should I press Send in Mail?"]])
         draw()
-        let approve = button("Approve")!
+        precondition(model.visible[0].id==7 && model.doing=="Needs you")
+        let approve = button("Yes")!
         precondition(approve.sendAction(approve.action,to:approve.target))
         precondition(decision?.0==31 && decision?.1==1)
-        model.event(["kind":"dismiss","id":2,"value":31])
+        model.event(["kind":"dismiss","id":7,"value":31])
         model.below = false
         draw()
-        precondition(button("Approve")==nil && model.regions["card6"]!.maxY < model.regions["pill"]!.minY)
-        print("PASS custom blur, live line, six cards, gap, stop, approval identity, dismissal and reversed stack")
+        precondition(button("Yes")==nil && model.regions["card4"]!.maxY < model.regions["pill"]!.minY)
+        print("PASS custom blur, live line, one card per request, three at most, stop, question, dismissal and reversed stack")
     }
 }

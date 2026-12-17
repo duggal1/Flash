@@ -1,0 +1,62 @@
+# Features: what Flash has, and what is still missing
+
+Status as of 2026-12-17. "Has" means it is in the code. "Verified" means it was seen working on this Mac (M1, 8 GB, macOS 27.2). Everything else is unverified.
+
+## Has
+
+| Area | Feature | Status |
+|---|---|---|
+| Voice | Local streaming speech recognition (Nemotron, FastConformer fallback), mic opened once and kept open | Verified in earlier sessions |
+| Voice | Instant "On it" from pre-made audio, Phonon voices Zoey and Harper, reply speed setting | Verified (no gaps inside sentences in 10 loaded runs) |
+| Voice | Stop, hush, mute, pause, dictation handled locally, never by the model | Verified in tests |
+| Brain | Claude Code Haiku 5.5, warm session pool, Codex fallback in Auto | Verified |
+| Brain | Learned habits: a repeated screen-independent request replays with no model call | Verified (under 1 ms) |
+| Multitask | Up to 6 requests at once, each with its own session and window, sharing one mouse and keyboard | Verified on the real desktop (5 at once) |
+| Multitask | One sentence with several requests is split into parallel tasks; `steer N`, `stop N` | Verified (3-way split in 1.2 s) |
+| Multitask | Task windows laid out side by side in a grid; browser pages get their own window beside other tasks | Verified (2×2 grid) |
+| Seeing | Screen as text from the accessibility tree (about 30–80 ms), pictures only when asked or every 5th step | Verified |
+| Seeing | Chrome and Electron trees switched on automatically | Verified |
+| Acting | Clicks, double, right, drag, draw with the mouse, smooth scroll, real-keycode typing, key combos, media keys, hold | Verified for click, scroll, type and key |
+| Acting | Open apps, links and System Settings panes; quit; move and resize windows; dark or light mode | Verified for open |
+| Acting | Shell commands; AppleScript for any app; screenshots and screen recordings to a file | Verified (screenshot, 20 s recording) |
+| Safety | Only spending money or erasing for good asks first; deleting shell commands ask; passwords handed to the person | Verified in tests |
+| Finishing | A task ends only after its effect is seen; "I couldn't" replies are sent back up to 3 times | Verified in tests and live |
+| Drawing | Hand-drawn overlay: box, circle, arrow, text, pen, fill, blob, ball, brush, spray, glow, paper, see-through colours, 50 colour names | Verified headlessly; diagrams verified live |
+| Cursor | Flash's own animated cursor flies to every click and scroll, shows for typing, keys and opening, stays while any task works | Built; the staying part is not yet verified live |
+| Reminders | `later` at a time or every so often, survives restarts | Verified in tests |
+| Code | 1 to 8 read-only coding agents that stage patch proposals | Verified earlier |
+| Voice | Pill face pauses hearing at once and resumes at once, the microphone stays open | Built and unit-tested; not yet tried by hand |
+| Voice | The Mac's own sound is heard separately; words a video just said are never a request | Matching rule unit-tested; live YouTube test not done |
+| Voice | Live captions and transcripts of what the Mac plays (`captions`, `hear`) | Built; not tested live |
+| Memory | Facts about the person (`remember`, `forget`), name from the Mac account | Verified with the real planner, headless |
+| Memory | Journal of every request and its result, shown to every new request | Verified with the real planner, headless |
+| Memory | Search all memory and history (`recall`) | Unit-tested |
+| Personal | Personality presets and the person's own instructions in Settings | Built; settings verified headless |
+| Personal | Calendar, reminders and contacts readable through AppleScript | Rules only; not tested |
+| Agents | Report on Claude Code and Codex sessions; write their next prompt | Transcript reading unit-tested; live prompt writing not tested |
+| Setup | "Allow all": every macOS permission in one go | Built; prompts not tried by hand |
+| Look | Seven colour themes in a dropdown | Verified headless (pink, jade, ember) |
+| Drawing | Diagrams straight on the live screen; whiteboard only when asked; rounded, bright boxes | Verified live once (Netflix diagram over the Mars window) |
+| Replies | 5 to 8 words on average, never more than 20 | Verified on 5 headless requests (6 to 17 words) |
+
+## Missing (plan, in order of value)
+
+Everything here works with the existing stack: local speech, local voice, Claude Code or Codex, macOS frameworks. Nothing needs a realtime cloud service or an API key.
+
+1. **Click by element, not by pixel.** Press buttons through Accessibility (AXPress) when the target is a known element. Fall back to the mouse only when there is no element. This is faster and immune to windows moving. Re-check the element just before acting, and refuse if something else now covers it.
+2. **Act in the background.** For apps that accept it, send keys and AX presses to a task's window without bringing it to the front. Several tasks could then act at the same moment, not in turn.
+3. **Numbered marks on screen.** Badges on every clickable thing, so the person can say "press 7" and see what Flash sees.
+4. **Text recognition on pictures.** Local OCR when the accessibility tree is empty (games, canvases, remote desktops). The model gets labels with places instead of only a picture.
+5. **A small local pointing model** for "click the red button" when there is no text at all.
+6. **Changed-only screens.** Send nothing when the screen did not change, and wait for the screen to settle by comparing small thumbnails, not by fixed sleeps.
+7. **Start thinking at the pause.** Begin the model call when speech pauses, before the end-of-speech timer runs out, and throw the call away if they keep talking.
+8. **Proof of done by pixels.** A step counts only if the screen changed where it acted.
+9. **Second display support** (work and draw on the display under the pointer).
+10. **Copy a region to the clipboard** and **record a region** as user features.
+11. **Settings by voice for everything** in Flash's own window (currently only voice, speed, replies, sensitivity, microphone, pause and dictation).
+12. **Typing pauses Flash** like moving the mouse does, with a short grace period for its own tagged events.
+13. **Privacy mode:** mask password fields in pictures before they leave the Mac; per-app lists of apps it never looks at.
+14. **Model picker for speech** (sizes by RAM) and on-demand downloads with progress.
+15. **Launch at login, single-instance hand-off, update channel.**
+16. **Session history** of the last 24 hours in settings.
+17. **A guide mode** that only points and explains, never acts.

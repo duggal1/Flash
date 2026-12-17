@@ -33,7 +33,7 @@ Models-v1/
 *.part
 *.f32
 *.wav
-!docs/results/hello.wav
+!docs/history/results/hello.wav
 
 # --- Secrets / local config (never commit) ---
 .env
@@ -48,3 +48,6 @@ secrets*
 *.tmp
 *.temp
 /tmp/
+
+# --- Generated previews (node scripts/preview.mjs) ---
+Preview.html

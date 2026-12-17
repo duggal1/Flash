@@ -180,8 +180,8 @@ mod tests {
         fn native(&self, cmd: Value) -> Result<Value> {
             panic!("Unexpected desktop call {cmd}")
         }
-        fn pcm(&self, _: &[f32]) -> bool {
-            false
+        fn pcm(&self, _: &[f32]) -> f64 {
+            -1.
         }
     }
 

@@ -1,8 +1,7 @@
 //! Headless paired speech test. Input is the same mono PCM16 16 kHz corpus for both engines.
 use flash_engine::{
-    assets, commands,
+    assets,
     voice::{Ear, Voice},
-    Jobs,
 };
 use serde_json::json;
 use std::{
@@ -21,7 +20,6 @@ fn main() {
     let start = Instant::now();
     thread::scope(|s| {
         let loaded = Barrier::new(2);
-        let jobs = Jobs::default();
         let gate = Arc::new(loaded);
         let other = gate.clone();
         let dir = &root;
@@ -33,11 +31,11 @@ fn main() {
  other.wait();
  for i in 0..3 {
  let t=Instant::now();let mut first=None;let mut samples=0;
- voice.run("Opening Safari now.",false,&mut|x|{if !x.is_empty(){first.get_or_insert(ms(t));samples+=x.len();}true}).unwrap();
+ voice.run("Opening Safari now.",0,&mut|x|{if !x.is_empty(){first.get_or_insert(ms(t));samples+=x.len();}true}).unwrap();
  assert!(samples>0);
  println!("{}",json!({"stage":"tts","run":i,"first_ms":first,"total_ms":ms(t),"samples":samples}));
  }
- voice.run("All set.",true,&mut |_|true).unwrap();
+ voice.run("All set.",1,&mut |_|true).unwrap();
  other.wait();
  });
         let folder = assets::install(&root, "listen", |_, _, _| {}).unwrap();
@@ -48,23 +46,6 @@ fn main() {
             json!({"stage":"listen","ready_ms":ms(start),"verify_ms":verified})
         );
         gate.wait();
-        let ids: Vec<_> = (1..=10).collect();
-        let flags = jobs.reserve(&ids).unwrap();
-        let workers: Vec<_> = flags
-            .into_iter()
-            .map(|flag| {
-                s.spawn(move || {
-                    while !flag.load(std::sync::atomic::Ordering::Acquire) {
-                        std::hint::black_box(commands::parse(
-                            "could you open Safari",
-                            false,
-                            false,
-                        ));
-                        thread::sleep(std::time::Duration::from_millis(10));
-                    }
-                })
-            })
-            .collect();
         for line in fs::read_to_string(wav.join("ref.txt")).unwrap().lines() {
             let (id, expected) = line.split_once('|').unwrap();
             let bytes = fs::read(wav.join(format!("{id}.wav"))).unwrap();
@@ -109,11 +90,7 @@ fn main() {
                 json!({"stage":"asr","id":id,"text":text,"expected":expected,"audio_ms":pcm.len()/16,"decode_ms":ms(t),"final_ms":final_ms,"partial_input_ms":partial})
             );
         }
-        jobs.stop(None);
-        for w in workers {
-            w.join().unwrap();
-        }
-        gate.wait();
+gate.wait();
         speaker.join().unwrap();
     });
 }

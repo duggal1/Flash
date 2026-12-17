@@ -1,0 +1,163 @@
+//! The model's side of the conversation: one command per line, each run as soon as it is complete.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub verb: &'static str,
+    pub at: Vec<f64>,
+    pub text: String,
+}
+
+/// Verb, how many numbers may lead, and whether text follows.
+const VERBS: &[(&str, usize, usize, bool)] = &[
+    ("open", 0, 0, true),
+    ("quit", 0, 0, true),
+    ("click", 2, 2, false),
+    ("double", 2, 2, false),
+    ("right", 2, 2, false),
+    ("move", 2, 2, false),
+    ("drag", 4, 4, false),
+    ("draw", 4, 400, false),
+    ("scroll", 3, 4, false),
+    ("type", 0, 0, true),
+    ("key", 0, 0, true),
+    ("hold", 0, 0, true),
+    ("window", 4, 4, true),
+    ("appearance", 0, 0, true),
+    ("point", 2, 2, true),
+    ("sketch", 0, 0, true),
+    ("run", 0, 0, true),
+    ("change", 0, 0, true),
+    ("say", 0, 0, true),
+    ("confirm", 0, 0, true),
+    ("handoff", 0, 0, true),
+    ("wait", 1, 1, false),
+    ("look", 0, 0, false),
+    ("done", 0, 0, false),
+    ("ignore", 0, 0, false),
+    ("task", 0, 0, true),
+    ("steer", 1, 1, true),
+    ("stop", 1, 1, false),
+    ("later", 0, 0, true),
+    ("code", 1, 1, true),
+    ("flash", 0, 0, true),
+    ("hear", 0, 1, false),
+    ("captions", 0, 0, true),
+    ("agents", 0, 0, true),
+    ("remember", 0, 0, true),
+    ("forget", 0, 0, true),
+    ("recall", 0, 0, true),
+];
+
+impl Step {
+    /// `None` is prose. An error names a command that cannot run as written.
+    pub fn parse(line: &str) -> Option<Result<Step, String>> {
+        let line = line.trim();
+        let (word, mut rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let word = word.trim_end_matches(':').to_ascii_lowercase();
+        if matches!(word.as_str(), "box" | "circle" | "arrow" | "text" | "ball" | "pen" | "blob" | "fill" | "brush" | "spray" | "glow" | "pet")
+            && rest.split_whitespace().filter(|s| s.parse::<f64>().is_ok_and(f64::is_finite)).count() >= 2
+        {
+            return Some(Ok(Step { verb: "sketch", at: vec![], text: line.into() }));
+        }
+        let &(verb, least, most, wants_text) = VERBS.iter().find(|v| v.0 == word)?;
+        rest = rest.trim();
+        let mut at = Vec::new();
+        while at.len() < most {
+            let end = rest
+                .find(|c: char| c.is_whitespace() || c == ',')
+                .unwrap_or(rest.len());
+            let Ok(n) = rest[..end].parse::<f64>() else { break };
+            if !n.is_finite() || n.abs() > 100_000. {
+                return Some(Err(format!("{line}: number out of range")));
+            }
+            at.push(n);
+            rest = rest[end..].trim_start_matches(|c: char| c.is_whitespace() || c == ',');
+        }
+        // "look at the page" and "done with that" are sentences, not commands.
+        if at.len() < least && most > 0 || !wants_text && !rest.is_empty() {
+            return if most == 0 { None } else { Some(Err(format!("{line}: wrong numbers"))) };
+        }
+        if wants_text && rest.is_empty() && verb != "point" {
+            return Some(Err(format!("{line}: nothing to {verb}")));
+        }
+        if verb == "draw" && at.len() % 2 != 0 {
+            at.pop();
+        }
+        let text = if verb == "type" { unescape(rest) } else { rest.to_owned() };
+        Some(Ok(Step { verb, at, text }))
+    }
+    /// Steps whose effect shows only in the next picture.
+    pub fn unseen(&self) -> bool {
+        matches!(
+            self.verb,
+            "click" | "double" | "right" | "drag" | "draw" | "type" | "key" | "hold" | "handoff"
+        )
+    }
+}
+
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, chars.peek()) {
+            ('\\', Some('n')) => {
+                chars.next();
+                out.push('\n')
+            }
+            ('\\', Some('t')) => {
+                chars.next();
+                out.push('\t')
+            }
+            ('\\', Some('\\')) => {
+                chars.next();
+                out.push('\\')
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn ok(line: &str) -> Step {
+        Step::parse(line).unwrap().unwrap()
+    }
+    #[test]
+    fn bare_drawing_lines_need_coordinates() {
+        assert_eq!(ok("circle 50 60 10 red").verb, "sketch");
+        assert!(Step::parse("text me tomorrow").is_none());
+    }
+
+    #[test]
+    fn commands_parse_with_numbers_and_text() {
+        assert_eq!(ok("open Google Chrome").text, "Google Chrome");
+        assert_eq!(ok("click 820 103").at, [820., 103.]);
+        assert_eq!(ok("Click: 820, 103").at, [820., 103.]);
+        assert_eq!(ok("scroll 500 400 -10").at, [500., 400., -10.]);
+        assert_eq!(ok("scroll 500 400 -3 30").at.len(), 4);
+        let place = ok("window 0 25 720 875 Google Chrome");
+        assert_eq!((place.at.len(), place.text.as_str()), (4, "Google Chrome"));
+        assert_eq!(ok("type 42 is the answer\\nnext").text, "42 is the answer\nnext");
+        assert_eq!(ok("draw 1 2 3 4 5 6 7").at.len(), 6);
+        assert_eq!(ok("key cmd+shift+t").text, "cmd+shift+t");
+        assert_eq!(ok("done").verb, "done");
+        assert_eq!(ok("code 3 redesign the page").at, [3.]);
+        let steer = ok("steer 4 the second video instead");
+        assert_eq!((steer.at[0], steer.text.as_str()), (4., "the second video instead"));
+        assert_eq!(ok("stop 2").at, [2.]);
+        assert_eq!(ok("run osascript -e \"set volume output volume 30\"").verb, "run");
+    }
+    #[test]
+    fn broken_commands_never_run_half_read() {
+        for line in ["click 820", "click the button", "drag 1 2 3", "open", "type ", "click 1 2 3", "click nan 4"] {
+            assert!(Step::parse(line).unwrap().is_err(), "{line}");
+        }
+    }
+    #[test]
+    fn prose_is_not_a_command() {
+        for line in ["The capital is Tokyo.", "done with that", "look at the page", "", "```"] {
+            assert!(Step::parse(line).is_none(), "{line}");
+        }
+    }
+}

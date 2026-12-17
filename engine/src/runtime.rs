@@ -1,50 +1,68 @@
-use crate::commands::{self, Command};
+//! Flash's state. Hearing and speaking live in `hearing.rs`, the work itself in `agent.rs`.
 use crate::{
-    planner::{prompt, Session},
-    speech::{Detector, Edge, Phrases},
-    voice::{Ear, Voice},
-    *,
+    assets, brain,
+    control::{self, Word},
+    proposals,
+    speech::{self, Detector, Edge},
+    voice::{voice_index, Ear, Voice, VOICES},
+    Result,
 };
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{
-        atomic::AtomicU64,
-        mpsc::{self, SyncSender},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        mpsc::{self, Receiver, Sender, SyncSender},
+        Arc, Condvar, Mutex,
     },
     thread,
     time::{Duration, Instant},
 };
-struct Outcome {
-    note: String,
-    can_continue: bool,
-}
-impl Outcome {
-    fn interrupted(note: impl Into<String>) -> Self {
-        Self {
-            note: note.into(),
-            can_continue: false,
-        }
-    }
-}
-struct Record {
-    id: u64,
-    goal: String,
-    reply: String,
-    status: String,
-    running: bool,
-    mode: Mode,
-}
+
+#[path = "agent.rs"]
+mod agent;
+#[path = "hearing.rs"]
+mod hearing;
+#[path = "recognition.rs"]
+mod recognition;
+#[path = "memory.rs"]
+mod memory;
+#[path = "room.rs"]
+mod room;
+#[path = "shell.rs"]
+mod shell;
+
 pub trait Host: Send + Sync + 'static {
     fn emit(&self, data: Value);
     fn native(&self, command: Value) -> Result<Value>;
-    fn pcm(&self, x: &[f32]) -> bool;
+    /// Queues speech. Returns the seconds of speech still to play, or a negative number when
+    /// the speaker failed.
+    fn pcm(&self, x: &[f32]) -> f64;
+}
+
+/// One thing the person said, or a request Flash saved for later.
+struct Said {
+    words: String,
+    stops: u64,
+    /// Saved requests wait for the current one. Spoken words change it.
+    saved: bool,
+}
+/// A yes or no Flash is waiting for.
+struct Question {
+    grant: u64,
+    asked: Instant,
+    reply: SyncSender<bool>,
 }
 struct Phrase {
     task: u64,
     epoch: u64,
     words: String,
+    // A preview names its voice. Replies use the saved one.
+    preview: Option<usize>,
+    /// One of `ACKS`, played from audio made at launch.
+    ack: bool,
 }
 struct Frame {
     data: [f32; 512],
@@ -52,469 +70,323 @@ struct Frame {
     len: usize,
     rate: i32,
     generation: u64,
-    route: u64,
 }
+
 pub struct Runtime {
-    numbered: Mutex<Option<(Scene, Instant)>>,
-    prefs: Mutex<(String, String)>,
+    host: Arc<dyn Host>,
+    root: PathBuf,
+    brain: Arc<brain::Brain>,
+    codex: AtomicBool,
+    serial: AtomicU64,
+
+    inbox: Sender<Said>,
+    stops: AtomicU64,
+    /// The requests being worked on now, oldest first.
+    live: Mutex<Vec<agent::Live>>,
+    /// The task using the mouse and keyboard now, 0 for none.
+    hands: Mutex<u64>,
+    handed: Condvar,
+    /// The task that used them last. Another one brings its own window back first.
+    last_hands: AtomicU64,
+    question: Mutex<Option<Question>>,
+    jobs: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    project: Mutex<Option<PathBuf>>,
+    /// Held while the saved reminders are read and written.
+    dates: Mutex<()>,
+
     paused: AtomicBool,
     dictating: AtomicBool,
     configured: AtomicBool,
     listening_wanted: AtomicBool,
-    dispatch: Mutex<()>,
-    ledger: Mutex<VecDeque<Record>>,
-    direct: SyncSender<(u64, Arc<AtomicBool>, String, String)>,
-    playback: Mutex<Option<Instant>>,
+    /// Words are arriving right now, so the next step waits for the end of the sentence.
+    talking: AtomicBool,
     capture_lock: Mutex<()>,
-
-    host: Arc<dyn Host>,
-    root: PathBuf,
-    jobs: Jobs,
-    serial: AtomicU64,
-    pending: Mutex<HashMap<u64, (Instant, SyncSender<bool>)>>,
-    lease: Mutex<()>,
-    spare: Mutex<Option<Session>>,
-    project: Mutex<Option<PathBuf>>,
-    speaker: Mutex<Option<SyncSender<Phrase>>>,
-    listener: Mutex<Option<capture::Input>>,
-    muted: Mutex<HashSet<u64>>,
-    active: AtomicU64,
-    epoch: AtomicU64,
-    spoken: AtomicBool,
     mic: AtomicBool,
+    /// The pill's pause: the microphone stays open, so listening again is instant, but every
+    /// sample is dropped before anything hears it.
+    deaf: AtomicBool,
     mic_gen: AtomicU64,
-    route: AtomicU64,
-    male: AtomicBool,
     sensitivity: AtomicU64,
+    listener: Mutex<Option<SyncSender<Frame>>>,
+
+    speaker: Mutex<Option<SyncSender<Phrase>>>,
+    spoken: AtomicBool,
+    voice: AtomicUsize,
+    epoch: AtomicU64,
+    acks: AtomicUsize,
+    /// When the speech already queued finishes playing.
+    playback: Mutex<Option<Instant>>,
+    /// What Flash said lately, to tell its own voice from the person's.
+    uttered: Mutex<String>,
+    /// What the Mac itself is playing.
+    room: room::Room,
 }
+
 impl Runtime {
     pub fn new(host: Arc<dyn Host>, root: PathBuf) -> Arc<Self> {
-        let (direct, rx) = mpsc::sync_channel(32);
-        let engine = Arc::new(Self {
-            numbered: Mutex::default(),
-            prefs: Mutex::new(("haiku".into(), "Be concise and direct.".into())),
+        let (inbox, rx) = mpsc::channel();
+        let app = Arc::new(Self {
+            host,
+            root,
+            brain: Arc::default(),
+            codex: AtomicBool::new(false),
+            serial: AtomicU64::new(1),
+            inbox,
+            stops: AtomicU64::new(0),
+            live: Mutex::default(),
+            hands: Mutex::new(0),
+            handed: Condvar::new(),
+            last_hands: AtomicU64::new(0),
+            question: Mutex::default(),
+            jobs: Mutex::default(),
+            project: Mutex::default(),
+            dates: Mutex::default(),
             paused: AtomicBool::new(false),
             dictating: AtomicBool::new(false),
             configured: AtomicBool::new(false),
             listening_wanted: AtomicBool::new(true),
-            dispatch: Mutex::default(),
-            ledger: Mutex::default(),
-            direct,
-            playback: Mutex::default(),
+            talking: AtomicBool::new(false),
             capture_lock: Mutex::default(),
-            host,
-            root,
-            jobs: Jobs::default(),
-            serial: AtomicU64::new(1),
-            pending: Mutex::default(),
-            lease: Mutex::default(),
-            spare: Mutex::default(),
-            project: Mutex::default(),
-            speaker: Mutex::default(),
-            listener: Mutex::default(),
-            muted: Mutex::default(),
-            active: AtomicU64::new(0),
-            epoch: AtomicU64::new(1),
-            spoken: AtomicBool::new(true),
             mic: AtomicBool::new(false),
+            deaf: AtomicBool::new(false),
             mic_gen: AtomicU64::new(1),
-            route: AtomicU64::new(1),
-            male: AtomicBool::new(false),
             sensitivity: AtomicU64::new(70),
+            listener: Mutex::default(),
+            speaker: Mutex::default(),
+            spoken: AtomicBool::new(true),
+            voice: AtomicUsize::new(0),
+            epoch: AtomicU64::new(1),
+            playback: Mutex::default(),
+            acks: AtomicUsize::new(0),
+            uttered: Mutex::default(),
+            room: room::Room::default(),
         });
-        let weak = Arc::downgrade(&engine);
-        thread::spawn(move || {
-            while let Ok((id, flag, kind, value)) = rx.recv() {
-                let Some(app) = weak.upgrade() else { break };
-                let res = app.direct_action(id, &flag, &kind, &value);
-                app.complete(id, &flag, res);
-            }
-        });
-        engine
+        let weak = Arc::downgrade(&app);
+        thread::spawn(move || agent::work(weak, rx));
+        app
     }
     fn id(&self) -> u64 {
         self.serial.fetch_add(1, Ordering::Relaxed)
     }
     fn emit(&self, id: u64, kind: &str, value: impl Serialize) {
         let event = json!({"id":id,"kind":kind,"value":value});
-        if id != 0 {
-            let mut rows = self.ledger.lock().unwrap();
-            if kind == "begin" {
-                if rows.len() >= 40 {
-                    if let Some(n) = rows.iter().position(|r| !r.running) {
-                        rows.remove(n);
-                    }
-                }
-                rows.push_back(Record {
-                    id,
-                    goal: event["value"]["goal"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string(),
-                    reply: String::new(),
-                    status: "Starting".into(),
-                    running: true,
-                    mode: serde_json::from_value(event["value"]["mode"].clone())
-                        .unwrap_or(Mode::Chat),
-                });
-            } else if let Some(row) = rows.iter_mut().find(|r| r.id == id) {
-                let v = event["value"].as_str().unwrap_or_default();
-                match kind {
-                    "delta" if row.reply.len() < 16000 => row.reply.push_str(v),
-                    "status" | "receipt" => row.status = v.into(),
-                    "end" | "error" => {
-                        row.status = v.into();
-                        row.running = false
-                    }
-                    _ => (),
-                }
-            }
+        if matches!(kind, "transcript" | "partial")
+            && event["value"].as_str().is_some_and(control::secret)
+        {
+            return self.host.emit(json!({"id":0,"kind":"partial","value":""}));
         }
         self.host.emit(event)
     }
-    fn status(&self, id: u64, text: &str) {
-        self.emit(id, "status", text);
+    fn notice(&self, text: &str) {
+        self.emit(0, "notice", text);
+        self.speak(0, text)
     }
-    pub fn warm(self: &Arc<Self>, model: String) {
-        if model.is_empty()
-            || model.starts_with('-')
-            || model.len() > 100
-            || !model
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+
+    // MARK: Words
+
+    pub fn hear(self: &Arc<Self>, text: &str) -> Result<()> {
+        self.heard(text, Instant::now())
+    }
+    /// `started` is when the sentence began. Words older than a question never answer it.
+    fn heard(self: &Arc<Self>, text: &str, started: Instant) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(());
+        }
+        if control::secret(text) {
+            self.notice("Please type passwords and codes yourself. I didn't keep that.");
+            return Ok(());
+        }
+        let word = control::word(text);
+        if matches!(word, Some(Word::Yes | Word::No)) {
+            let mut question = self.question.lock().unwrap();
+            if question.as_ref().is_some_and(|q| q.asked < started) {
+                let _ = question.take().unwrap().reply.try_send(word == Some(Word::Yes));
+                return Ok(());
+            }
+            if question.is_some() {
+                return Ok(());
+            }
+        }
+        if self.paused.load(Ordering::Acquire)
+            && !matches!(word, Some(Word::Resume | Word::Stop | Word::Mute))
         {
-            return;
+            return Ok(());
         }
-        let app = self.clone();
-        thread::spawn(move || {
-            let mut slot = app.spare.lock().unwrap();
-            if slot.as_mut().is_some_and(|s| s.model == model && s.alive()) {
-                return;
+        match word {
+            Some(Word::Stop) => {
+                self.stop(None);
+                self.emit(0, "notice", "Stopped");
             }
-            *slot = Session::start(&model, None).ok();
-            app.emit(0, "claude", slot.is_some());
-        });
+            Some(Word::Hush) => self.hush(),
+            Some(Word::Mute) => self.microphone(false)?,
+            Some(Word::Pause) => self.pause(true),
+            Some(Word::Resume) => self.pause(false),
+            Some(Word::EndDictation) => self.dictate(false),
+            _ if self.dictating.load(Ordering::Acquire) => {
+                self.host.native(json!({"cmd":"act","verb":"type","text":format!("{text} ")}))?;
+            }
+            _ => self.ask(text.into(), false),
+        }
+        Ok(())
     }
-    pub fn choose(&self) -> Result<String> {
-        let path = self.host.native(json!({"cmd":"choose"}))?;
-        let path = PathBuf::from(path.as_str().ok_or("No directory selected")?);
-        if !path.is_dir() {
-            return Err("Choose a project folder".into());
+    fn ask(&self, words: String, saved: bool) {
+        let stops = self.stops.load(Ordering::Acquire);
+        if !saved {
+            self.acknowledge(&words);
         }
-        let title = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        std::fs::write(
-            self.root.join("trusted-folder"),
-            path.to_string_lossy().as_bytes(),
-        )
-        .map_err(|e| e.to_string())?;
-        *self.project.lock().unwrap() = Some(path);
-        Ok(title)
+        let _ = self.inbox.send(Said { words, stops, saved });
     }
-    pub fn submit(self: &Arc<Self>, request: Request) -> Result<Vec<u64>> {
-        self.submit_to(request, String::new(), None)
+    fn pause(&self, on: bool) {
+        self.paused.store(on, Ordering::Release);
+        self.emit(0, "paused", on);
     }
-    fn submit_to(
-        self: &Arc<Self>,
-        request: Request,
-        app_name: String,
-        parent: Option<&AtomicBool>,
-    ) -> Result<Vec<u64>> {
-        let gate = self.dispatch.lock().unwrap();
-        if parent.is_some_and(|f| f.load(Ordering::Acquire)) {
-            return Err("Stopped".into());
-        }
-        request.validate()?;
-        let dir = if request.mode == Mode::Code {
-            Some(
-                self.project
-                    .lock()
-                    .unwrap()
-                    .clone()
-                    .ok_or("Choose a project first.")?,
-            )
-        } else {
-            None
-        };
-        let ids: Vec<u64> = (0..request.agents).map(|_| self.id()).collect();
-        let flags = self.jobs.reserve(&ids)?;
-        drop(gate);
-        let group = self.id();
-        for (i, (&id, stop)) in ids.iter().zip(flags).enumerate() {
-            let app = self.clone();
-            let r = request.clone();
-            let project = dir.clone();
-            let target = app_name.clone();
-            self.emit(
-                id,
-                "begin",
-                json!({"group":group,"goal":r.goal,"agent":i+1,"count":r.agents,"mode":r.mode}),
-            );
-            thread::spawn(move || {
-                let answer = app.run(id, &r, i, project, &stop, &target);
-                if stop.load(Ordering::Acquire) && r.mode == Mode::Route {
-                    app.emit(id, "end", "Request stopped");
-                    app.jobs.finish(id);
-                } else {
-                    app.complete(id, &stop, answer.map(|outcome| outcome.note));
-                }
-            });
-        }
-        Ok(ids)
-    }
-    fn run(
-        self: &Arc<Self>,
-        id: u64,
-        r: &Request,
-        i: usize,
-        project: Option<PathBuf>,
-        stop: &AtomicBool,
-        target: &str,
-    ) -> Result<Outcome> {
-        let mut unresolved = false;
-        let mut history = vec![];
-        let mut seen = HashSet::new();
-        let valid = || {
-            if stop.load(Ordering::Acquire) {
-                Err("Stopped".to_string())
-            } else {
-                Ok(())
-            }
-        };
-        let mut waits = 0;
-        let mut stale = 0;
-        for step in 0usize.. {
-            if step > 0
-                && step % 32 == 0
-                && !self.review(id, "Continue this task for another 32 steps?", stop)
-            {
-                return Ok(Outcome::interrupted("Continuation declined or expired"));
-            }
-            if history.len() > 12 {
-                history.remove(0);
-            }
-            valid()?;
-            let desktop = matches!(r.mode, Mode::Control | Mode::Guide);
-            let scene: Scene = if desktop {
-                self.status(id, "Reading window");
-                serde_json::from_value(self.host.native(json!({"cmd":"scene","app":target}))?)
-                    .map_err(|e| e.to_string())?
-            } else {
-                Scene::default()
-            };
-            valid()?;
-            self.status(
-                id,
-                if project.is_some() {
-                    "Reviewing project"
-                } else {
-                    "Thinking"
-                },
-            );
-            let spare = if project.is_none() {
-                self.spare
-                    .try_lock()
-                    .ok()
-                    .and_then(|mut slot| slot.take())
-                    .filter(|s| s.model == r.model)
-            } else {
-                None
-            };
-            let session = match spare.and_then(|mut s| s.alive().then_some(s)) {
-                Some(s) => s,
-                _ => Session::start(&r.model, project.as_deref())?,
-            };
-            if project.is_none() {
-                self.warm(r.model.clone())
-            }
-            let mut phrase = Phrases::default();
-            let epoch = self.epoch.load(Ordering::Acquire);
-            let speak = |words: String| {
-                if !self.spoken.load(Ordering::Acquire)
-                    || !r.speak
-                    || stop.load(Ordering::Acquire)
-                    || i != 0
-                    || self.epoch.load(Ordering::Acquire) != epoch
-                {
-                    return;
-                }
-                if let Some(tx) = self.speaker.lock().unwrap().as_ref() {
-                    if tx
-                        .try_send(Phrase {
-                            task: id,
-                            epoch,
-                            words,
-                        })
-                        .is_err()
-                    {
-                        self.emit(id, "audio", "Speech queue full. Caption retained.")
-                    }
-                }
-            };
-            let mut output = String::new();
-            let (action, order) = session.plan(
-                &prompt(r, &scene, &history, i),
-                project.is_some(),
-                r.mode == Mode::Route,
-                stop,
-                |text| {
-                    if !stop.load(Ordering::Acquire) {
-                        self.emit(id, "delta", text);
-                        output.push_str(text);
-                        if project.is_none() {
-                            phrase.push(text, speak)
-                        }
-                    }
-                },
-            )?;
-            phrase.flush(speak);
-            valid()?;
-            if let Some(dir) = project.as_ref() {
-                return proposals::save(&self.root, dir, id, &output).map(|note| Outcome {
-                    note,
-                    can_continue: true,
-                });
-            }
-            if let Action::Batch { tasks } = action {
-                let children = commands::expand(r, &tasks)?;
-                return self
-                    .coordinate(id, children, order, stop)
-                    .map(|note| Outcome {
-                        note,
-                        can_continue: true,
-                    });
-            }
-            let preview = action.preview(r.mode, &scene)?;
-            match &action {
-                Action::Finish => {
-                    if unresolved {
-                        return Ok(Outcome::interrupted(
-                            "Action unconfirmed. Check the destination.",
-                        ));
-                    }
-                    return Ok(Outcome {
-                        note: if history.is_empty() {
-                            "Answered"
-                        } else {
-                            "Finished planning"
-                        }
-                        .into(),
-                        can_continue: !desktop || !history.is_empty() || !output.trim().is_empty(),
-                    });
-                }
-                Action::Ask { question } => return Ok(Outcome::interrupted(question.clone())),
-                Action::Wait => {
-                    waits += 1;
-                    if waits > 6 {
-                        return Err("The app did not respond. No action repeated.".into());
-                    }
-                    thread::sleep(Duration::from_millis(250));
-                    history.push(format!("Waited at step {}", step + 1));
-                    continue;
-                }
-                _ => {}
-            }
-            if !matches!(action, Action::Scroll { .. } | Action::Point { .. })
-                && !seen.insert(preview.clone())
-            {
-                return Err("Repeated operation blocked. Check the destination.".into());
-            }
-            let pointing = matches!(action, Action::Point { .. });
-            let inspect_after = matches!(action, Action::Press { .. } | Action::Open { .. });
-            waits = 0;
-            let permit = Permit::new(action, scene);
-            if !pointing && !self.review(id, &preview, stop) {
-                return Ok(Outcome::interrupted("Approval declined or expired"));
-            }
-            valid()?;
-            self.status(id, "Checking target");
-            let result = {
-                let _guard = self.lease.lock().unwrap();
-                permit.commit(stop, |op, ticket| {
-                    self.host
-                        .native(json!({"cmd":"apply","action":op,"ticket":ticket}))
-                })
-            };
-            let result = match result {
-                Err(e)
-                    if stale < 2
-                        && (e == "Window changed. No input sent."
-                            || e == "Target changed. Nothing sent.") =>
-                {
-                    stale += 1;
-                    seen.remove(&preview);
-                    history.push(e);
-                    continue;
-                }
-                other => other?,
-            };
-            valid()?;
-            let note = result["note"].as_str().unwrap_or("Unverified").to_string();
-            self.emit(id, "receipt", &note);
-            if pointing {
-                return Ok(Outcome {
-                    note,
-                    can_continue: result["verified"] == true,
-                });
-            }
-            if inspect_after && result["verified"] != true {
-                unresolved = true;
-                history.push(format!("Unconfirmed {preview}. {note}. Verify against new scene before continuing. Never repeat."));
-                thread::sleep(Duration::from_millis(320));
-                continue;
-            }
-            if result["verified"] != true {
-                return Ok(Outcome::interrupted(format!("Unconfirmed · {note}")));
-            }
-            history.push(format!("{preview}: {note}"));
-        }
-        unreachable!()
+    fn dictate(&self, on: bool) {
+        self.dictating.store(on, Ordering::Release);
+        self.emit(0, "dictating", on);
     }
     pub fn approve(&self, grant: u64, allow: bool) -> Result<()> {
-        self.pending
-            .lock()
-            .unwrap()
-            .remove(&grant)
-            .ok_or("Review expired")?
-            .1
-            .try_send(allow)
-            .map_err(|_| "Review closed".into())
+        let mut question = self.question.lock().unwrap();
+        if question.as_ref().is_none_or(|q| q.grant != grant) {
+            return Err("That question has closed.".into());
+        }
+        let _ = question.take().unwrap().reply.try_send(allow);
+        Ok(())
     }
+    /// Ends speech only.
     pub fn hush(&self) {
         self.epoch.fetch_add(1, Ordering::AcqRel);
         let _ = self.host.native(json!({"cmd":"silence"}));
+        let mut playback = self.playback.lock().unwrap();
+        *playback = playback.map(|end| end.min(Instant::now()));
     }
+    /// Ends the work, never the microphone.
+    /// `None` ends everything, `Some` one task.
     pub fn stop(&self, task: Option<u64>) {
-        {
-            let _guard = self.dispatch.lock().unwrap();
-            self.jobs.stop(task);
-        }
         if let Some(id) = task {
-            self.muted.lock().unwrap().insert(id);
-            if self.active.load(Ordering::Acquire) == id {
-                let _ = self.host.native(json!({"cmd":"silence"}));
+            if let Some(job) = self.jobs.lock().unwrap().get(&id) {
+                job.store(true, Ordering::Release);
             }
-        } else {
-            self.hush();
-            self.numbered.lock().unwrap().take();
-            self.dictating.store(false, Ordering::Release);
-            self.emit(0, "dictating", false);
-            let _ = self.host.native(json!({"cmd":"hide"}));
+            return;
+        }
+        self.stops.fetch_add(1, Ordering::AcqRel);
+        self.question.lock().unwrap().take();
+        self.hush();
+        let _ = self.host.native(json!({"cmd":"halt"}));
+        for job in self.jobs.lock().unwrap().values() {
+            job.store(true, Ordering::Release);
+        }
+        self.dictate(false);
+        let _ = self.host.native(json!({"cmd":"hide"}));
+    }
+
+    // MARK: Settings
+
+    pub fn warm(self: &Arc<Self>) {
+        let app = self.clone();
+        thread::spawn(move || {
+            let started = Instant::now();
+            let result = app.brain.warm();
+            app.fallback();
+            let ms = started.elapsed().as_millis() as u64;
+            app.emit(0, "brain", json!({"ready":result.is_ok(),"ms":ms,"error":result.err()}));
+        });
+    }
+    /// Settings shows which planner answers.
+    fn fallback(&self) {
+        let codex = self.brain.on_codex();
+        if self.codex.swap(codex, Ordering::AcqRel) != codex {
+            self.emit(0, "planner_fallback", if codex { brain::CODEX } else { "" });
         }
     }
-    pub fn settings(&self, male: bool, sensitivity: u64, spoken: bool) {
-        self.spoken.store(spoken, Ordering::Release);
-        self.male.store(male, Ordering::Release);
-        self.sensitivity
-            .store(sensitivity.min(100), Ordering::Release);
+    pub fn configure(self: &Arc<Self>, model: String, personality: String, autostart: bool) -> Result<()> {
+        self.brain.configure(&model, &personality)?;
+        if !self.configured.swap(true, Ordering::AcqRel) || self.listener.lock().unwrap().is_none() {
+            self.listening_wanted.store(autostart, Ordering::Release)
+        }
+        Ok(())
     }
+    pub fn settings(&self, voice: &str, sensitivity: u64, spoken: bool) -> Result<()> {
+        let voice = voice_index(voice).ok_or("Unknown voice")?;
+        self.spoken.store(spoken, Ordering::Release);
+        self.voice.store(voice, Ordering::Release);
+        self.sensitivity.store(sensitivity.min(100), Ordering::Release);
+        Ok(())
+    }
+    pub fn choose(&self) -> Result<String> {
+        let path = self.host.native(json!({"cmd":"choose"}))?;
+        let path = PathBuf::from(path.as_str().ok_or("No folder chosen")?);
+        if !path.is_dir() {
+            return Err("Choose a project folder".into());
+        }
+        std::fs::write(self.root.join("trusted-folder"), path.to_string_lossy().as_bytes())
+            .map_err(|e| e.to_string())?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        *self.project.lock().unwrap() = Some(path);
+        Ok(name)
+    }
+    /// Reads the saved project folder and shows its name.
+    pub fn restore(&self) {
+        let path = std::fs::read_to_string(self.root.join("trusted-folder"))
+            .ok()
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir());
+        let name = path.as_ref().and_then(|p| p.file_name()).unwrap_or_default();
+        self.emit(0, "project", name.to_string_lossy());
+        *self.project.lock().unwrap() = path;
+    }
+    pub fn forget(&self) {
+        *self.project.lock().unwrap() = None;
+        let _ = std::fs::remove_file(self.root.join("trusted-folder"));
+    }
+    pub fn proposals(&self) -> Result<Value> {
+        let dir = self.root.join("Proposals");
+        if !dir.is_dir() {
+            return Err("No proposals yet.".into());
+        }
+        self.host.native(json!({"cmd":"folder","path":dir}))
+    }
+
+    // MARK: Microphone
+
     pub fn microphone(&self, on: bool) -> Result<()> {
         let _guard = self.capture_lock.lock().unwrap();
+        self.deaf.store(false, Ordering::Release);
         self.listening_wanted.store(on, Ordering::Release);
         self.set_capture(on)
+    }
+    /// The pill's face. Stops hearing at once, and starts again at once, without closing the
+    /// microphone. If the microphone was closed, it opens it.
+    pub fn toggle(&self) {
+        let _guard = self.capture_lock.lock().unwrap();
+        self.mic_gen.fetch_add(1, Ordering::AcqRel);
+        if self.mic.load(Ordering::Acquire) {
+            let deaf = !self.deaf.load(Ordering::Acquire);
+            self.deaf.store(deaf, Ordering::Release);
+            self.talking.store(false, Ordering::Release);
+            if deaf {
+                self.emit(0, "partial", "");
+            }
+            self.emit(0, "mic", !deaf);
+            return;
+        }
+        self.deaf.store(false, Ordering::Release);
+        self.listening_wanted.store(true, Ordering::Release);
+        if let Err(e) = self.set_capture(true) {
+            self.notice(&e)
+        }
+    }
+    /// True while the microphone is open and Flash is hearing it.
+    pub fn hearing(&self) -> bool {
+        self.mic.load(Ordering::Acquire) && !self.deaf.load(Ordering::Acquire)
+    }
+    pub fn resume_after_grant(&self) {
+        let _guard = self.capture_lock.lock().unwrap();
+        if self.listening_wanted.load(Ordering::Acquire) && !self.mic.load(Ordering::Acquire) {
+            if let Err(e) = self.set_capture(true) {
+                self.notice(&e)
+            }
+        }
     }
     fn set_capture(&self, on: bool) -> Result<()> {
         if on && self.listener.lock().unwrap().is_none() {
@@ -522,27 +394,24 @@ impl Runtime {
         }
         self.mic.store(false, Ordering::Release);
         self.mic_gen.fetch_add(1, Ordering::AcqRel);
-        let route = self.route.fetch_add(1, Ordering::AcqRel) + 1;
-        if let Err(e) = self.host.native(json!({"cmd":"mic","on":on})) {
-            self.emit(0, "mic", false);
-            return Err(e);
-        }
-        if let Some(input) = self.listener.lock().unwrap().as_ref() {
-            let _ = input.heartbeat.try_send((route, false));
-        }
-        self.mic.store(on, Ordering::Release);
-        if !on {
-            self.emit(0, "mic", false);
-        }
-        Ok(())
+        self.talking.store(false, Ordering::Release);
+        let opened = self.host.native(json!({"cmd":"mic","on":on}));
+        // While macOS asks for permission, nothing is open and nothing has failed.
+        let live = on && opened.as_ref().is_ok_and(|r| r["waiting"] != true);
+        self.mic.store(live, Ordering::Release);
+        self.emit(0, "mic", live);
+        opened.map(|_| ())
     }
     pub fn audio(&self, x: &[f32], rate: i32) {
         let generation = self.mic_gen.load(Ordering::Acquire);
-        let route = self.route.load(Ordering::Acquire);
-        if !x.is_empty() && self.mic.load(Ordering::Acquire) && (8000..=96000).contains(&rate) {
+        if x.is_empty() {
+            // The device dropped a block. Whatever was being said is incomplete.
+            self.mic_gen.fetch_add(1, Ordering::AcqRel);
+            return;
+        }
+        if self.hearing() && (8000..=96000).contains(&rate) {
             if let Ok(tx) = self.listener.try_lock() {
                 if let Some(tx) = tx.as_ref() {
-                    let _ = tx.heartbeat.try_send((route, true));
                     for samples in x.chunks(512) {
                         let mut frame = Frame {
                             data: [0.; 512],
@@ -550,10 +419,9 @@ impl Runtime {
                             len: samples.len(),
                             rate,
                             generation,
-                            route,
                         };
                         frame.data[..frame.len].copy_from_slice(samples);
-                        if tx.frames.try_send(frame).is_err() {
+                        if tx.try_send(frame).is_err() {
                             self.mic_gen.fetch_add(1, Ordering::AcqRel);
                             break;
                         }
@@ -565,10 +433,11 @@ impl Runtime {
     pub fn start_voice(self: &Arc<Self>, role: String) {
         let app = self.clone();
         thread::spawn(move || {
-            if !matches!(role.as_str(), "listen" | "speak") {
-                return;
-            }
-            let result = app.setup_voice(&role);
+            let result = match role.as_str() {
+                "listen" => app.listen(),
+                "speak" => app.talk(),
+                _ => return,
+            };
             if let Err(e) = result {
                 if role == "listen" {
                     *app.listener.lock().unwrap() = None;
@@ -578,215 +447,4 @@ impl Runtime {
             }
         });
     }
-    fn setup_voice(self: &Arc<Self>, role: &str) -> Result<()> {
-        if role == "speak" {
-            let folder = assets::install(&self.root, role, |done, total, downloading| {
-                self.emit(
-                    0,
-                    role,
-                    json!({"done":done,"total":total,"downloading":downloading}),
-                )
-            })?;
-            self.emit(0, role, json!({"loading":true}));
-            let mut voice = Voice::open(&folder)?;
-            voice.run("Ready.", self.male.load(Ordering::Acquire), &mut |_| true)?;
-            let (tx, rx) = mpsc::sync_channel::<Phrase>(24);
-            *self.speaker.lock().unwrap() = Some(tx);
-            self.emit(0, role, json!({"ready":true}));
-            for msg in rx {
-                let valid = || {
-                    self.epoch.load(Ordering::Acquire) == msg.epoch
-                        && !self.muted.lock().unwrap().contains(&msg.task)
-                };
-                if !valid() {
-                    continue;
-                }
-                self.active.store(msg.task, Ordering::Release);
-                if let Err(e) =
-                    voice.run(&msg.words, self.male.load(Ordering::Acquire), &mut |data| {
-                        if data.is_empty() {
-                            return valid();
-                        }
-                        let started = Instant::now();
-                        while valid() {
-                            if started.elapsed() > Duration::from_secs(2) {
-                                self.emit(msg.task, "audio", "Audio output stopped responding.");
-                                return false;
-                            }
-                            if self.host.pcm(data) {
-                                *self.playback.lock().unwrap() = Some(Instant::now());
-                                return true;
-                            }
-                            thread::sleep(Duration::from_millis(10))
-                        }
-                        false
-                    })
-                {
-                    self.emit(msg.task, "audio", e)
-                }
-            }
-        } else {
-            // A fixed queue absorbs initial model warmup. Never execute stale audio.
-            let (tx, rx) = mpsc::sync_channel::<Frame>(1024);
-            let (heartbeat, watch) = mpsc::sync_channel(8);
-            *self.listener.lock().unwrap() = Some(capture::Input {
-                frames: tx,
-                heartbeat,
-            });
-            self.monitor(watch);
-            let mut ear = recognition::Recognition::load(self)?;
-            self.emit(0, role, json!({"ready":true}));
-            let mut echo = false;
-            let mut review_at_start = None;
-            let mut utterance_start = Instant::now();
-            let mut detector = Detector::default();
-            let mut ring = VecDeque::<f32>::new();
-            let mut last = 0;
-            let mut old_rate = 0;
-            let mut active = false;
-            let mut meter = Instant::now();
-            let mut last_route = 0;
-            let mut lost_audio = false;
-            let mut quiet = 0;
-            while let Ok(frame) = rx.recv() {
-                if frame.generation != self.mic_gen.load(Ordering::Acquire)
-                    || frame.at.elapsed() > Duration::from_secs(3)
-                {
-                    lost_audio = true;
-                    quiet = 0;
-                    continue;
-                }
-                if last != frame.generation || old_rate != frame.rate || last_route != frame.route {
-                    if active {
-                        ear.reset(self)?;
-                        self.emit(0, "partial", "");
-                        lost_audio = true;
-                        quiet = 0;
-                    }
-                    last_route = frame.route;
-                    last = frame.generation;
-                    old_rate = frame.rate;
-                    active = false;
-                    ring.clear();
-                    detector = Detector::default();
-                }
-                if !active {
-                    ear.boundary(self);
-                }
-                let data = &frame.data[..frame.len];
-                let rate = frame.rate;
-                let (edge, level) = detector.feed(
-                    data,
-                    rate as u32,
-                    self.sensitivity.load(Ordering::Acquire) as f32 / 100.,
-                );
-                if meter.elapsed().as_millis() > 65 {
-                    self.emit(0, "level", level);
-                    meter = Instant::now()
-                }
-                if lost_audio {
-                    if active {
-                        ear.reset(self)?;
-                        self.emit(0, "partial", "");
-                    }
-                    active = false;
-                    ring.clear();
-                    quiet = if level < 0.24 { quiet + data.len() } else { 0 };
-                    if quiet >= rate as usize / 4 {
-                        lost_audio = false;
-                        detector = Detector::default();
-                        self.notice("Audio was interrupted. Please repeat.");
-                    }
-                    continue;
-                }
-                if !active {
-                    ring.extend(data);
-                    while ring.len() > rate as usize / 3 {
-                        ring.pop_front();
-                    }
-                    if edge != Edge::Start {
-                        continue;
-                    }
-                    // Include the entire pre-roll. Decoder backlog must never
-                    // give a new grant authority over previously captured speech.
-                    utterance_start = frame
-                        .at
-                        .checked_sub(Duration::from_secs_f64(ring.len() as f64 / rate as f64))
-                        .unwrap_or(frame.at);
-                    review_at_start = self.single_review();
-                    echo = self
-                        .playback
-                        .lock()
-                        .unwrap()
-                        .is_some_and(|t| t.elapsed().as_millis() < 700);
-                    self.hush();
-                    active = true;
-                }
-                let input = if edge == Edge::Start {
-                    // Supply the streaming encoder with left context even on the first callback.
-                    let minimum = rate as usize * 320 / 1000;
-                    if ring.len() < minimum {
-                        let missing = minimum - ring.len();
-                        ring.resize(minimum, 0.);
-                        ring.rotate_right(missing);
-                    }
-                    ring.make_contiguous() as &[f32]
-                } else {
-                    data
-                };
-                let end = edge == Edge::End;
-                let text = if end && detector.noisy_tail(rate as u32) {
-                    ear.finish_in_noise(self, input, rate)?
-                } else {
-                    ear.push(self, input, rate, end)?
-                };
-                ring.clear();
-                if self.mic_gen.load(Ordering::Acquire) == last {
-                    if let Some(t) = text {
-                        self.emit(0, if end { "transcript" } else { "partial" }, &t);
-                        if end && self.mic.load(Ordering::Acquire) {
-                            let cmd = commands::parse(&t, false, false);
-                            if !echo
-                                || matches!(
-                                    cmd,
-                                    Command::Stop(_)
-                                        | Command::Hush
-                                        | Command::Mute
-                                        | Command::Pause
-                                )
-                            {
-                                if let Err(e) =
-                                    self.hear_captured(&t, review_at_start, utterance_start)
-                                {
-                                    self.notice(&e)
-                                }
-                            } else {
-                                self.emit(0, "notice", "Playback interrupted. Please repeat.")
-                            }
-                        }
-                    } else if end {
-                        self.emit(0, "partial", "")
-                    }
-                }
-                if end {
-                    active = false
-                }
-            }
-        }
-        Ok(())
-    }
 }
-
-#[path = "batch.rs"]
-mod batch;
-#[path = "supervisor.rs"]
-mod supervisor;
-
-#[path = "recognition.rs"]
-mod recognition;
-
-#[path = "capture.rs"]
-mod capture;
-
-#[path = "grounding.rs"]
-mod grounding;

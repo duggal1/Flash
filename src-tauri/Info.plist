@@ -1,3 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>NSMicrophoneUsageDescription</key><string>Flash listens while enabled. Speech is transcribed locally and requests may be sent to Claude.</string></dict></plist>
+<plist version="1.0"><dict>
+<key>NSAudioCaptureUsageDescription</key><string>Flash hears what your Mac plays, like a video, so it never takes it for you talking, and writes it down when you ask.</string>
+<key>NSMicrophoneUsageDescription</key><string>Flash listens while enabled. Speech is transcribed locally and requests may be sent to Claude.</string>
+<key>NSAppleEventsUsageDescription</key><string>Flash controls your apps for you when you ask it to.</string>
+<key>NSScreenCaptureUsageDescription</key><string>Flash looks at your screen when it needs to see what to do, and records it when you ask.</string>
+<key>NSAccessibilityUsageDescription</key><string>Flash clicks, types and scrolls for you.</string>
+<key>NSSystemAdministrationUsageDescription</key><string>Flash changes settings for you when you ask it to.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Flash saves and opens files on your Desktop when you ask it to.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Flash saves and opens your documents when you ask it to.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Flash opens your downloads when you ask it to.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Flash opens files on drives when you ask it to.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Flash opens files on network drives when you ask it to.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Flash reads and adds events when you ask it to.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Flash reads and adds reminders when you ask it to.</string>
+<key>NSContactsUsageDescription</key><string>Flash finds people you name when you ask it to.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>Flash finds photos when you ask it to.</string>
+</dict></plist>

@@ -19,17 +19,13 @@ name="paired"
 required-features=["native"]
 
 [[example]]
-name="replay"
-required-features=["native"]
-
-[[example]]
-name="cases"
-required-features=["native"]
-
-[[example]]
-name="target_driver"
-required-features=["native"]
-
-[[example]]
 name="endpoint_probe"
+required-features=["native"]
+
+[[example]]
+name="ask"
+required-features=["native"]
+
+[[example]]
+name="listen_back"
 required-features=["native"]

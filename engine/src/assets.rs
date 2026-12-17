@@ -44,6 +44,7 @@ pub fn install(root: &Path, role: &str, notify: impl Fn(u64, u64, bool)) -> Resu
     install_group(root, role, pins, notify)
 }
 
+#[cfg(feature = "native")]
 pub(crate) fn bootstrap(root: &Path, notify: impl Fn(u64, u64, bool)) -> Result<PathBuf> {
     install_group(root, "listen", include_str!("../models.json"), notify)
 }
@@ -58,7 +59,11 @@ fn install_group(
     let group: Vec<_> = all.iter().filter(|f| f.role == role).collect();
     let total = group.iter().map(|f| f.size).sum();
     let mut completed = 0;
-    let folder = root.join(role);
+    // Phonon has its own folder, so files from a retired voice are never mistaken for it.
+    let folder = match role {
+        "speak" => root.join("speak/phonon-31m"),
+        _ => root.join(role),
+    };
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     notify(0, total, false);
     for f in group {

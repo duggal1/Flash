@@ -41,11 +41,17 @@ fn main() {
             "FlashMac",
             "-target",
             "arm64-apple-macosx14.0",
+            "../native/Cursor.swift",
             "../native/Display.swift",
             "../native/Glass.swift",
             "../native/FloatView.swift",
+            "../native/Hands.swift",
+            "../native/Press.swift",
+            "../native/Sketch.swift",
             "../native/Bridge.swift",
             "../native/Audio.swift",
+            "../native/Room.swift",
+            "../native/Permissions.swift",
             "../native/Shapes.swift",
             "-o",
         ])
@@ -65,6 +71,15 @@ fn main() {
         "ApplicationServices",
         "QuartzCore",
         "Foundation",
+        "ScreenCaptureKit",
+        "CryptoKit",
+        "ImageIO",
+        "Vision",
+        "UniformTypeIdentifiers",
+        "EventKit",
+        "Contacts",
+        "Photos",
+        "IOKit",
     ] {
         println!("cargo:rustc-link-lib=framework={f}")
     }
