@@ -19,6 +19,7 @@
         "minWidth": 400,
         "minHeight": 720,
         "transparent": true,
+        "windowEffects": { "effects": ["popover"], "state": "active", "radius": 34 },
         "resizable": false,
         "trafficLightPosition": { "x": 20, "y": 24 },
         "center": true,
