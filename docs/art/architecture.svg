@@ -1,12 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="404" viewBox="0 0 960 404" role="img"><title>Local speech, command routing, desktop control and optional remote planning</title>
 <defs>
 <linearGradient id="liquid" x2="0" y2="1"><stop stop-color="#ffd4e6"/><stop offset=".14" stop-color="#ff96c1"/><stop offset=".54" stop-color="#fa428d"/><stop offset="1" stop-color="#bd155b"/></linearGradient>
-<linearGradient id="button" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".8"/><stop offset=".12" stop-color="#fff" stop-opacity=".44"/><stop offset=".89" stop-color="#eee9f0" stop-opacity=".48"/><stop offset="1" stop-color="#c5b7c2" stop-opacity=".4"/></linearGradient>
 <radialGradient id="orb" cx=".42" cy=".21" r=".83"><stop stop-color="#fff"/><stop offset=".62" stop-color="#fff3f8"/><stop offset=".84" stop-color="#ffc7df"/><stop offset=".96" stop-color="#fb71ac"/><stop offset="1" stop-color="#df4388"/></radialGradient>
 <radialGradient id="pool"><stop stop-color="#ff73b2"/><stop offset="1" stop-color="#ff9cc4" stop-opacity="0"/></radialGradient>
 <radialGradient id="shine"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
-<linearGradient id="dark" x2="0" y2="1"><stop stop-color="#656568"/><stop offset=".18" stop-color="#1b1b1e"/><stop offset="1" stop-color="#09090a"/></linearGradient>
-<clipPath id="window"><rect width="400" height="720" rx="34"/></clipPath>
+<clipPath id="window"><rect width="400" height="408" rx="34"/></clipPath>
 </defs>
 <rect x="0" y="0" width="960" height="404" rx="28" fill="#f1f0f4" stroke="none"/>
 <rect x="24" y="24" width="912" height="205" rx="24" fill="#fff" stroke="none"/>
