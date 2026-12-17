@@ -6,10 +6,10 @@ Status as of 2026-12-17. "Has" means it is in the code. "Verified" means it was 
 
 | Area | Feature | Status |
 |---|---|---|
-| Voice | Moonshine Streaming Medium INT8 is the sole recognizer. Microphone and captions share one worker. | Headless recordings, isolation, reset and recovery tested |
+| Voice | Nemotron 3.5 ASR Streaming 0.6B is the sole recognizer. Microphone and captions share one worker. | Headless recordings, isolation, reset and recovery tested |
 | Voice | Model-generated sentences, Phonon voices Zoey and Harper, reply speed setting | Verified (no gaps inside sentences in 10 loaded runs) |
 | Voice | Stop, hush, mute, pause, dictation handled locally, never by the model | Verified in tests |
-| Brain | Claude Code Haiku 5.5, warm session pool, Codex fallback in Auto | Verified |
+| Brain | Claude Code Haiku 5.5, warm session pool, explicit Codex selection | Verified |
 | Brain | Repeated requests use current context and a new planner decision | Verified with scripted planner |
 | Multitask | Up to 6 requests at once, each with its own session and window, sharing one mouse and keyboard | Verified on the real desktop (5 at once) |
 | Multitask | One sentence with several requests is split into parallel tasks; `steer N`, `stop N` | Verified (3-way split in 1.2 s) |

@@ -35,14 +35,6 @@ impl Default for Detector {
     }
 }
 impl Detector {
-    #[cfg(feature = "native")]
-    pub(crate) fn noisy_tail(&self, rate: u32) -> bool {
-        self.broadband_samples >= rate / 7 && self.broadband_rms > 0.00018
-    }
-    #[cfg(feature = "native")]
-    pub(crate) fn clean_pause(&self) -> u32 {
-        if self.patient || self.broadband_samples > 0 { 0 } else { self.off }
-    }
     /// Wait longer before ending this sentence.
     pub fn patient(&mut self, on: bool) {
         self.patient = on;
@@ -132,6 +124,29 @@ pub fn unfinished(text: &str) -> bool {
     )
 }
 
+/// Filler that carries nothing: never worth saying aloud.
+pub fn canned(text: &str) -> bool {
+    let lower = text.trim().to_lowercase();
+    let first = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').find(|w| !w.is_empty()).unwrap_or_default();
+    lower.is_empty()
+        || matches!(first, "sure" | "okay" | "ok" | "alright" | "opening" | "working" | "done" | "scrolling" | "clicking" | "typing" | "searching" | "checking" | "looking")
+            && lower.split_whitespace().count() <= 6
+}
+
+/// The person asked to be told something, so the final result is worth saying aloud.
+pub fn informative(request: &str) -> bool {
+    let lower = request.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).collect();
+    let first = words.first().copied().unwrap_or_default();
+    lower.trim_end().ends_with('?')
+        || matches!(first, "what" | "what's" | "whats" | "who" | "who's" | "whose" | "when" | "where" | "why" | "how" | "which"
+            | "is" | "are" | "was" | "were" | "do" | "does" | "did" | "can" | "could" | "will" | "would" | "should" | "has" | "have"
+            | "tell" | "read" | "summarize" | "summarise" | "explain" | "describe" | "list" | "count" | "check" | "find" | "search")
+        || ["tell me", "let me know", "read me", "read out", "what is", "what's", "how many", "how much", "summar", "explain", "describe", "find out", "look up", "check if", "check whether", "check my", "any new", "do i have", "work out", "calculate", "translate"]
+            .iter()
+            .any(|p| lower.contains(p))
+}
+
 /// What the voice reads: no markup, no addresses, one flowing line.
 pub fn spoken(text: &str) -> String {
     let mut out = String::new();
@@ -152,6 +167,22 @@ pub fn spoken(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_answers_are_spoken_during_execution() {
+        for asked in ["what's on my calendar", "find me the best design feed on X", "read my latest email", "tell me the top post", "is it raining?", "how many tabs are open"] {
+            assert!(informative(asked), "{asked}");
+        }
+        for told in ["open chrome", "scroll down", "play the next song", "turn it down a bit", "type hello world", "close this window", "draw a cat"] {
+            assert!(!informative(told), "{told}");
+        }
+        assert!(canned("Opening Chrome now."));
+        assert!(canned("Sure."));
+        assert!(canned("Done."));
+        assert!(!canned("Done. The draft is saved and addressed to Sam with the PDF attached."));
+        assert!(!canned("It's Tokyo."));
+        assert!(!canned("One hundred."));
+        assert!(!canned("On Friday."));
+    }
     #[test]
     fn speech_is_one_plain_line() {
         assert_eq!(spoken("**Done.**\n- Opened `Chrome`"), "Done. Opened Chrome");

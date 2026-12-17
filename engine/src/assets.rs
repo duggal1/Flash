@@ -35,6 +35,10 @@ pub fn verify(path: &Path, size: u64, hash: &str) -> bool {
     }
     format!("{:x}", sha.finalize()) == hash
 }
+const RETIRED: [&str; 8] = [
+    "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "encoder.ort", "frontend.model.ort",
+    "frontend.weights.ort", "streaming_config.json", "tokenizer.bin",
+];
 pub fn install(root: &Path, role: &str, notify: impl Fn(u64, u64, bool)) -> Result<PathBuf> {
     if !matches!(role, "listen" | "speak") {
         return Err("Unknown model role".into());
@@ -50,6 +54,12 @@ pub fn install(root: &Path, role: &str, notify: impl Fn(u64, u64, bool)) -> Resu
         _ => root.join(role),
     };
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    // The retired Moonshine recognizer left 280 MB here. Nothing reads it any more.
+    if role == "listen" {
+        for name in RETIRED {
+            let _ = fs::remove_file(folder.join(name));
+        }
+    }
     notify(0, total, false);
     for f in group {
         let name = f.url.rsplit('/').next().ok_or("Missing artifact name")?;

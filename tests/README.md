@@ -12,6 +12,11 @@ All of these run headless unless noted.
 | Real planner, pretend desktop | `FLASH_SDK=$PWD/.sdk/stream cargo run --release --manifest-path engine/Cargo.toml --features native --example ask -- SCREEN.jpg 1280 800 < requests.txt` |
 | Drawing | `swiftc -O -parse-as-library native/Sketch.swift tests/SketchShots.swift -o /tmp/SketchShots && /tmp/SketchShots LINES.txt OUT/ 1` |
 | Input ring | `clang++ -std=c++20 -O2 tests/input_queue.cpp -o /tmp/iq && /tmp/iq` |
+| Native input delivery, no hardware | `bash tests/native_input.sh` |
+| Bundled Nemotron, clean and mixed | `python3 tests/streaming_asr.py` with eight WAVs and ref.txt in .sdk/test-speech. Set `FLASH_MIX_DB=-30,-20,-10` to include the louder stress case. |
+| Software echo and interruption | `cargo test --manifest-path engine/Cargo.toml --features native --lib residual_playback -- --ignored --nocapture` with the isolated models below. |
+| Conversation controls | `cargo test --manifest-path engine/Cargo.toml --features native --test linked conversation_does -- --ignored --nocapture` with the isolated models below. |
+| Recorded interruptions and pause | `ROUNDS=30 cargo test --release --manifest-path engine/Cargo.toml --features native --test stop_latency -- --ignored --nocapture --test-threads=1` with the exports below |
 
 `ask` prints each step with its time. `FLASH_SKETCH=FILE` writes the drawing lines it sends, so
 `SketchShots` can render them. `FLASH_SHOW_REPLIES=1` prints the planner's raw replies.

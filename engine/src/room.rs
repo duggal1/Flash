@@ -55,7 +55,7 @@ impl Runtime {
     /// Sound the Mac is playing, from the system audio tap. Starts the recogniser when
     /// something is actually playing.
     pub fn sound(self: &Arc<Self>, x: &[f32], rate: i32) {
-        if x.is_empty() || !(8000..=96000).contains(&rate) {
+        if !self.mac_sound.load(Ordering::Acquire) || x.is_empty() || !(8000..=96000).contains(&rate) {
             return;
         }
         let level = (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
@@ -94,6 +94,7 @@ impl Runtime {
                 Err(mpsc::RecvTimeoutError::Timeout) => (vec![], 16000),
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             };
+            if !self.mac_sound.load(Ordering::Acquire) { return Ok(()); }
             let level = if data.is_empty() { 0. } else { (data.iter().map(|s| s * s).sum::<f32>() / data.len() as f32).sqrt() };
             let now = Instant::now();
             if level > FLOOR {
@@ -109,6 +110,7 @@ impl Runtime {
                 || now - start > LONGEST;
             if !data.is_empty() || end {
                 let text = ear.push(&data, rate, end)?;
+                if !self.mac_sound.load(Ordering::Acquire) { return Ok(()); }
                 if let Some(text) = text.filter(|t| !t.trim().is_empty()) {
                     if self.room.captions.load(Ordering::Acquire) {
                         self.emit(0, "caption", json!({"text": text.trim(), "final": end}));
@@ -133,7 +135,7 @@ impl Runtime {
     }
     /// True when the Mac was playing sound at any time since `since`.
     pub(super) fn playing(&self, since: Instant) -> bool {
-        self.room.loud.lock().unwrap().is_some_and(|at| at + Duration::from_millis(300) >= since)
+        self.mac_sound.load(Ordering::Acquire) && self.room.loud.lock().unwrap().is_some_and(|at| at + Duration::from_millis(300) >= since)
     }
     /// What the Mac played from `since` on, waiting a moment for the line in progress.
     pub(super) fn played(&self, since: Instant, wait: bool) -> String {

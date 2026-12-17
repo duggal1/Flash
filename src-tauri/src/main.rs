@@ -174,6 +174,12 @@ pub extern "C" fn flash_mic_allowed() {
     }
 }
 #[no_mangle]
+pub extern "C" fn flash_mic_rebuilt(live: bool, echo: bool) {
+    if let Some(app) = APP.get() {
+        app.capture_rebuilt(live, echo);
+    }
+}
+#[no_mangle]
 pub unsafe extern "C" fn flash_sample(p: *const f32, n: usize, rate: i32) {
     if !p.is_null() && n <= 65536 {
         if let Some(app) = APP.get() {
@@ -255,19 +261,24 @@ async fn settings(
     model: String,
     personality: String,
     autostart: bool,
+    mac_sound: Option<bool>,
 ) -> Result<()> {
+    let mac_sound = mac_sound.unwrap_or(false);
     let saved = json!({"voice":voice,"sensitivity":sensitivity,"speed":speed,"spoken":spoken,"color":color,"motion":motion,
-        "model":model,"personality":personality,"autostart":autostart});
+        "model":model,"personality":personality,"autostart":autostart,"mac_sound":mac_sound});
     state()?.configure(model, personality, autostart)?;
     state()?.settings(&voice, sensitivity, spoken)?;
     call(json!({"cmd":"appearance","color":color,"motion":motion}))?;
     call(json!({"cmd":"speed","value":speed}))?;
+    // Opt-in only. A refusal, such as Screen Recording being off, is shown in settings.
+    let heard = state()?.mac_sound(mac_sound);
     // The next launch reads this before any window exists.
     let path = root().ok_or("No home folder")?.join("preferences.json");
     let part = path.with_extension("part");
     std::fs::write(&part, saved.to_string())
         .and_then(|_| std::fs::rename(part, path))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    heard
 }
 fn allow_capture() {
     *CAPTURE.lock().unwrap() = true;
@@ -276,7 +287,8 @@ fn allow_capture() {
 /// Apply the last saved preferences. Nothing before the first setup has saved any.
 fn preload(app: &Arc<Runtime>, root: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(root.join("preferences.json")).ok()?;
-    let p: Value = serde_json::from_str(&text).ok()?;
+    let mut p: Value = serde_json::from_str(&text).ok()?;
+    if p["model"] == "auto" { p["model"] = json!("haiku"); }
     app.settings(p["voice"].as_str()?, p["sensitivity"].as_u64()?, p["spoken"].as_bool()?).ok()?;
     let (model, style) = (p["model"].as_str()?.into(), p["personality"].as_str()?.into());
     app.configure(model, style, p["autostart"].as_bool()?).ok()?;
@@ -390,6 +402,9 @@ fn main() {
     if let Some(p) = saved {
         let _ = call(json!({"cmd":"appearance","color":p["color"],"motion":p["motion"]}));
         let _ = call(json!({"cmd":"speed","value":p["speed"]}));
+        if p["mac_sound"] == true {
+            let _ = runtime.mac_sound(true);
+        }
         allow_capture();
     }
     #[cfg(feature = "trial")]

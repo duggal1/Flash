@@ -1,0 +1,41 @@
+request,simulated actions,reply words,terminal event
+What is the capital of France?,,6,end
+Scroll down,scroll,0,end
+And a startup I'm just garbage,,0,drop
+What is seven plus twelve?,,5,end
+Scroll up,wheel,0,end
+Thanks for watching and subscribe,,0,drop
+Open Safari,open,0,end
+What color is the sky on a clear day?,,8,end
+What is four times eight?,,5,end
+Scroll down a page,wheel,0,end
+Welcome back to the channel,,0,drop
+How many minutes in two hours?,,8,end
+Open Notes,open,0,end
+Then the thing with the,,0,drop
+What is a palindrome?,,19,end
+Scroll up a page,scroll,0,end
+Open Calculator,open,0,end
+And now a word from our sponsors,,0,drop
+What is the opposite of cold?,,6,end
+Open TextEdit,open,0,end
+Scroll down two pages,wheel,0,end
+What is the capital of Italy?,,6,end
+Like and subscribe for more,,0,drop
+Who wrote Hamlet?,,6,end
+Open Finder,open,0,end
+Scroll up two pages,wheel,0,end
+And I was like you know,,0,drop
+What does CPU stand for?,,15,end
+Open Calendar,open,0,end
+How many seconds in a minute?,,7,end
+"What is larger, twelve or twenty?",,5,end
+Scroll up a little,scroll,0,end
+What is a synonym for quick?,,6,end
+Open Safari and scroll down,open + key,0,end
+Open Notes and scroll up,open + wheel,0,end
+Open Finder and scroll down,open + key,0,end
+Open Calculator and then open Notes,open + open,0,end
+Open TextEdit and type hello,open + type,0,end
+What is the capital of Japan?,,6,end
+What is two cubed?,,4,end

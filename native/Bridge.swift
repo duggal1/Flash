@@ -37,8 +37,7 @@ private final class Desktop: NSObject {
         }) { watchers.append(w) }
         watchers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.stopWatching() })
         _ = hands
-        // The Mac's own sound, so a video is never taken for the person talking.
-        DispatchQueue.global(qos: .utility).async { [room] in _ = room.start() }
+        // The Mac's own sound is heard only after the person turns it on in Settings.
         // With app control on, ask once to control apps through System Events too. macOS keeps the answer.
         if AXIsProcessTrusted() {
             DispatchQueue.global(qos: .utility).async {
@@ -102,6 +101,8 @@ private final class Desktop: NSObject {
             }
             return scene
         case "unwatch": stopWatching(); return true
+        // Stop must never wait for the main thread: speech is silenced on the caller's thread.
+        case "silence": audio.silence(); return true
         case "scroll_here":
             guard let expected = obj["expected"] as? [Int], expected.count == 2 else { return error("Missing scroll window.") }
             return hands.scrollHere(obj["lines"] as? Int ?? 0, pid: expected[0], number: expected[1])
@@ -134,7 +135,15 @@ private final class Desktop: NSObject {
             return done
         case "front": return hands.front(pid_t(obj["pid"] as? Int ?? 0), CGWindowID(obj["window"] as? Int ?? 0))
         case "tile": return hands.tile((obj["windows"] as? [[Int]]) ?? [])
-        case "halt": stopWatching(); hands.halt(); mainThread { hints.clear() }; return true
+        case "halt":
+            hands.halt()
+            DispatchQueue.main.async { [self] in
+                beacon.holding = false
+                beacon.hide()
+                hints.clear()
+            }
+            stopWatching()
+            return true
         case "working":
             let on = obj["on"] as? Bool ?? false
             if !on { stopWatching() }
@@ -164,10 +173,16 @@ private final class Desktop: NSObject {
         case "close": flash_close()
         case "folder": if let path = obj["path"] as? String { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
         case "hide": pill.show(""); beacon.holding = false; beacon.hide(); sketch.clear()
-        case "silence": audio.silence()
         case "record": return audio.record(obj["path"] as? String ?? "")
         case "speed": audio.speed = Float((obj["value"] as? NSNumber)?.doubleValue ?? 100) / 100
         case "mic": return audio.mic(obj["on"] as? Bool ?? false)
+        case "room":
+            // Opt-in only. Off stops the tap at once and releases the system audio device.
+            if obj["on"] as? Bool == true {
+                guard Eyes.allowed else { return ["failure": "Screen & System Audio Recording is off.", "permission": "screen"] }
+                return room.start()
+            }
+            room.stop()
         case "permissions":
             return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "all": Permissions.rest,
                     "drag": Setup.drag, "placed": Setup.placed]
@@ -214,7 +229,7 @@ private final class Desktop: NSObject {
         var result: Object = ["accessibility":AXIsProcessTrusted(),"microphone":permission.rawValue]
         if permission == .authorized {
             let graph = Audio()
-            if let error = graph.mic(true) as? Object {
+            if let error = graph.mic(true) as? Object, error["failure"] != nil {
                 result["failure"] = error["failure"]
             } else {
                 RunLoop.current.run(until: Date().addingTimeInterval(1.5))

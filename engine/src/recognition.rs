@@ -1,6 +1,6 @@
 use super::*;
 
-const NAME: &str = "Moonshine Streaming Medium INT8";
+const NAME: &str = "Nemotron 3.5 ASR Streaming 0.6B";
 
 pub(super) struct Recognition {
     ear: Ear,
@@ -15,7 +15,7 @@ impl Recognition {
             let model = scope.spawn(|| Self::prepare(app));
             app.emit(0, "capture", "preparing");
             app.resume_after_grant();
-            model.join().map_err(|_| "Moonshine startup failed")?
+            model.join().map_err(|_| "Speech recognition failed to start")?
         })
     }
 
@@ -46,16 +46,17 @@ impl Recognition {
     }
 
     fn recover(&mut self, app: &Runtime, error: String) -> Result<()> {
-        // Never dispatch a suffix after losing audio. Restart only Moonshine.
+        // Never dispatch a suffix after losing audio. Restart only the recognizer.
         app.room.decoder.lock().unwrap().take();
         app.emit(0, "partial", "");
-        app.notice(&format!("Moonshine interrupted. Please repeat. {error}"));
+        app.emit(0, "missed", format!("Speech recognition restarted: {error}"));
         *self = Self::open(app, self.folder.clone())?;
         self.failed = true;
         Ok(())
     }
 
-    pub(super) fn boundary(&mut self) {
+    pub(super) fn boundary(&mut self, pending: bool) {
+        self.ear.confirmation(pending);
         self.failed = false;
     }
 
@@ -101,7 +102,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires Moonshine and stop PCM"]
+    #[ignore = "requires Nemotron and stop PCM"]
     fn mic_and_system_audio_stream_independently() {
         let dir = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap()).join("listen");
         let mut mic = Ear::open(&dir).unwrap();
@@ -165,7 +166,7 @@ mod tests {
             .collect();
         for (round, expected) in [None, Some("stop")].into_iter().enumerate() {
             if round == 1 {
-                ears.boundary();
+                ears.boundary(true);
             }
             for chunk in samples.chunks(320) {
                 let text = ears.push(&app, chunk, 16000, false).unwrap();

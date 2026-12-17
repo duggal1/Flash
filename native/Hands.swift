@@ -332,7 +332,7 @@ final class Hands {
     private let show: (CGPoint, String, String) -> Double
     private var left: CGPoint?
     private var last: CGPoint?
-    private let lock = NSLock()
+    private let lock = NSCondition()
     private var halted = false
     private var haltedAt = 0.0
     private var apps = [(name: String, url: URL)]()
@@ -341,8 +341,11 @@ final class Hands {
     /// Flash's own pill and cards are left out of every picture, so they must never take one of
     /// Flash's clicks either. Set while the mouse is Flash's.
     var aside: (Bool) -> Void = { _ in }
-    init(eyes: Eyes, show: @escaping (CGPoint, String, String) -> Double) {
+    private let emit: (CGEvent) -> Void
+    init(eyes: Eyes, emit: @escaping (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) },
+         show: @escaping (CGPoint, String, String) -> Double) {
         self.eyes = eyes
+        self.emit = emit
         self.show = show
         source?.userData = Hands.mark
         // Posting must never freeze the person's own mouse for a moment.
@@ -352,6 +355,7 @@ final class Hands {
     func userInput() {
         lock.lock()
         halted = true
+        lock.broadcast()
         lastUserInput = ProcessInfo.processInfo.systemUptime
         lock.unlock()
     }
@@ -388,14 +392,21 @@ final class Hands {
         }
         return ["sent": true]
     }
-    func halt() { lock.lock(); halted = true; haltedAt = ProcessInfo.processInfo.systemUptime; lock.unlock() }
+    func halt() {
+        lock.lock()
+        halted = true
+        haltedAt = ProcessInfo.processInfo.systemUptime
+        lock.broadcast()
+        lock.unlock()
+    }
     private var stopped: Bool { lock.lock(); defer { lock.unlock() }; return halted }
     private func rest(_ seconds: Double) {
-        let end = ProcessInfo.processInfo.systemUptime + seconds
-        while !stopped {
-            let left = end - ProcessInfo.processInfo.systemUptime
-            if left <= 0 { return }
-            usleep(UInt32(min(left, 0.02) * 1e6))
+        guard seconds > 0 else { return }
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        lock.lock()
+        defer { lock.unlock() }
+        while !halted {
+            if !lock.wait(until: deadline) { break }
         }
     }
 
@@ -500,6 +511,7 @@ final class Hands {
         case "type":
             if let p = caret() { fly(p, "point") }
             guard !stopped, valid() else { return error("Typing cancelled. Read the screen again.") }
+            focus()
             type(words)
         case "key": if let p = caret() { _ = show(p, "point", "") }; return key(words)
         case "hold": return hold(words)
@@ -527,7 +539,7 @@ final class Hands {
         }
         self.left = nil
     }
-    private func fly(_ p: CGPoint, _ shape: String) { rest(show(p, shape, "")) }
+    private func fly(_ p: CGPoint, _ shape: String) { if !stopped { rest(show(p, shape, "")) } }
     /// Where the keys go: the focused field, else the middle of the front window.
     private func caret() -> CGPoint? {
         guard AXIsProcessTrusted(), let app = workingApp() else { return nil }
@@ -550,48 +562,49 @@ final class Hands {
         }
         last = p
         left = p
-        e.post(tap: .cghidEventTap)
+        emit(e)
     }
     private func click(_ p: CGPoint, _ button: CGMouseButton, _ count: Int, _ valid: () -> Bool) -> Bool {
         fly(p, "point")
         if stopped { return false }
         let (down, up): (CGEventType, CGEventType) = button == .right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         post(.mouseMoved, p, button)
-        usleep(12_000)
+        rest(0.012)
         guard !stopped, available(), valid() else { return false }
         for n in 1...count {
             if stopped { return false }
             post(down, p, button, n)
-            usleep(18_000)
+            rest(0.018)
             post(up, p, button, n)
         }
         rest(0.06)
         return true
     }
-    private func drag(_ points: [CGPoint], stroke: Bool = false) {
+    func drag(_ points: [CGPoint], stroke: Bool = false) {
         guard points.count > 1 else { return }
         fly(points[0], "closed")
         if stopped { return }
         post(.mouseMoved, points[0], .left)
         post(.leftMouseDown, points[0], .left, 1)
         // Drag and drop needs a held press first and a moment over the target at the end.
-        usleep(stroke ? 20_000 : 120_000)
+        rest(stroke ? 0.02 : 0.12)
         var from = points[0]
-        for to in points.dropFirst() {
+        path: for to in points.dropFirst() {
             let steps = max(stroke ? 1 : 16, Int(hypot(to.x - from.x, to.y - from.y) / 9))
-            for i in 1...steps where !stopped {
+            for i in 1...steps {
+                if stopped { break path }
                 let t = CGFloat(i) / CGFloat(steps)
                 post(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), .left)
-                usleep(stroke ? 4_000 : 8_000)
+                rest(stroke ? 0.004 : 0.008)
             }
             from = to
         }
         if !stroke {
-            for d in [2.0, -2, 0] where !stopped { post(.leftMouseDragged, CGPoint(x: from.x + d, y: from.y), .left); usleep(50_000) }
+            for d in [2.0, -2, 0] where !stopped { post(.leftMouseDragged, CGPoint(x: from.x + d, y: from.y), .left); rest(0.05) }
         }
         // The button always comes back up, even after a stop.
         post(.leftMouseUp, left ?? from, .left, 1)
-        _ = show(from, "open", "")
+        if !stopped { _ = show(from, "open", "") }
     }
     private func scroll(_ p: CGPoint, _ lines: Int, _ seconds: Double) {
         fly(p, "open")
@@ -602,13 +615,14 @@ final class Hands {
         // Pixels in small steps read as one smooth movement everywhere.
         let frames = max(1, Int(time * 90)), pixels = Double(total) * 40
         var sent = 0.0
-        for i in 1...frames where !stopped {
+        for i in 1...frames {
+            if stopped { break }
             let step = pixels * Double(i) / Double(frames) - sent
             sent += step.rounded()
             if let e = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: sign * Int32(step.rounded()), wheel2: 0, wheel3: 0) {
                 e.location = p
                 e.flags = []
-                e.post(tap: .cghidEventTap)
+                emit(e)
             }
             rest(time / Double(frames))
         }
@@ -627,7 +641,7 @@ final class Hands {
         guard let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
         e.flags = flags
         if repeats { e.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
-        e.post(tap: .cghidEventTap)
+        emit(e)
     }
     /// Characters a US keyboard has, as (key, shift).
     private static let typed: [UInt16: (CGKeyCode, Bool)] = {
@@ -638,21 +652,21 @@ final class Hands {
         m[32] = (49, false)
         return m
     }()
-    private func type(_ words: String) {
-        focus()
+    func type(_ words: String) {
         // Short text goes key by key, with the real key code and the character together, so apps
         // that read keys (calculators, games, terminals) get the same as apps that read text.
         if words.utf16.count <= 200, words.utf16.allSatisfy({ Hands.typed[$0] != nil || $0 == 10 || $0 == 9 }) {
-            for unit in words.utf16 where !stopped {
+            for unit in words.utf16 {
+                if stopped { break }
                 let (code, shift) = unit == 10 ? (36, false) : unit == 9 ? (48, false) : Hands.typed[unit]!
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { continue }
                     var one = [unit]
                     if unit != 10, unit != 9 { e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &one) }
                     e.flags = shift ? .maskShift : []
-                    e.post(tap: .cghidEventTap)
+                    emit(e)
                 }
-                usleep(unit == 10 ? 30_000 : 2_500)
+                rest(unit == 10 ? 0.03 : 0.0025)
             }
             rest(0.04)
             return
@@ -663,7 +677,7 @@ final class Hands {
                 let code: CGKeyCode = units.first == 10 ? 36 : 48
                 units = units.dropFirst()
                 send(code, [], true); send(code, [], false)
-                usleep(30_000)
+                rest(0.03)
                 continue
             }
             var part = Array(units.prefix(16).prefix { $0 != 10 && $0 != 9 })
@@ -675,9 +689,9 @@ final class Hands {
                 e.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
                 // A fresh event can inherit the last shortcut's modifiers.
                 e.flags = []
-                e.post(tap: .cghidEventTap)
+                emit(e)
             }
-            usleep(5_000)
+            rest(0.005)
         }
         rest(0.04)
     }
@@ -695,7 +709,7 @@ final class Hands {
         focus()
         if stopped { return error("stopped") }
         send(code, flags, true)
-        usleep(12_000)
+        rest(0.012)
         send(code, flags, false)
         // A shortcut often opens something that must take the next words.
         rest(flags.contains(.maskCommand) ? 0.14 : 0.04)
@@ -709,7 +723,7 @@ final class Hands {
         let end = ProcessInfo.processInfo.systemUptime + min(max(seconds, 0.05), 60)
         send(code, flags, true)
         while !stopped, ProcessInfo.processInfo.systemUptime < end {
-            usleep(45_000)
+            rest(0.045)
             if !stopped { send(code, flags, true, repeats: true) }
         }
         send(code, flags, false)

@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Callbacks.h"
 #include "InputQueue.hpp"
+#include <atomic>
 #include <memory>
 
 // Ownership and teardown run on the main thread. No Rust, JSON, allocation or
@@ -8,9 +9,14 @@
 static dispatch_queue_t delivery;
 static dispatch_source_t signalSource;
 static std::shared_ptr<InputQueue> current;
+// What the realtime thread may touch. Cleared before teardown, which runs after the unit stops.
+static std::atomic<InputQueue *> live{nullptr};
+static std::atomic<void *> liveSignal{nullptr};
 
 void flash_input_close(void) {
     if (!current) return;
+    live.store(nullptr, std::memory_order_release);
+    liveSignal.store(nullptr, std::memory_order_release);
     current->close();
     dispatch_source_cancel(signalSource);
     dispatch_sync(delivery, ^{});
@@ -18,7 +24,8 @@ void flash_input_close(void) {
     current.reset();
 }
 
-AVAudioSinkNode *flash_input_create(int32_t rate) {
+// Opens the ring and its delivery queue. Returns false when it could not start.
+bool flash_input_open(int32_t rate) {
     flash_input_close();
     if (!delivery)
         delivery = dispatch_queue_create("studio.flash.input",dispatch_queue_attr_make_with_qos_class(
@@ -29,6 +36,24 @@ AVAudioSinkNode *flash_input_create(int32_t rate) {
         queue->drain([rate](const float *pcm, uint32_t n){ flash_sample(pcm,n,rate); });
     });
     dispatch_activate(signal);
+    liveSignal.store((__bridge void *)signal, std::memory_order_release);
+    live.store(queue.get(), std::memory_order_release);
+    return true;
+}
+
+// Called on the realtime audio thread. Lock-free, no allocation.
+void flash_input_push(const float *pcm, uint32_t count, uint32_t stride) {
+    auto queue = live.load(std::memory_order_acquire);
+    auto signal = liveSignal.load(std::memory_order_acquire);
+    if (!queue || !signal || !pcm || !count) return;
+    queue->push(pcm, count, stride);
+    dispatch_source_merge_data((__bridge dispatch_source_t)signal, 1);
+}
+
+AVAudioSinkNode *flash_input_create(int32_t rate) {
+    if (!flash_input_open(rate)) return nil;
+    auto queue = current;
+    auto signal = signalSource;
     return [[AVAudioSinkNode alloc] initWithReceiverBlock:^OSStatus(
             const AudioTimeStamp *, AVAudioFrameCount count, const AudioBufferList *input) {
         if (!input || !input->mNumberBuffers || !count) return noErr;

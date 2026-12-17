@@ -123,7 +123,7 @@ fn preview_streams_the_chosen_voice_and_stops() {
 }
 
 #[test]
-#[ignore = "local Moonshine and recorded Stop fixture"]
+#[ignore = "local Nemotron and recorded Stop fixture"]
 fn bench_voice_input() {
     use std::time::Instant;
 
@@ -177,7 +177,7 @@ fn bench_voice_input() {
 }
 
 #[test]
-#[ignore = "local Moonshine and recorded Stop fixture"]
+#[ignore = "local Nemotron and recorded Stop fixture"]
 fn buffered_audio_cannot_cross_reset_or_rate_change() {
     let root = std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
     let mut ear = Ear::open(&root.join("listen")).unwrap();
@@ -197,5 +197,39 @@ fn buffered_audio_cannot_cross_reset_or_rate_change() {
         }
         assert_eq!(ear.push(&[0.; 512], 48000, false).unwrap(), None);
         assert_eq!(ear.push(&[], 16000, true).unwrap(), None);
+    }
+}
+
+/// Synthesizes directly into a memory buffer. No output device or desktop host.
+#[test]
+#[ignore = "requires Phonon and Nemotron"]
+fn conversation_does_not_trigger_controls() {
+    use flash_engine::control;
+    let root = std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+    let mut ear = Ear::open(&root.join("listen")).unwrap();
+    let mut voice = Voice::open(&root.join("speak/phonon-31m")).unwrap();
+    for speaker in [0, 1] {
+        for phrase in [
+            "The store closes early today.",
+            "I left my coat by the door.",
+            "Has the proposal been approved?",
+            "Where is the nearest station?",
+        ] {
+            let mut samples = vec![0.; 7200];
+            voice.run(phrase, speaker, &mut |block| {
+                samples.extend_from_slice(block);
+                true
+            }).unwrap();
+            samples.extend_from_slice(&[0.; 6000]);
+            for block in samples.chunks(512) {
+                if let Some(text) = ear.push(block, 24000, false).unwrap() {
+                    assert!(!matches!(control::word(&text), Some(control::Word::Stop | control::Word::Hush)),
+                            "Interrupted on {text:?} in {phrase:?}");
+                }
+            }
+            let text = ear.push(&[], 24000, true).unwrap().expect("missing speech");
+            eprintln!("{speaker} {phrase} -> {text}");
+            assert_eq!(control::word(&text), None, "{phrase} became {text}");
+        }
     }
 }

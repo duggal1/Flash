@@ -14,9 +14,18 @@ fetch(){
  fi
  echo "$2  $file" | shasum -a 256 -c -
 }
-sdk=moonshine-voice-macos-arm64
-fetch "$sdk.tar.gz" 809555a4e2c9a6972c0960a4cbf08b95121763ca17bce69f817adaac3b804fd0 "https://github.com/moonshine-ai/moonshine/releases/download/v0.1.6/$sdk.tar.gz"
-tar -xzf "$FLASH_SDK/$sdk.tar.gz" -C "$FLASH_SDK" "$sdk/include/moonshine-c-api.h" "$sdk/lib/libmoonshine.a"
+mkdir -p "$FLASH_SDK"/{lib,include}
+nemo=nemo-speech-0.3.1-macos-aarch64-metal
+fetch ../nemo.tgz 97f776f7dfb2c17c591105b1fab5125908ce7ac235d8d34fe0193e47595df326 "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.1/$nemo.tar.gz"
+(
+ cd "$FLASH_SDK"
+ tar xf ../nemo.tgz "$nemo/include" "$nemo/lib" "$nemo/share"
+ cp -R "$nemo/include/nemo_speech" include/
+ for name in ggml-base.0 ggml-cpu.0 ggml-blas.0 ggml-metal.0 ggml.0 llama-common.0 llama.0 nemo_speech_asr nemo_speech_asr_c.2 nemo_speech_speechlm nemo_speech_text_normalization; do
+   cp -L "$nemo/lib/lib$name.dylib" lib/
+ done
+ ln -sf libnemo_speech_asr_c.2.dylib lib/libnemo_speech_asr_c.dylib
+)
 # One worker streams both Phonon voices. Weights download at runtime.
 CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path speech-worker/Cargo.toml
 cp speech-worker/target/release/flash-voice "$FLASH_SDK/FlashVoice.new"
@@ -38,6 +47,10 @@ mkdir -p "$bundle/Resources/Licenses"
 cp -R docs/licenses/* "$bundle/Resources/Licenses/"
 cp src-tauri/icons/icon.icns "$bundle/Resources/"
 cp node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2 "$bundle/Resources/InstrumentSans.woff2"
+cp -R "$FLASH_SDK/$nemo/share/licenses/nemo-speech" "$bundle/Resources/"
+for f in "$FLASH_SDK"/lib/libggml*.dylib "$FLASH_SDK"/lib/libllama*.dylib "$FLASH_SDK"/lib/libnemo_speech*.dylib; do
+ if [[ ! -L "$f" ]]; then cp "$f" "$bundle/Frameworks/"; fi
+done
 cp src-tauri/Info.plist "$bundle/Info.plist"
 for kv in CFBundleExecutable:Flash CFBundleDisplayName:Flash CFBundleName:Flash CFBundleIdentifier:studio.flash.desktop CFBundlePackageType:APPL CFBundleShortVersionString:0.1.0 CFBundleVersion:1 LSMinimumSystemVersion:14.0 CFBundleIconFile:icon.icns; do
  /usr/libexec/PlistBuddy -c "Add :${kv%%:*} string ${kv#*:}" "$bundle/Info.plist"
@@ -45,6 +58,7 @@ done
 # macOS ties approvals to the signature. One fixed identity keeps them across rebuilds.
 local_identity=$(security find-identity -p codesigning | awk '/"Flash Local Development"/ {print $2; exit}')
 identity="${FLASH_SIGN_IDENTITY:-${local_identity:--}}"
+for f in "$bundle"/Frameworks/*.dylib; do codesign --force --sign "$identity" "$f"; done
 codesign --force --sign "$identity" "$bundle/MacOS/FlashASR"
 codesign --force --sign "$identity" "$bundle/MacOS/FlashVoice"
 codesign --force --sign "$identity" "$release_dir/Flash.app"

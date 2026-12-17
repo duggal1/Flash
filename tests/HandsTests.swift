@@ -11,6 +11,57 @@ func flash_open() {}
 @main struct HandsTests {
     static func main() {
         let eyes = Eyes()
+        // Capture generated events in memory. Never send them to the session.
+        var events = [CGEventType]()
+        var drag: Hands!
+        drag = Hands(eyes: eyes, emit: { event in
+            events.append(event.type)
+            if event.type == .leftMouseDragged { drag.halt() }
+        }) { _, _, _ in 0 }
+        drag.drag([.zero, CGPoint(x: 500, y: 0)])
+        precondition(events == [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp])
+        drag = nil
+
+        for interrupt in [true, false] {
+            let field = NSTextView(frame: CGRect(x: 0, y: 0, width: 420, height: 100))
+            var typing: Hands!
+            var pressed = 0
+            typing = Hands(eyes: eyes, emit: { event in
+                if event.type == .keyUp { pressed -= 1; return }
+                pressed += 1
+                var data = [UniChar](repeating: 0, count: 16), count = 0
+                event.keyboardGetUnicodeString(maxStringLength: 16, actualStringLength: &count, unicodeString: &data)
+                field.insertText(String(decoding: data.prefix(count), as: UTF16.self),
+                                 replacementRange: NSRange(location: field.string.utf16.count, length: 0))
+                if interrupt && field.string == "hello" { typing.halt() }
+            }) { _, _, _ in 0 }
+            typing.type("hello world")
+            typing.type(" and a smile — 🙂")
+            precondition(pressed == 0 && field.string == (interrupt ? "hello" : "hello world and a smile — 🙂"))
+            typing = nil
+        }
+
+        var delays = [Double]()
+        for _ in 0..<20 {
+            let moving = DispatchSemaphore(value: 0)
+            let returned = DispatchSemaphore(value: 0)
+            let flight = Hands(eyes: eyes, emit: { _ in preconditionFailure("Event after halt") }) { _, _, _ in
+                moving.signal()
+                return 5
+            }
+            DispatchQueue.global().async {
+                flight.drag([.zero, CGPoint(x: 50, y: 0)])
+                returned.signal()
+            }
+            precondition(moving.wait(timeout: .now() + 1) == .success)
+            Thread.sleep(forTimeInterval: 0.005)
+            let start = ProcessInfo.processInfo.systemUptime
+            flight.halt()
+            precondition(returned.wait(timeout: .now() + 1) == .success)
+            delays.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        }
+        delays.sort()
+        print("Halt to glide return (ms), median", delays[10], "p95", delays[18], "max", delays[19])
         let hands = Hands(eyes: eyes) { _, _, _ in preconditionFailure("Unexpected cursor") }
         hands.userInput()
         let blocked = hands.act("test", [], "") { preconditionFailure("User input must win before validation") }

@@ -35,6 +35,8 @@ pub(super) struct Live {
     part: bool,
     /// Counts the times its window was moved or resized by the layout.
     moved: u64,
+    /// It handed a step to the person and waits for their words.
+    waiting: bool,
 }
 
 enum End {
@@ -72,12 +74,16 @@ struct Turn {
     /// Something ran whose effect must be seen before the request counts as finished.
     acted: bool,
     key_sent: bool,
-    /// The first reply to their words. The rest of their sentence may still change it.
-    first: bool,
     /// How often its window had moved when this reply's screen was read.
     layout: u64,
     /// Task lines, started when the reply is complete.
     tasks: Vec<String>,
+    /// Something already acted in this request, so this is execution, not conversation.
+    executing: bool,
+    /// Say lines shown but not yet spoken. Spoken at the end only when they answer a question.
+    held: String,
+    /// The person asked for information, so the final result is spoken.
+    informative: bool,
     terminal: Option<Result<End>>,
 }
 /// A reminder. `every` is 0 for once.
@@ -118,25 +124,38 @@ struct View {
     line: String,
     /// The window it shows, as process and window number.
     home: Option<(i64, u64)>,
+    /// A macOS prompt about Flash's own permissions is in front.
+    prompt: bool,
 }
 
 pub(super) fn work(weak: Weak<Runtime>, rx: Receiver<Said>) {
     if let Some(app) = weak.upgrade() {
         app.restore_later();
+        app.resume_suspended();
     }
     'next: while let Ok(said) = rx.recv() {
         let Some(app) = weak.upgrade() else { return };
-        let dropped = || said.stops != app.stops.load(Ordering::Acquire) && !said.saved;
-        // Past `MOST`, a request waits for a place. A stop meanwhile drops it.
-        while app.live.lock().unwrap().len() >= MOST {
+        let dropped = || said.stops != app.stops.load(Ordering::Acquire);
+        // Replies must reach a waiting task even when all six slots are occupied.
+        let mut live = app.live.lock().unwrap();
+        loop {
             if dropped() {
                 continue 'next;
             }
-            thread::sleep(Duration::from_millis(40));
+            if !said.saved {
+                if let Some(waiting) = live.iter().rev().find(|l| l.waiting) {
+                    let _ = waiting.words.send(said.words);
+                    app.changed.notify_all();
+                    continue 'next;
+                }
+            }
+            if live.len() < MOST {
+                break;
+            }
+            live = app.changed.wait(live).unwrap();
         }
-        if !dropped() {
-            app.start(said.words, false);
-        }
+        drop(live);
+        app.start(said.words, false);
     }
 }
 
@@ -176,6 +195,33 @@ fn delay(when: &str, now: u64) -> Option<u64> {
     }
     (digits.is_empty() && (1..=30 * 86400).contains(&total)).then_some(total)
 }
+/// macOS asking about Flash itself: the screen recording or app control prompt, or a privacy
+/// pane. Flash waits for the answer. It never asks the person to report back.
+fn permission_prompt(app: &str, title: &str, items: &[&str]) -> bool {
+    let system = matches!(app, "UserNotificationCenter" | "universalAccessAuthWarn" | "ScreenCaptureKit" | "replayd" | "CoreServicesUIAgent" | "tccd");
+    let text = format!("{title} {}", items.join(" ")).to_lowercase();
+    let about_flash = ["\"flash\" would like to", "flash would like to", "\"flash\" is requesting", "flash is requesting",
+        "flash wants to", "\"flash\" wants to"]
+        .iter()
+        .any(|p| text.contains(p));
+    // A web page quoting such words is not a prompt: only system processes show them.
+    system && (about_flash || text.contains("flash")) || about_flash && text.contains("bypass the system private window picker")
+}
+
+/// Which macOS permission an error is about, if any.
+fn permission_of(error: &str) -> Option<&'static str> {
+    let lower = error.to_lowercase();
+    if lower.contains("app control is off") || lower.contains("accessibility") && lower.contains("off") {
+        Some("access")
+    } else if lower.contains("screen recording is off") || lower.contains("screen & system audio recording is off") {
+        Some("screen")
+    } else if lower.contains("microphone access") {
+        Some("mic")
+    } else {
+        None
+    }
+}
+
 fn unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -229,11 +275,75 @@ impl Runtime {
             line = format!("Nothing changed since the last message. {line}");
         }
         let home = read["pid"].as_i64().zip(read["window"].as_u64()).filter(|(_, w)| *w > 0);
+        let prompt = permission_prompt(&get(&read, "app"), &title, &items);
         let controls = match read.get_mut("controls").map(Value::take) {
             Some(Value::Array(controls)) => controls,
             _ => Vec::new(),
         };
-        Ok(View { major: read["motion"]["major"].as_u64(), controls, image, hash, line, home })
+        Ok(View { major: read["motion"]["major"].as_u64(), controls, image, hash, line, home, prompt })
+    }
+
+    /// Waits until macOS reports `name` allowed. Opens the right pane once, shows what is
+    /// needed on the task card, and returns as soon as it is on. The task then carries on from
+    /// the same step: they never have to say they did it.
+    fn ensure(&self, id: u64, name: &str, request: &str, cancelled: &dyn Fn() -> bool) -> Result<()> {
+        let key = if name == "access" { "access" } else if name == "mic" { "mic" } else { "screen" };
+        // Only an explicit no suspends. A host that cannot tell never blocks the task.
+        let allowed = || self.host.native(json!({"cmd":"permissions"})).map_or(true, |p| p[key] != false);
+        if allowed() {
+            return Ok(());
+        }
+        let label = match key { "access" => "App control", "mic" => "Microphone", _ => "Screen Recording" };
+        self.free(id);
+        self.emit(id, "status", format!("Waiting for {label}"));
+        self.emit(id, "permission", json!({"name": key, "label": label}));
+        self.speak(id, &format!("Turn on {label} for Flash. I'll continue."));
+        // A relaunch for Screen Recording must not lose the request.
+        let _ = std::fs::write(self.root.join("resume.json"), json!({"words": request, "at": unix()}).to_string());
+        let _ = self.host.native(json!({"cmd": if key == "mic" { "microphone" } else { key }}));
+        let asked = Instant::now();
+        while !allowed() {
+            if cancelled() || asked.elapsed() > Duration::from_secs(900) {
+                let _ = std::fs::remove_file(self.root.join("resume.json"));
+                return Err(format!("{label} is still off."));
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        let _ = std::fs::remove_file(self.root.join("resume.json"));
+        // System Settings is in front now. Bring the task's own window back before acting.
+        self.last_hands.store(0, Ordering::Release);
+        self.emit(id, "permission", json!({"name": key, "granted": true}));
+        self.emit(id, "status", "Working");
+        Ok(())
+    }
+
+    /// A macOS prompt about Flash is in front. Wait for the person's click, without a model turn.
+    fn await_prompt(&self, id: u64, cancelled: &dyn Fn() -> bool) {
+        self.free(id);
+        self.emit(id, "status", "Waiting for your answer to macOS");
+        let asked = Instant::now();
+        while !cancelled() && asked.elapsed() < Duration::from_secs(300) {
+            thread::sleep(Duration::from_millis(250));
+            let Ok(read) = self.host.native(json!({"cmd":"read"})) else { continue };
+            let items: Vec<&str> = read["items"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            if !permission_prompt(read["app"].as_str().unwrap_or_default(), read["title"].as_str().unwrap_or_default(), &items) {
+                break;
+            }
+        }
+        self.last_hands.store(0, Ordering::Release);
+        self.emit(id, "status", "Working");
+    }
+
+    /// A request suspended for a permission when macOS relaunched Flash runs again by itself.
+    pub(super) fn resume_suspended(&self) {
+        let path = self.root.join("resume.json");
+        let Ok(text) = std::fs::read_to_string(&path) else { return };
+        let _ = std::fs::remove_file(&path);
+        let Ok(saved) = serde_json::from_str::<Value>(&text) else { return };
+        let fresh = saved["at"].as_u64().is_some_and(|at| unix().saturating_sub(at) < 900);
+        if let (true, Some(words)) = (fresh, saved["words"].as_str()) {
+            self.ask(words.to_owned(), true);
+        }
     }
 
     fn start(self: &Arc<Self>, words: String, part: bool) -> u64 {
@@ -243,7 +353,7 @@ impl Runtime {
         self.jobs.lock().unwrap().insert(id, stop.clone());
         let first = {
             let mut live = self.live.lock().unwrap();
-            live.push(Live { id, title: words.clone(), home: None, words: tx, part, moved: 0 });
+            live.push(Live { id, title: words.clone(), home: None, words: tx, part, moved: 0, waiting: false });
             live.len() == 1
         };
         if first {
@@ -258,6 +368,7 @@ impl Runtime {
             let idle = {
                 let mut live = app.live.lock().unwrap();
                 live.retain(|l| l.id != id);
+                app.changed.notify_all();
                 live.is_empty()
             };
             if idle {
@@ -265,7 +376,10 @@ impl Runtime {
             }
             app.jobs.lock().unwrap().remove(&id);
             if let Some(mind) = mind { app.brain.release(mind); }
-            app.fallback();
+            if stop.load(Ordering::Acquire) {
+                app.emit(id, "end", "Stopped");
+                return;
+            }
             match result {
                 Ok(End::KeySent) => app.emit(id, "end", "Key sent"),
                 Ok(End::Scrolled) => app.emit(id, "end", "Scroll sent"),
@@ -286,9 +400,13 @@ impl Runtime {
 
     /// Waits for the mouse and keyboard, then brings this task's window back if another task
     /// used them since. They are held for one step or one look at a time.
-    fn grab(&self, id: u64) -> Result<()> {
+    pub(super) fn grab(&self, id: u64) -> Result<()> {
         let mut owner = self.hands.lock().unwrap();
-        while *owner != 0 && *owner != id {
+        loop {
+            if self.jobs.lock().unwrap().get(&id).is_some_and(|stop| stop.load(Ordering::Acquire)) {
+                return Err("Stopped".into());
+            }
+            if *owner == 0 || *owner == id { break; }
             owner = self.handed.wait(owner).unwrap();
         }
         *owner = id;
@@ -307,7 +425,7 @@ impl Runtime {
         }
         Ok(())
     }
-    fn free(&self, id: u64) {
+    pub(super) fn free(&self, id: u64) {
         let mut owner = self.hands.lock().unwrap();
         if *owner == id {
             *owner = 0;
@@ -349,6 +467,12 @@ impl Runtime {
         }
         mine
     }
+    fn set_waiting(&self, id: u64, on: bool) {
+        if let Some(me) = self.live.lock().unwrap().iter_mut().find(|l| l.id == id) {
+            me.waiting = on;
+            self.changed.notify_all();
+        }
+    }
     fn moved(&self, id: u64) -> u64 {
         self.live.lock().unwrap().iter().find(|l| l.id == id).map_or(0, |l| l.moved)
     }
@@ -368,6 +492,7 @@ impl Runtime {
         let live = self.live.lock().unwrap();
         let other = live.iter().find(|l| l.id == task).ok_or("that task has already ended")?;
         let _ = other.words.send(words.into());
+        self.changed.notify_all();
         Ok("passed on".into())
     }
 
@@ -394,6 +519,9 @@ impl Runtime {
         let mut reaction = None;
         let mut repaint_until: Option<Instant> = None;
         let mut verify_press = false;
+        // Any action in this request makes every later reply execution.
+        let mut executed = false;
+        let mut recheck = false;
         loop {
             if stopped() {
                 return Ok(End::Stopped);
@@ -421,6 +549,11 @@ impl Runtime {
                 if cancelled() { continue; }
             }
             let feedback_ms = asked.elapsed().as_millis() as u64;
+            // Missing permissions suspend the task here and resume it the moment they are on.
+            self.ensure(id, "access", &request.join(" "), &stopped)?;
+            if wants_picture {
+                self.ensure(id, "screen", &request.join(" "), &stopped)?;
+            }
             // Start a cold CLI while the native Accessibility read is in flight.
             let session = mind.get_or_insert_with(|| self.brain.mind());
             let queued = Instant::now();
@@ -447,6 +580,10 @@ impl Runtime {
             if stopped() {
                 continue;
             }
+            if view.prompt {
+                self.await_prompt(id, &stopped);
+                continue;
+            }
             let unchanged = view.hash == hash && !hash.is_empty();
             if verify_press && same_controls(&view.hash, &hash) {
                 return Err("No visible response to the press. I stopped without pressing again.".into());
@@ -468,7 +605,7 @@ impl Runtime {
             }
             if looks == 0 {
                 message += &format!("\n{}", self.memory());
-                message += "\nFor conversational follow-ups, use the latest relevant exchange above. Answer with say and done. No screen inspection is needed for ordinary conversation.";
+                message += "\nFirst decide whether they are addressing Flash. For a fragment, disconnected clauses, a broadcast or a video line, write only ignore. Do not respond to isolated emotional words in garbled speech. For a clear conversational follow-up use the latest relevant exchange. Answer ordinary questions without looking at the screen.";
             }
             if guide {
                 message += "\nGuide mode. Only point, say, look and done. Explain the next step, never act.";
@@ -483,16 +620,20 @@ impl Runtime {
             if !ran.is_empty() {
                 message += &format!("\nRan:\n{}", ran.join("\n"));
             }
-            if cut {
+            if recheck {
+                message += "\nNo action ran. Recheck the original imperative as a possible direct request. Only ignore it if it really is background speech.";
+            } else if cut {
                 message += "\nTheir new words cut your last reply short. Anything not listed did not run.";
             } else if looks > 0 {
-                message += "\nIf this shows the whole request is finished, say the verified outcome unless already spoken or silence was requested, then done. Otherwise continue.";
+                message += "\nIf this shows the whole request is finished, write done, with one say first only if it answers what they asked. Otherwise continue silently.";
             }
             message += &format!("\n{}", view.line);
             before = std::mem::take(&mut ran);
             looks += 1;
 
-            let mut turn = Turn { major: view.major, window: view.home, guide, controls: view.controls, first: looks == 1, layout, ..Turn::default() };
+            let informative = speech::informative(&request.join(" "));
+            let mut turn = Turn { major: view.major, window: view.home, guide, controls: view.controls, layout,
+                executing: executed, informative, ..Turn::default() };
             let mut line = String::new();
             let mut reply = std::env::var_os("FLASH_SHOW_REPLIES").map(|_| String::new());
             let asked = Instant::now();
@@ -542,6 +683,12 @@ impl Runtime {
                 eprintln!("--- reply {id}.{looks}\n{reply}");
             }
             if stopped() { return Ok(End::Stopped); }
+            // A reply that acted again was progress: shown, never spoken. A reply that only
+            // reports is the result: spoken when they asked for information.
+            if !turn.held.is_empty() && !turn.acted && (turn.informative || !turn.executing) && !speech::canned(&turn.held) {
+                self.speak(id, &turn.held);
+            }
+            executed |= turn.acted || turn.terminal.is_some();
             if let Some(end) = turn.terminal {
                 if let Ok(End::Stopped) = end { return Ok(End::Stopped); }
                 if let Ok(outcome) = &end {
@@ -600,21 +747,28 @@ impl Runtime {
                 if self.others(id).is_empty() {
                     let _ = self.host.native(json!({"cmd":"unwatch"}));
                 }
+                self.set_waiting(id, true);
                 self.emit(id, "waiting", "Your turn");
-                let asked = Instant::now();
-                while !cancelled() && asked.elapsed() < Duration::from_secs(600) {
-                    thread::sleep(Duration::from_millis(40));
-                }
+                let live = self.live.lock().unwrap();
+                let (live, _) = self.changed.wait_timeout_while(live, Duration::from_secs(600), |_| !cancelled()).unwrap();
+                drop(live);
+                self.set_waiting(id, false);
                 if stopped() || pending.borrow().is_empty() {
                     return Ok(End::Stopped);
                 }
                 self.emit(id, "status", "Working");
                 continue;
             }
-            if turn.ignored && ran.is_empty() && looks == 1 {
+            if turn.ignored && ran.is_empty() && !executed {
                 self.free(id);
+                let verb = request[0].split_whitespace().next().unwrap_or_default().to_lowercase();
+                if looks == 1 && matches!(verb.as_str(), "open" | "launch" | "scroll" | "click" | "type" | "switch" | "close") {
+                    recheck = true;
+                    continue;
+                }
                 return Ok(End::Ignored);
             }
+            recheck = false;
             if !(turn.look || turn.unseen) {
                 if !turn.acted && before.iter().any(|s| s.contains("did not work") || s.contains("(not run)")) {
                     return Err("The last step failed. Completion is unverified.".into());
@@ -637,7 +791,6 @@ impl Runtime {
             }
             if idle > 1 {
                 self.free(id);
-                thread::sleep(Duration::from_millis(500));
             }
         }
     }
@@ -675,14 +828,6 @@ impl Runtime {
             turn.ran.push("Blocked in guide mode. Only explain and point.".into());
             return;
         }
-        // They are still talking. The rest of the sentence may change everything.
-        let held = Instant::now();
-        while turn.first && self.talking.load(Ordering::Acquire) && held.elapsed() < Duration::from_secs(6) {
-            if cancelled() {
-                return;
-            }
-            thread::sleep(Duration::from_millis(8));
-        }
         if matches!(step.verb, "badge" | "badges" | "button" | "field" | "wheel") {
             let began = Instant::now();
             turn.terminal = Some(self.access_tool(id, &step, turn, cancelled));
@@ -694,7 +839,15 @@ impl Runtime {
             turn.acted = true;
         }
         let began = Instant::now();
-        let outcome = self.step(id, &step, turn, cancelled);
+        let mut outcome = self.step(id, &step, turn, cancelled);
+        if let Err(why) = &outcome {
+            if let Some(name) = permission_of(why) {
+                let title = self.live.lock().unwrap().iter().find(|l| l.id == id).map(|l| l.title.clone()).unwrap_or_default();
+                if self.ensure(id, name, &title, cancelled).is_ok() && !cancelled() {
+                    outcome = self.step(id, &step, turn, cancelled);
+                }
+            }
+        }
         if turn.acted && matches!(outcome, Ok(Some(_))) {
             turn.dispatched = Some(Instant::now());
         }
@@ -746,7 +899,13 @@ impl Runtime {
             "say" => {
                 turn.said = format!("{} {text}", turn.said).trim().into();
                 self.emit(id, "delta", format!("{text} "));
-                self.speak(id, text);
+                // Conversation is spoken as it streams. During execution, words wait for the
+                // end of the reply and are spoken only if they answer what was asked.
+                if turn.executing || turn.acted || !turn.informative {
+                    turn.held = format!("{} {text}", turn.held).trim().into();
+                } else if !speech::canned(text) {
+                    self.speak(id, text);
+                }
                 return Ok(None);
             }
             "wait" => {
@@ -820,6 +979,10 @@ impl Runtime {
                 return Ok(Some("stopped".into()));
             }
             "code" => return self.code(step.at[0] as usize, text).map(Some),
+            "hear" | "captions" if !self.mac_sound.load(Ordering::Acquire) => {
+                turn.look = true;
+                return Err("hearing the Mac's own sound is off. It is the Hear the Mac switch in Flash settings, Voice tab".into());
+            }
             "hear" => {
                 let seconds = step.at.first().copied().unwrap_or(60.).clamp(5., 120.) as u64;
                 let words = self.transcript(seconds);
@@ -1158,6 +1321,17 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn macos_prompts_about_flash_are_waited_out_not_handed_off() {
+        assert!(permission_prompt("UserNotificationCenter", "", &["text \"Flash\" would like to record this computer's screen and audio", "button \"Allow\""]));
+        assert!(permission_prompt("universalAccessAuthWarn", "", &["text \"Flash.app\" would like to control this computer using accessibility features."]));
+        assert!(permission_prompt("Control Center", "", &["text Flash is requesting to bypass the system private window picker and directly access your screen and audio."]));
+        assert!(!permission_prompt("Google Chrome", "Home / X", &["text Flash would like to thank everyone", "link Flash sale"]));
+        assert!(!permission_prompt("System Settings", "Privacy", &["checkbox Flash"]));
+        assert_eq!(permission_of("App control is off. They must turn on Flash under Accessibility in System Settings."), Some("access"));
+        assert_eq!(permission_of("Screen & System Audio Recording is off."), Some("screen"));
+        assert_eq!(permission_of("that window has closed"), None);
+    }
     #[test]
     fn press_requires_a_unique_exact_target() {
         let button = json!({"x":10,"y":20,"key":"one"});

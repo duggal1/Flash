@@ -7,7 +7,8 @@
 // One hardware producer, one serial consumer. After a gap the whole backlog is dropped and
 // reported as an empty block, so no partial command can pass as a whole one. Input goes on.
 class InputQueue {
-    static constexpr uint32_t capacity = 32768;
+    // 2.7 s at 48 kHz: a stalled consumer never loses audio within that time.
+    static constexpr uint32_t capacity = 131072;
     std::array<float, capacity> pcm{};
     alignas(64) std::atomic<uint32_t> head{0};
     alignas(64) std::atomic<uint32_t> tail{0};
@@ -33,7 +34,7 @@ public:
         auto t = tail.load(std::memory_order_relaxed);
         const auto h = head.load(std::memory_order_acquire);
         while (t != h && active.load(std::memory_order_acquire)) {
-            const auto n = std::min(h-t,capacity-t%capacity);
+            const auto n = std::min({h-t,capacity-t%capacity,4096u});
             consume(pcm.data()+t%capacity,n);
             t += n;
             tail.store(t, std::memory_order_release);

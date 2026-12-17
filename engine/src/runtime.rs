@@ -23,8 +23,8 @@ use std::{
 
 #[path = "agent.rs"]
 mod agent;
-#[path = "pause.rs"]
-mod pause;
+#[path = "local.rs"]
+mod local;
 #[path = "hearing.rs"]
 mod hearing;
 #[path = "recognition.rs"]
@@ -70,18 +70,21 @@ struct Frame {
     len: usize,
     rate: i32,
     generation: u64,
+    stops: u64,
+    gap: bool,
 }
 
 pub struct Runtime {
     host: Arc<dyn Host>,
     root: PathBuf,
     brain: Arc<brain::Brain>,
-    codex: AtomicBool,
     serial: AtomicU64,
 
     inbox: Sender<Said>,
+    actions: Sender<local::Action>,
     stops: AtomicU64,
     /// The requests being worked on now, oldest first.
+    changed: Condvar,
     live: Mutex<Vec<agent::Live>>,
     /// The task using the mouse and keyboard now, 0 for none.
     hands: Mutex<u64>,
@@ -98,19 +101,24 @@ pub struct Runtime {
     dictating: AtomicBool,
     configured: AtomicBool,
     listening_wanted: AtomicBool,
-    /// Words are arriving right now, so the next step waits for the end of the sentence.
-    talking: AtomicBool,
     capture_lock: Mutex<()>,
     mic: AtomicBool,
     /// The pill's pause: the microphone stays open, so listening again is instant, but every
     /// sample is dropped before anything hears it.
     deaf: AtomicBool,
     mic_gen: AtomicU64,
+    /// The echo canceller runs, so Flash's own voice never reaches the recognizer.
+    cancelling: AtomicBool,
+    /// Audio was lost between the device and the recognizer. Shown, never hidden.
+    gap: AtomicBool,
+    /// The person allowed Flash to hear the Mac's own sound.
+    mac_sound: AtomicBool,
     sensitivity: AtomicU64,
     listener: Mutex<Option<SyncSender<Frame>>>,
 
     speaker: Mutex<Option<SyncSender<Phrase>>>,
     spoken: AtomicBool,
+    previewing: AtomicBool,
     voice: AtomicUsize,
     epoch: AtomicU64,
     /// When the speech already queued finishes playing.
@@ -124,14 +132,16 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(host: Arc<dyn Host>, root: PathBuf) -> Arc<Self> {
         let (inbox, rx) = mpsc::channel();
+        let (actions, pending) = mpsc::channel();
         let app = Arc::new(Self {
             host,
             root,
             brain: Arc::default(),
-            codex: AtomicBool::new(false),
             serial: AtomicU64::new(1),
             inbox,
+            actions,
             stops: AtomicU64::new(0),
+            changed: Condvar::new(),
             live: Mutex::default(),
             hands: Mutex::new(0),
             handed: Condvar::new(),
@@ -144,14 +154,17 @@ impl Runtime {
             dictating: AtomicBool::new(false),
             configured: AtomicBool::new(false),
             listening_wanted: AtomicBool::new(true),
-            talking: AtomicBool::new(false),
             capture_lock: Mutex::default(),
             mic: AtomicBool::new(false),
             deaf: AtomicBool::new(false),
             mic_gen: AtomicU64::new(1),
+            cancelling: AtomicBool::new(false),
+            gap: AtomicBool::new(false),
+            mac_sound: AtomicBool::new(false),
             sensitivity: AtomicU64::new(70),
             listener: Mutex::default(),
             speaker: Mutex::default(),
+            previewing: AtomicBool::new(false),
             spoken: AtomicBool::new(true),
             voice: AtomicUsize::new(0),
             epoch: AtomicU64::new(1),
@@ -161,6 +174,8 @@ impl Runtime {
         });
         let weak = Arc::downgrade(&app);
         thread::spawn(move || agent::work(weak, rx));
+        let weak = Arc::downgrade(&app);
+        thread::spawn(move || local::work(weak, pending));
         app
     }
     fn id(&self) -> u64 {
@@ -175,18 +190,22 @@ impl Runtime {
         }
         self.host.emit(event)
     }
+    /// Shown on the pill, never spoken. Speech is for answers, blockers and questions.
     fn notice(&self, text: &str) {
         self.emit(0, "notice", text);
-        self.speak(0, text)
     }
 
     // MARK: Words
 
     pub fn hear(self: &Arc<Self>, text: &str) -> Result<()> {
-        self.heard(text, Instant::now())
+        self.heard(text, Instant::now(), self.stops.load(Ordering::Acquire))
     }
     /// `started` is when the sentence began. Words older than a question never answer it.
-    fn heard(self: &Arc<Self>, text: &str, started: Instant) -> Result<()> {
+    fn heard(self: &Arc<Self>, text: &str, started: Instant, stops: u64) -> Result<()> {
+        if self.stops.load(Ordering::Acquire) != stops {
+            self.emit(0, "ignored", json!({"why":"cancelled before dispatch"}));
+            return Ok(());
+        }
         let text = text.trim();
         if text.is_empty() {
             return Ok(());
@@ -224,7 +243,11 @@ impl Runtime {
             _ if self.dictating.load(Ordering::Acquire) => {
                 self.host.native(json!({"cmd":"act","verb":"type","text":format!("{text} ")}))?;
             }
-            _ => self.ask(text.into(), false),
+            _ => {
+                if !self.local(text, stops)? {
+                    let _ = self.inbox.send(Said { words: text.into(), stops, saved: false });
+                }
+            }
         }
         Ok(())
     }
@@ -255,6 +278,15 @@ impl Runtime {
         let _ = self.host.native(json!({"cmd":"silence"}));
         let mut playback = self.playback.lock().unwrap();
         *playback = playback.map(|end| end.min(Instant::now()));
+        drop(playback);
+        self.end_preview();
+    }
+    fn wake_tasks(&self) {
+        // Synchronize with the predicate check before either wait releases its lock.
+        drop(self.live.lock().unwrap());
+        self.changed.notify_all();
+        drop(self.hands.lock().unwrap());
+        self.handed.notify_all();
     }
     /// Ends the work, never the microphone.
     /// `None` ends everything, `Some` one task.
@@ -263,15 +295,17 @@ impl Runtime {
             if let Some(job) = self.jobs.lock().unwrap().get(&id) {
                 job.store(true, Ordering::Release);
             }
+            self.wake_tasks();
             return;
         }
         self.stops.fetch_add(1, Ordering::AcqRel);
         self.question.lock().unwrap().take();
-        self.hush();
-        let _ = self.host.native(json!({"cmd":"halt"}));
         for job in self.jobs.lock().unwrap().values() {
             job.store(true, Ordering::Release);
         }
+        self.hush();
+        let _ = self.host.native(json!({"cmd":"halt"}));
+        self.wake_tasks();
         self.dictate(false);
         let _ = self.host.native(json!({"cmd":"hide"}));
     }
@@ -283,17 +317,9 @@ impl Runtime {
         thread::spawn(move || {
             let started = Instant::now();
             let result = app.brain.warm();
-            app.fallback();
             let ms = started.elapsed().as_millis() as u64;
             app.emit(0, "brain", json!({"ready":result.is_ok(),"ms":ms,"error":result.err()}));
         });
-    }
-    /// Settings shows which planner answers.
-    fn fallback(&self) {
-        let codex = self.brain.on_codex();
-        if self.codex.swap(codex, Ordering::AcqRel) != codex {
-            self.emit(0, "planner_fallback", if codex { brain::CODEX } else { "" });
-        }
     }
     pub fn configure(self: &Arc<Self>, model: String, personality: String, autostart: bool) -> Result<()> {
         self.brain.configure(&model, &personality)?;
@@ -301,6 +327,20 @@ impl Runtime {
             self.listening_wanted.store(autostart, Ordering::Release)
         }
         Ok(())
+    }
+    /// Hearing the Mac's own sound is opt-in. Off releases the system audio tap at once.
+    pub fn mac_sound(&self, on: bool) -> Result<()> {
+        if self.mac_sound.swap(on, Ordering::AcqRel) == on {
+            return Ok(());
+        }
+        let result = self.host.native(json!({"cmd":"room","on":on})).map(|_| ());
+        if result.is_err() {
+            self.mac_sound.store(false, Ordering::Release);
+        }
+        if !on {
+            self.room.captions.store(false, Ordering::Release);
+        }
+        result
     }
     pub fn settings(&self, voice: &str, sensitivity: u64, spoken: bool) -> Result<()> {
         let voice = voice_index(voice).ok_or("Unknown voice")?;
@@ -360,7 +400,6 @@ impl Runtime {
         if self.mic.load(Ordering::Acquire) {
             let deaf = !self.deaf.load(Ordering::Acquire);
             self.deaf.store(deaf, Ordering::Release);
-            self.talking.store(false, Ordering::Release);
             if deaf {
                 self.question.lock().unwrap().take();
                 self.emit(0, "partial", "");
@@ -392,19 +431,36 @@ impl Runtime {
         }
         self.mic.store(false, Ordering::Release);
         self.mic_gen.fetch_add(1, Ordering::AcqRel);
-        self.talking.store(false, Ordering::Release);
         let opened = self.host.native(json!({"cmd":"mic","on":on}));
         // While macOS asks for permission, nothing is open and nothing has failed.
         let live = on && opened.as_ref().is_ok_and(|r| r["waiting"] != true);
+        let echo = opened.as_ref().is_ok_and(|r| r["echo"] == true);
+        self.cancelling.store(live && echo, Ordering::Release);
+        if live {
+            self.emit(0, "echo", echo);
+        }
         self.mic.store(live, Ordering::Release);
         self.emit(0, "mic", live);
         opened.map(|_| ())
     }
+    pub fn capture_rebuilt(&self, live: bool, echo: bool) {
+        if !self.listening_wanted.load(Ordering::Acquire) { return; }
+        self.cancelling.store(live && echo, Ordering::Release);
+        let was_live = self.mic.swap(live, Ordering::AcqRel);
+        if !live && was_live {
+            self.emit(0, "missed", "Microphone disconnected. Retrying.");
+        }
+        if live {
+            self.gap.store(true, Ordering::Release);
+            self.emit(0, "echo", echo);
+        }
+        self.emit(0, "mic", self.hearing());
+    }
     pub fn audio(&self, x: &[f32], rate: i32) {
         let generation = self.mic_gen.load(Ordering::Acquire);
         if x.is_empty() {
-            // The device dropped a block. Whatever was being said is incomplete.
-            self.mic_gen.fetch_add(1, Ordering::AcqRel);
+            // Attach the gap to the first subsequent frame, after the queued prefix.
+            self.gap.store(true, Ordering::Release);
             return;
         }
         if self.hearing() && (8000..=96000).contains(&rate) {
@@ -417,14 +473,20 @@ impl Runtime {
                             len: samples.len(),
                             rate,
                             generation,
+                            stops: self.stops.load(Ordering::Acquire),
+                            gap: self.gap.swap(false, Ordering::AcqRel),
                         };
                         frame.data[..frame.len].copy_from_slice(samples);
                         if tx.try_send(frame).is_err() {
-                            self.mic_gen.fetch_add(1, Ordering::AcqRel);
+                            self.gap.store(true, Ordering::Release);
                             break;
                         }
                     }
+                } else {
+                    self.gap.store(true, Ordering::Release);
                 }
+            } else {
+                self.gap.store(true, Ordering::Release);
             }
         }
     }

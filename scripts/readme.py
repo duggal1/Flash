@@ -126,7 +126,7 @@ def architecture():
     start("Local speech, command routing, desktop control and optional remote planning", 404)
     box(24, 24, 912, 205, 24, "#fff")
     text(52, 67, "On your Mac", 24)
-    for i, (title, detail) in enumerate([("Listen", "Moonshine INT8"), ("Route", "Rust engine"),
+    for i, (title, detail) in enumerate([("Listen", "Nemotron ASR"), ("Route", "Rust engine"),
                                         ("Act", "Accessibility"), ("Reply", "Phonon 31M")]):
         x = 139 + 226*i
         text(x, 144, title, 28, True, spacing=-.045)

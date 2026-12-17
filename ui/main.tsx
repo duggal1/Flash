@@ -49,10 +49,10 @@ function paint(t: Theme) {
   const style = document.documentElement.style
   for (const key of ['hi', 'live', 'lo'] as const) style.setProperty(`--${key}`, themes[t][key])
 }
-const defaults = { motion: 1, sensitivity: 70, speed: 100, spoken: true, autostart: true }
-type Planner = 'auto' | 'haiku' | 'gpt-6.1-terra'
+const defaults = { motion: 1, sensitivity: 70, speed: 100, spoken: true, autostart: true, macSound: false }
+type Planner = 'haiku' | 'gpt-6.1-terra'
 function planner(value: unknown): Planner {
-  return value === 'haiku' || value === 'gpt-6.1-terra' ? value : 'auto'
+  return value === 'haiku' || value === 'gpt-6.1-terra' ? value : 'haiku'
 }
 const voices = { zoey: 'Zoey', harper: 'Harper' }
 type Voice = keyof typeof voices
@@ -67,6 +67,20 @@ type Stage = 'hello' | 'move' | 'mic' | 'access' | 'screen' | 'all' | 'try'
 const stageNames: Stage[] = ['hello', 'move', 'mic', 'access', 'screen', 'all', 'try']
 const stageOf = (v: unknown): Stage | null => (stageNames.includes(v as Stage) ? (v as Stage) : null)
 type Model = { ready?: boolean; downloading?: boolean; done?: number; total?: number; error?: string }
+// Settings are split so nothing scrolls or clips at the fixed window size.
+const tabs = [
+  { id: 'general', name: 'General' },
+  { id: 'voice', name: 'Voice' },
+  { id: 'permissions', name: 'Permissions' },
+] as const
+type Tab = (typeof tabs)[number]['id']
+const tabOf = (v: unknown): Tab => (tabs.some((t) => t.id === v) ? (v as Tab) : 'general')
+const speeds = [
+  { id: '80', name: 'Slower' },
+  { id: '100', name: 'Normal' },
+  { id: '125', name: 'Faster' },
+  { id: '150', name: 'Fastest' },
+]
 
 const read = (key: string) => {
   try {
@@ -86,6 +100,7 @@ function load(): Prefs {
     voice: speaker('voice' in saved ? saved.voice : undefined),
     spoken: 'spoken' in saved && typeof saved.spoken === 'boolean' ? saved.spoken : defaults.spoken,
     autostart: 'autostart' in saved && typeof saved.autostart === 'boolean' ? saved.autostart : defaults.autostart,
+    macSound: 'macSound' in saved && typeof saved.macSound === 'boolean' ? saved.macSound : defaults.macSound,
     motion: 'motion' in saved && typeof saved.motion === 'number' && cursorSpeeds.some((s) => s.duration === saved.motion)
       ? saved.motion : defaults.motion,
     speed: 'speed' in saved && typeof saved.speed === 'number' && saved.speed >= 60 && saved.speed <= 200 ? saved.speed : defaults.speed,
@@ -105,7 +120,6 @@ const preview = new URLSearchParams(native ? '' : location.search)
 function App() {
   const [prefs, setPrefs] = useState(() => ({ ...load(), ...(preview.has('theme') && { theme: theme(preview.get('theme')) }) }))
   useEffect(() => paint(prefs.theme), [prefs.theme])
-  const [fallback, setFallback] = useState(false)
   const [access, setAccess] = useState<Access>({
     mic: preview.has('allowed'), access: preview.has('allowed'), screen: preview.has('allowed'), all: preview.has('allowed'),
     drag: !preview.has('plus'), placed: !preview.has('downloaded'),
@@ -121,6 +135,9 @@ function App() {
   const [playing, setPlaying] = useState('')
   const [visible, setVisible] = useState(!native)
   const [mic, setMic] = useState(preview.has('allowed'))
+  const [echo, setEcho] = useState<boolean | null>(native ? null : true)
+  const [tab, setTab] = useState<Tab>(() => tabOf(preview.get('tab') ?? read('flash.tab')))
+  useEffect(() => localStorage.setItem('flash.tab', JSON.stringify(tab)), [tab])
   const [history, setHistory] = useState<string[] | null>(null)
   const [heard, setHeard] = useState(false)
   const [project, setProject] = useState('')
@@ -146,8 +163,10 @@ function App() {
           else if (kind === 'brain') setBrain(value as Brain)
           else if (kind === 'preview') setPlaying(String(value))
           else if (kind === 'mic') setMic(!!value)
+          else if (kind === 'echo') setEcho(!!value)
           else if (kind === 'voice_setting' && value && typeof value === 'object') {
             if ('autostart' in value && typeof value.autostart === 'boolean') set({ autostart: value.autostart })
+            if ('macSound' in value && typeof value.macSound === 'boolean') set({ macSound: value.macSound })
             if ('theme' in value) set({ theme: theme(value.theme) })
             if ('mood' in value) set({ mood: mood(value.mood) })
             if ('spoken' in value && typeof value.spoken === 'boolean') set({ spoken: value.spoken })
@@ -157,7 +176,6 @@ function App() {
               set({ sensitivity: value.sensitivity })
             }
           }
-          else if (kind === 'planner_fallback') setFallback(value === 'gpt-6.1-terra')
           else if (kind === 'project') setProject(String(value))
           else if (kind === 'error' && !id) setError(String(value))
         }),
@@ -251,10 +269,10 @@ function App() {
     } as Record<Stage, [string, string, string, (() => void) | undefined, (() => void) | undefined, React.ReactNode]>)[stage]
     const waiting = act === listenNow && !guided && !!hearing.downloading
     // What thinks for Flash, and whether it can yet. Downloads come first: nothing hears without them.
-    const thinker = prefs.model === 'gpt-6.1-terra' || fallback ? 'Codex' : 'Claude Code'
+    const thinker = prefs.model === 'gpt-6.1-terra' ? 'Codex' : 'Claude Code'
     const [tone, status] = share >= 0
       ? ['wait', `Getting hearing ready · ${share}%`]
-      : brain?.ready || fallback ? ['ok', `${thinker} is ready`]
+      : brain?.ready ? ['ok', `${thinker} is ready`]
       : brain?.error ? ['bad', /install/i.test(brain.error) ? `Install ${thinker} to start` : /log ?in|auth/i.test(brain.error) ? `Sign in to ${thinker} to start` : brain.error]
       : ['wait', `Waking ${thinker}`]
     const at = stages.indexOf(stage)
@@ -284,16 +302,22 @@ function App() {
     )
   }
 
-  const toggle = (label: string, on: boolean, change: () => void) => (
+  const toggle = (label: string, on: boolean, change: () => void, hint?: string) => (
     <div className="row">
-      <span>{label}</span>
+      <span className="label">
+        {label}
+        {hint && <small className="hint">{hint}</small>}
+      </span>
       <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={change} />
     </div>
   )
-  const permission = (label: string, on: boolean, stage: Stage) => (
+  const permission = (label: string, hint: string, on: boolean, stage: Stage) => (
     <div className="row">
-      <span>{label}</span>
-      {on ? <small>Allowed</small> : <button className="btn" onClick={() => guide(stage)}>Allow</button>}
+      <span className="label">
+        {label}
+        <small className="hint">{hint}</small>
+      </span>
+      {on ? <small className="granted"><i aria-hidden="true" />Allowed</small> : <button className="btn" onClick={() => guide(stage)}>Allow</button>}
     </div>
   )
   const point = (e: React.PointerEvent) => {
@@ -308,7 +332,7 @@ function App() {
           <span>Last 24 hours</span>
           <button className="btn" onClick={() => setHistory(null)}>Back</button>
         </div>
-        <section aria-label="Session history" style={{ overflowY: 'auto', overflowWrap: 'anywhere' }}>
+        <section aria-label="Session history" className="history">
           {history.length === 0 ? <p>No journal entries yet.</p> : history.map((entry, i) => <p key={i}>{entry}</p>)}
         </section>
       </main>
@@ -322,111 +346,147 @@ function App() {
     total: sum('total'),
     text: `Downloading ${moving.length > 1 ? 'voice and hearing' : moving[0] === speech ? 'voice' : 'hearing'} · ${Math.floor((sum('done') / sum('total')) * 100)}%`,
   }
-  return (
-    <main className="glass">
-        <div className="glass-light" aria-hidden="true" />
-      <div className="settings-scroll">
-        <div className="pane">
-          <div className="row">
-            <span>Planner</span>
-            <Select
-              label="Planner"
-              value={prefs.model}
-              onChange={(id) => set({ model: planner(id) })}
-              options={[
-                { id: 'auto', name: fallback ? 'Auto · Codex' : 'Auto · Claude first' },
-                { id: 'haiku', name: 'Claude Code' },
-                { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
-              ]}
-            />
-          </div>
-          <div className="row">
-            <span>Theme</span>
-            <Select
-              label="Theme"
-              value={prefs.theme}
-              onChange={(id) => set({ theme: theme(id) })}
-              options={Object.entries(themes).map(([id, t]) => ({ id, name: t.name, swatch: t.live }))}
-            />
-          </div>
-          <div className="row">
-            <span>Cursor speed</span>
-            <Select
-              label="Cursor speed"
-              value={cursorSpeeds.find((s) => s.duration === prefs.motion)?.id ?? 'normal'}
-              onChange={(id) => set({ motion: cursorDuration(id) })}
-              options={cursorSpeeds}
-            />
-          </div>
-          <div className="row">
-            <span>Personality</span>
-            <Select label="Personality" value={prefs.mood} onChange={(id) => set({ mood: mood(id) })} options={Object.entries(moods).map(([id, m]) => ({ id, name: m.name }))} />
-          </div>
-          <textarea
-            className="say"
-            aria-label="Your instructions for Flash"
-            placeholder="Your instructions: call me Sam, keep it short, always use Chrome…"
-            maxLength={1500}
-            value={prefs.instructions}
-            onChange={(event) => set({ instructions: event.currentTarget.value })}
-          />
-          {toggle('Listen on launch', prefs.autostart, () => set({ autostart: !prefs.autostart }))}
-          {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }))}
-          <div className="row">
-            <span>Voice</span>
-            <div className="pick">
-              <Select label="Voice" width={112} value={prefs.voice} onChange={(id) => set({ voice: speaker(id) })} options={Object.entries(voices).map(([id, name]) => ({ id, name }))} />
-              <button
-                className="btn"
-                disabled={!speech.ready}
-                aria-label={playing ? 'Stop preview' : `Preview ${voices[prefs.voice]}`}
-                onClick={() => go(() => invoke('preview_voice', { voice: playing ? '' : prefs.voice }))}
-              >
-                {playing ? 'Stop' : 'Preview'}
-              </button>
-            </div>
-          </div>
-          <div className="row">
-            <span>Sensitivity</span>
-            <div
-              className="slider"
-              role="slider"
-              tabIndex={0}
-              aria-label="Microphone sensitivity"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={prefs.sensitivity}
-              style={{ '--p': prefs.sensitivity / 100 } as React.CSSProperties}
-              onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), point(e))}
-              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && point(e)}
-              onKeyDown={(e) => {
-                const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]
-                if (!by) return
-                e.preventDefault()
-                set({ sensitivity: Math.min(100, Math.max(0, prefs.sensitivity + by * (e.shiftKey ? 10 : 2))) })
-              }}
-            >
-              <i aria-hidden="true" />
-            </div>
-          </div>
-        </div>
-        <div className="pane">
-          {permission('Microphone', access.mic, 'mic')}
-          {permission('App control', access.access, 'access')}
-          {permission('Screen', access.screen, 'screen')}
-          {permission('Everything else', !!access.all, 'all')}
-          <div className="row">
-            <span>Memory</span>
-            <button className="btn" onClick={() => native ? go(() => action<string[]>('history'), setHistory) : setHistory([])}>History</button>
-            <button className="btn" onClick={() => go(() => action('memory'))}>Open</button>
-          </div>
-          <div className="row">
-            <span>Code folder</span>
-            {project && <small style={{ flex: 1, textAlign: 'right' }}>{project.split('/').pop()}</small>}
-            <button className="btn" onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
-          </div>
+  const missing = [access.mic, access.access, access.screen, !!access.all].filter((on) => !on).length
+  const general = (
+    <>
+      <div className="row">
+        <span>Planner</span>
+        <Select
+          label="Planner"
+          value={prefs.model}
+          onChange={(id) => set({ model: planner(id) })}
+          options={[
+            { id: 'haiku', name: 'Claude Code' },
+            { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
+          ]}
+        />
+      </div>
+      <div className="row">
+        <span>Theme</span>
+        <Select label="Theme" value={prefs.theme} onChange={(id) => set({ theme: theme(id) })}
+          options={Object.entries(themes).map(([id, t]) => ({ id, name: t.name, swatch: t.live }))} />
+      </div>
+      <div className="row">
+        <span>Cursor speed</span>
+        <Select label="Cursor speed" value={cursorSpeeds.find((s) => s.duration === prefs.motion)?.id ?? 'normal'}
+          onChange={(id) => set({ motion: cursorDuration(id) })} options={cursorSpeeds} />
+      </div>
+      <div className="row">
+        <span>Personality</span>
+        <Select label="Personality" value={prefs.mood} onChange={(id) => set({ mood: mood(id) })} options={Object.entries(moods).map(([id, m]) => ({ id, name: m.name }))} />
+      </div>
+      <textarea
+        className="say"
+        aria-label="Your instructions for Flash"
+        placeholder="Your instructions: call me Sam, always use Chrome…"
+        maxLength={1500}
+        value={prefs.instructions}
+        onChange={(event) => set({ instructions: event.currentTarget.value })}
+      />
+      {toggle('Listen on launch', prefs.autostart, () => set({ autostart: !prefs.autostart }))}
+      <div className="row">
+        <span>Memory</span>
+        <div className="pick">
+          <button className="btn" onClick={() => native ? go(() => action<string[]>('history'), setHistory) : setHistory([])}>History</button>
+          <button className="btn" onClick={() => go(() => action('memory'))}>Open</button>
         </div>
       </div>
+      <div className="row">
+        <span>Code folder</span>
+        <div className="pick">
+          {project && <small className="folder-name">{project.split('/').pop()}</small>}
+          <button className="btn" onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
+        </div>
+      </div>
+    </>
+  )
+  const voice = (
+    <>
+      {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }), 'Answers aloud. Work stays quiet.')}
+      <div className="row">
+        <span>Voice</span>
+        <div className="pick">
+          <Select label="Voice" width={112} value={prefs.voice} onChange={(id) => set({ voice: speaker(id) })} options={Object.entries(voices).map(([id, name]) => ({ id, name }))} />
+          <button
+            className="btn"
+            disabled={!speech.ready}
+            aria-label={playing ? 'Stop preview' : `Preview ${voices[prefs.voice]}`}
+            onClick={() => go(() => invoke('preview_voice', { voice: playing ? '' : prefs.voice }))}
+          >
+            {playing ? 'Stop' : 'Preview'}
+          </button>
+        </div>
+      </div>
+      <div className="row">
+        <span>Speaking speed</span>
+        <Select label="Speaking speed" value={String(speeds.find((s) => Number(s.id) === prefs.speed)?.id ?? '100')}
+          onChange={(id) => set({ speed: Number(id) })} options={speeds} />
+      </div>
+      <div className="row">
+        <span className="label">
+          Sensitivity
+          <small className="hint">Lower ignores more room noise.</small>
+        </span>
+        <div
+          className="slider"
+          role="slider"
+          tabIndex={0}
+          aria-label="Microphone sensitivity"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={prefs.sensitivity}
+          style={{ '--p': prefs.sensitivity / 100 } as React.CSSProperties}
+          onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), point(e))}
+          onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && point(e)}
+          onKeyDown={(e) => {
+            const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]
+            if (!by) return
+            e.preventDefault()
+            set({ sensitivity: Math.min(100, Math.max(0, prefs.sensitivity + by * (e.shiftKey ? 10 : 2))) })
+          }}
+        >
+          <i aria-hidden="true" />
+        </div>
+      </div>
+      {toggle('Hear the Mac', prefs.macSound, () => set({ macSound: !prefs.macSound }), 'Enable system audio for captions and playback detection.')}
+      <p className={`state ${echo === false ? 'bad' : echo ? 'ok' : 'wait'}`} role="status">
+        <i aria-hidden="true" />
+        {echo === null ? 'Microphone starting' : echo ? 'Echo cancellation and noise suppression on' : 'Echo cancellation unavailable on this device'}
+      </p>
+    </>
+  )
+  const permissions = (
+    <>
+      {permission('Microphone', 'Hears you, on this Mac.', access.mic, 'mic')}
+      {permission('App control', 'Clicks and types for you.', access.access, 'access')}
+      {permission('Screen', 'Sees what it works on.', access.screen, 'screen')}
+      {permission('Everything else', 'Calendars, contacts, files.', !!access.all, 'all')}
+      <p className="note">When a task needs a permission it waits, then carries on by itself the moment you allow it.</p>
+    </>
+  )
+  return (
+    <main className="glass">
+      <div className="glass-light" aria-hidden="true" />
+      <div className="tabs" role="tablist" aria-label="Settings" style={{ '--i': tabs.findIndex((t) => t.id === tab) } as React.CSSProperties}>
+        <i className="knob" aria-hidden="true" />
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel" tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => {
+              const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+              if (!by) return
+              const next = tabs[(tabs.findIndex((x) => x.id === tab) + by + tabs.length) % tabs.length]
+              setTab(next.id)
+              document.getElementById(`tab-${next.id}`)?.focus()
+            }}>
+            {t.name}
+            {t.id === 'permissions' && missing > 0 && <b className="badge" aria-label={`${missing} not allowed`}>{missing}</b>}
+          </button>
+        ))}
+      </div>
+      <section className="panel" id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
+        {tab === 'general' ? general : tab === 'voice' ? voice : permissions}
+      </section>
       <div className="foot">
         {error || !loading ? <span className="fault" role="alert">{error || speech.error || hearing.error}</span> : (
           <div className="load">

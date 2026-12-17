@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 mod metal;
 use std::sync::{Arc, Mutex};
 
+/// One lane of the resident Nemotron worker. Every block goes to the model the moment it
+/// arrives: the model streams cache-aware 320 ms chunks and keeps its own lookahead.
 pub struct Ear {
     worker: Arc<Mutex<metal::Worker>>,
     lane: u32,
-    pending: Vec<f32>,
     rate: i32,
 }
 
@@ -16,7 +17,6 @@ impl Ear {
         Ok(Self {
             worker: Arc::new(Mutex::new(metal::Worker::spawn("FlashASR", &[dir])?)),
             lane: 0,
-            pending: Vec::new(),
             rate: 0,
         })
     }
@@ -25,16 +25,20 @@ impl Ear {
         Self {
             worker: self.worker.clone(),
             lane: 1,
-            pending: Vec::new(),
             rate: 0,
         }
     }
+    /// Only switch streams before the first sample of a new utterance.
+    pub(crate) fn confirmation(&mut self, pending: bool) {
+        debug_assert_eq!(self.rate, 0);
+        self.lane = if pending { 2 } else { 0 };
+    }
+
     #[cfg(test)]
     pub(crate) fn terminate_worker(&mut self) {
         self.worker.lock().unwrap().terminate();
     }
     pub fn reset(&mut self) -> Result<()> {
-        self.pending.clear();
         self.rate = 0;
         self.worker.lock().unwrap().reset(self.lane)
     }
@@ -52,20 +56,7 @@ impl Ear {
             rate
         };
         self.rate = if end { 0 } else { rate };
-        // Match the partial transcript interval in native/moonshine.cpp.
-        // A final block always goes through immediately, even for a short word.
-        if !end && self.pending.len() + x.len() < rate as usize * 640 / 1000 {
-            self.pending.extend_from_slice(x);
-            return Ok(None);
-        }
-        let mut worker = self.worker.lock().unwrap();
-        if self.pending.is_empty() {
-            return worker.push(self.lane, x, rate, end);
-        }
-        self.pending.extend_from_slice(x);
-        let result = worker.push(self.lane, &self.pending, rate, end);
-        self.pending.clear();
-        result
+        self.worker.lock().unwrap().push(self.lane, x, rate, end)
     }
 }
 /// Names the resident worker loads, in wire order. The first is the default.

@@ -29,3 +29,7 @@ required-features=["native"]
 [[example]]
 name="listen_back"
 required-features=["native"]
+
+# Verify the full model checksum at startup even in debug builds.
+[profile.dev.package.sha2]
+opt-level = 3

@@ -5,14 +5,11 @@ fn main() {
     }
     let root =
         std::path::PathBuf::from(std::env::var_os("FLASH_SDK").expect("Run scripts/mac.sh sdk"));
-    let sdk = root.join("moonshine-voice-macos-arm64");
-    let library = sdk.join("lib/libmoonshine.a");
     println!("cargo:rerun-if-changed=../native/decoder.hpp");
-    println!("cargo:rerun-if-changed=../native/moonshine.cpp");
-    println!("cargo:rerun-if-changed={}", library.display());
+    println!("cargo:rerun-if-changed=../native/nemotron.cpp");
     println!(
         "cargo:rerun-if-changed={}",
-        sdk.join("include/moonshine-c-api.h").display()
+        root.join("include/nemo_speech/asr.h").display()
     );
     let helper = root.join("FlashASR");
     let output = helper.with_extension(std::process::id().to_string());
@@ -21,30 +18,22 @@ fn main() {
             "-std=c++20",
             "-O3",
             "-DNDEBUG",
+            "-fvisibility=hidden",
             "-mmacosx-version-min=14.0",
+            "../native/nemotron.cpp",
             "-I",
         ])
-        .arg(sdk.join("include"))
-        .arg("../native/moonshine.cpp")
-        .arg(library)
-        .args([
-            "-framework",
-            "Accelerate",
-            "-framework",
-            "Foundation",
-            "-framework",
-            "CoreML",
-            "-framework",
-            "CoreAudio",
-            "-framework",
-            "AudioToolbox",
-            "-lz",
-            "-Wl,-dead_strip",
-            "-o",
-        ])
+        .arg(root.join("include"))
+        .arg("-L")
+        .arg(root.join("lib"))
+        .arg("-lnemo_speech_asr_c")
+        // The bundle carries the dylibs. Workspace runs find them in the SDK.
+        .arg("-Wl,-rpath,@executable_path/../Frameworks")
+        .arg(format!("-Wl,-rpath,{}", root.join("lib").display()))
+        .arg("-o")
         .arg(&output)
         .status()
-        .expect("Compile Moonshine worker");
-    assert!(status.success(), "Moonshine worker compilation failed");
+        .expect("Compile Nemotron worker");
+    assert!(status.success(), "Nemotron worker compilation failed");
     std::fs::rename(output, helper).expect("Install decoder worker");
 }

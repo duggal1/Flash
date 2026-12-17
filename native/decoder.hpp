@@ -25,9 +25,9 @@ int serve(Ear *ear, Reset reset, Push push) {
     if (!got && feof(stdin)) return 0;
     if (got != sizeof(header)) return 4;
     auto [n, rate, command] = header;
-    // Low bits select push, finish or reset. Bit 2 isolates system audio from the mic.
+    // Low bits select push, finish or reset. Lanes are commands, system audio, and confirmation.
     const unsigned lane = command >> 2, op = command & 3;
-    if (n > pcm.size() || rate < 8000 || rate > 96000 || lane > 1 || op > 2 ||
+    if (n > pcm.size() || rate < 8000 || rate > 96000 || lane > 2 || op > 2 ||
         (op == 2 && n) || fread(pcm.data(), sizeof(float), n, stdin) != n)
       return 5;
     alarm(cold ? 90 : 10);

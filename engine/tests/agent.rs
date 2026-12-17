@@ -34,6 +34,8 @@ for raw in sys.stdin:
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
+    elif "hold this task" in head: reply = "wait 15\ndone"
+    elif "open notes and scroll up" in head: reply = "wheel 8" if "Recheck the original imperative" in said else "ignore"
     elif "tell me what" in head: reply = "say That describes an action.\ndone"
     elif "bad badge" in head: reply = "badge 7.5\ntype unsafe"
     elif "explain architecture" in head: reply = "say Architecture is how the parts fit together.\ndone"
@@ -52,7 +54,7 @@ for raw in sys.stdin:
     elif "outdated coordinates" in head and "New request" in head: reply = "click 23 23\ntype unsafe"
     elif "stale button" in head and "New request" in head: reply = "click 41 41\ntype unsafe"
     elif "what color" in said: reply = "say Blue.\ndone" if len(parts) > 1 else "look"
-    elif "is finished, say the verified outcome" in said: reply = "done"
+    elif "is finished, write done" in said: reply = "done"
     elif "now yellow" in said: reply = "click 30 30\ndone"
     elif "wait for me" in said:
         text("click 5 5\n")
@@ -82,6 +84,9 @@ impl Host for Desk {
     }
     fn native(&self, c: Value) -> Result<Value> {
         match c["cmd"].as_str().unwrap() {
+            "permissions" => Ok(json!({"access":true,"screen":std::env::var_os("FLASH_DENY_SCREEN").is_none()})),
+            "room" if c["on"] == true && std::env::var_os("FLASH_DENY_SCREEN").is_some() =>
+                Err("Screen & System Audio Recording is off.".into()),
             "reaction" if std::env::var_os("FLASH_TEST_NO_CHANGE").is_some() => Ok(json!({"changed":false})),
             "reaction" => {
                 assert!(std::env::var_os("FLASH_TEST_LATE_RESULT").is_none(), "restarted repaint wait after a slow result");
@@ -129,9 +134,10 @@ impl Host for Desk {
             }
             "act" => {
                 let failed = c["text"] == "Nothing";
+                let opened = c["text"] == "safari" || c["text"] == "Safari";
                 let media = c["text"] == "playpause";
                 self.emit(c);
-                if failed { Err("no app called Nothing is installed".into()) } else { Ok(json!({"note": if media { "sent" } else { "" }})) }
+                if failed { Err("no app called Nothing is installed".into()) } else { Ok(json!({"note": if media { "sent" } else if opened { "Safari is in front" } else { "" }})) }
             }
             "clock" => Ok(json!(0)),
             _ => Ok(json!(true)),
@@ -154,7 +160,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     let app = Runtime::new(Arc::new(Desk(Mutex::new(tx), std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0))), home.clone());
     app.configure("haiku".into(), "Brief.".into(), false).unwrap();
     app.warm();
-    let next = || rx.recv_timeout(Duration::from_secs(10)).expect("Nothing happened");
+    let next = || { let e: Value = rx.recv_timeout(Duration::from_secs(10)).expect("Nothing happened"); if std::env::var_os("FLASH_TEST_TRACE").is_some() { eprintln!("{e}"); } e };
     // Everything up to the end of a request: what was done, said or asked.
     let finish = |answer: Option<bool>| {
         let mut seen = Vec::new();
@@ -173,7 +179,8 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
                     }
                 }
                 Some("end" | "error" | "drop") => {
-                    seen.push(format!("{} {}", e["kind"].as_str().unwrap(), e["value"].as_str().unwrap()));
+                    let value = e["value"].as_str().map(str::to_owned).unwrap_or_else(|| e["value"].to_string());
+                    seen.push(format!("{} {value}", e["kind"].as_str().unwrap()));
                     return seen;
                 }
                 _ => {}
@@ -228,15 +235,16 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     app.hear("stale button").unwrap();
     assert_eq!(finish(None), ["press stale", "error The last step failed. Completion is unverified."]);
     if std::env::var_os("FLASH_BENCH_OPEN").is_some() {
+        for (phrase, target) in [("open safari", "safari"), ("open safari and wait", "Safari")] {
         let mut timings = Vec::new();
         for _ in 0..25 {
             let start = Instant::now();
-            app.hear("open safari").unwrap();
+            app.hear(phrase).unwrap();
             loop {
                 let e = next();
                 assert_ne!(e["kind"], "error");
                 if e["verb"] == "open" {
-                    assert_eq!(e["text"], "Safari");
+                    assert_eq!(e["text"], target);
                     timings.push(start.elapsed().as_micros());
                     break;
                 }
@@ -244,7 +252,8 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
             assert_eq!(finish(None), ["end Done"]);
         }
         timings.sort_unstable();
-        println!("Fake desktop Safari dispatch (us): {timings:?}");
+        println!("Fake desktop {phrase} dispatch (us): {timings:?}");
+        }
     }
     // Lines run in order, as one request.
     app.hear("open chrome and scroll").unwrap();
@@ -254,6 +263,43 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // The screen comes as text. A picture only when the model asks for one.
     app.hear("what color is the sky in the picture").unwrap();
     assert_eq!(finish(None), ["says Blue.", "end Done"]);
+    // Revoke between requests, then restore without another spoken turn.
+    std::env::set_var("FLASH_DENY_SCREEN", "1");
+    app.mac_sound(false).unwrap();
+    assert_eq!(app.mac_sound(true).unwrap_err(), "Screen & System Audio Recording is off.");
+    app.hear("what color is the sky in the picture").unwrap();
+    let mut card = None;
+    let mut granted = None;
+    let mut answer = false;
+    loop {
+        let e = next();
+        match e["kind"].as_str() {
+            Some("begin") => assert!(card.replace(e["id"].clone()).is_none()),
+            Some("permission") if e["value"]["granted"] != true => {
+                assert_eq!(e["value"]["name"], "screen");
+                std::thread::sleep(Duration::from_secs(1));
+                assert!(home.join("resume.json").exists());
+                granted = Some(Instant::now());
+                std::env::remove_var("FLASH_DENY_SCREEN");
+            }
+            Some("permission") => {
+                assert_eq!(Some(&e["id"]), card.as_ref());
+                let delay = granted.unwrap().elapsed();
+                println!("Grant to resume {delay:?}");
+                assert!(delay < Duration::from_millis(300));
+            }
+            Some("delta") => answer |= e["value"].as_str().unwrap().contains("Blue"),
+            Some("waiting" | "error" | "drop") => panic!("{e}"),
+            Some("end") => {
+                assert_eq!(Some(&e["id"]), card.as_ref());
+                assert!(answer && granted.is_some() && !home.join("resume.json").exists());
+                break;
+            }
+            _ => {}
+        }
+    }
+    app.mac_sound(true).unwrap();
+    app.mac_sound(false).unwrap();
     // Even a previously learned request needs a fresh model decision.
     fs::write(home.join("habits.json"), r#"[["play the music",["key mute"]]]"#).unwrap();
     let repeats = if std::env::var_os("FLASH_BENCH_REACTION").is_some() { 21 } else { 1 };
@@ -329,8 +375,8 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // A step only the person may do waits for them.
     app.hear("sign in to my bank").unwrap();
     while next()["kind"] != "waiting" {}
+    // Their next words go to the waiting task itself: no second card, no steering turn.
     app.hear("okay I did it").unwrap();
-    assert_eq!(finish(None), ["end Done"]);
     assert_eq!(finish(None), ["end Done"]);
 
     // A reminder comes back by itself, once. A repeating one stays saved.
@@ -349,7 +395,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     let requests = messages.iter().filter(|m| m["text"].as_str().unwrap().starts_with("New request")).count();
     assert!(primed <= 8 && requests > 18, "Sessions are kept and reused, {primed} started for {requests} requests");
     let pictures: Vec<&Value> = messages.iter().filter(|m| m["picture"] == true).collect();
-    assert!(pictures.len() == 1 && pictures[0]["text"].as_str().unwrap().contains("what color"), "{pictures:?}");
+    assert!(pictures.len() == 2 && pictures.iter().all(|p| p["text"].as_str().unwrap().contains("what color")), "{pictures:?}");
     let work: Vec<&str> = messages.iter().map(|m| m["text"].as_str().unwrap()).filter(|t| !t.contains("Get ready")).collect();
     assert!(work.iter().all(|t| t.contains("button \"Send\" 900 900")));
     let side = work.iter().find(|t| t.lines().next().unwrap().contains("check my gmail")).unwrap();
@@ -387,5 +433,37 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     for phrase in ["scroll up", "scroll down", "show numbers", "press number seven", "click button reply", "focus field subject", "press 7"] {
         assert!(log.contains(phrase), "Did not reach planner: {phrase}");
     }
+    app.hear("open notes and scroll up").unwrap();
+    assert_eq!(finish(None), ["scroll 8", "end Scroll sent"]);
+    for i in 0..6 {
+        app.hear(&format!("hold this task {i}")).unwrap();
+        while next()["kind"] != "begin" {}
+    }
+    app.stop(None);
+    for _ in 0..6 {
+        assert_eq!(finish(None), ["end Stopped"]);
+    }
+    let restart = home.join("restart");
+    fs::create_dir_all(&restart).unwrap();
+    let saved = restart.join("resume.json");
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    fs::write(&saved, json!({"words":"what is the capital of Japan","at":at}).to_string()).unwrap();
+    let (tx, events) = mpsc::channel();
+    let restored = Runtime::new(Arc::new(Desk(Mutex::new(tx), Default::default(), Default::default())), restart);
+    let mut cards = 0;
+    let mut answered = false;
+    loop {
+        let event = events.recv_timeout(Duration::from_secs(10)).unwrap();
+        match event["kind"].as_str() {
+            Some("begin") => cards += 1,
+            Some("delta") => answered |= event["value"].as_str().unwrap().contains("Tokyo"),
+            Some("error" | "waiting") => panic!("{event}"),
+            Some("end") => break,
+            _ => {}
+        }
+    }
+    assert_eq!(cards, 1);
+    assert!(answered && !saved.exists());
+    drop(restored);
     fs::remove_dir_all(home).unwrap();
 }

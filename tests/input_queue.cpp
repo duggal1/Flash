@@ -28,13 +28,21 @@ int main(){
     std::sort(times.begin(),times.end());
     printf("300 queue push + drain + check, microseconds p50 %.3f p95 %.3f p99 %.3f\n",times[149],times[284],times[296]);
     assert(queue.push(stereo.data(),32,1));
-    assert(!queue.push(stereo.data(),32768,1));
+    std::vector<float> overflow(131072);
+    assert(!queue.push(overflow.data(),overflow.size(),1));
     assert(!queue.push(stereo.data(),1,1));
     unsigned before=0, gaps=0;
     queue.drain([&](const float *,unsigned n){ if(n) before+=n; else gaps++; });
     assert(before==32 && gaps==1);
     assert(queue.push(stereo.data(),32,1));
     queue.drain([&](const float *,unsigned n){ assert(n==32); });
+    assert(queue.push(overflow.data(), overflow.size(), 1));
+    unsigned drained = 0;
+    queue.drain([&](const float *, unsigned n) {
+        assert(n > 0 && n <= 4096);
+        drained += n;
+    });
+    assert(drained == overflow.size());
     queue.close();
     assert(!queue.push(stereo.data(),1,1));
     InputQueue concurrent;

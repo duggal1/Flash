@@ -33,8 +33,13 @@ impl Host for Pretend {
                 if c["verb"] == "open" {
                     *self.app.lock().unwrap() = c["text"].as_str().unwrap().into();
                 }
+                let note = if c["verb"] == "open" { "In front" } else { "" };
                 self.send(c);
-                Ok(json!({"note":""}))
+                Ok(json!({"note":note}))
+            }
+            "scroll_here" => {
+                self.send(json!({"verb":"wheel","text":c["lines"]}));
+                Ok(json!({"sent":true}))
             }
             "spot" => Ok(json!({})),
             "sketch" => {
@@ -52,7 +57,7 @@ impl Host for Pretend {
                     .and_then(|f| std::fs::read_to_string(f).ok())
                     .map(|t| t.lines().map(str::to_owned).collect())
                     .unwrap_or_default();
-                Ok(json!({"app":*self.app.lock().unwrap(),"title":"","time":"Thu 17 Dec 14:32","items":items}))
+                Ok(json!({"pid":7,"window":9,"app":*self.app.lock().unwrap(),"title":"","time":"Thu 17 Dec 14:32","items":items}))
             }
             "clock" => Ok(json!(52320)),
             _ => Ok(json!(true)),
@@ -79,7 +84,7 @@ fn main() {
         std::fs::create_dir_all(root.join(name)).unwrap();
     }
     std::env::set_var("FLASH_SHELL_HOME", &root);
-    app.configure("auto".into(), "Be concise and direct.".into(), false).unwrap();
+    app.configure("haiku".into(), "Be concise and direct.".into(), false).unwrap();
     app.warm();
     loop {
         let (_, e) = rx.recv_timeout(Duration::from_secs(60)).expect("No answer");

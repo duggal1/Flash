@@ -341,6 +341,7 @@ final class FloatModel {
                 }
             }
         case "notice", "audio": tell(text)
+        case "missed": tell(text, failed: true)
         case "caption":
             // Live captions of what the Mac plays: one card whose words keep rolling.
             let captions = Int.min, line = data["text"] as? String ?? ""

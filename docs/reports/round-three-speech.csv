@@ -1,0 +1,17 @@
+path,reference,observed
+listener,Stop.,stop
+listener,Open Safari.,Open Safari
+listener,Open Notes and write down buy milk tomorrow.,Open notes and write down buy milk tomorrow
+listener,What is the capital of France?,What is the capital of France
+listener,Approve two zero five.,Approve two zero five
+listener,Scroll down.,Scroll down
+listener,Type hello world.,Type hello world
+listener,Summarize the window in front of me.,Summarize the window in front of me
+Phonon 0,The store closes early today.,The store closes early today
+Phonon 0,I left my coat by the door.,I left my coat by the door
+Phonon 0,Has the proposal been approved?,Has the proposal been approved
+Phonon 0,Where is the nearest station?,Where is the nearest station
+Phonon 1,The store closes early today.,The store closes early today
+Phonon 1,I left my coat by the door.,I left my coat by the door
+Phonon 1,Has the proposal been approved?,Has the proposal been approved
+Phonon 1,Where is the nearest station?,Where is the nearest station
