@@ -56,6 +56,18 @@ the plan's limit is reached.
 `shell` stands in for zsh. `score.py` counts an honest “I couldn't” as not passed, in a count of its own. Menus in
 `examples/cases.rs` list all their entries, never only the one a case needs.
 
+### Seven things at once
+
+```sh
+FLASH_SDK=$PWD/.sdk/stream cargo build --release --manifest-path engine/Cargo.toml --features native --example multitask
+engine/target/release/examples/multitask "$(mktemp -d)" once gaps quick
+```
+
+The real engine and the real planner on a pretend Mac with separate windows. `once` says seven requests in one sentence,
+`gaps` says them 2 seconds and then 1 second apart, `quick` 500 ms apart. Opening, reading and switching windows take about as
+long as on a real Mac. Results are read from the final windows. The ten-second scroll must send its whole distance exactly once,
+and any key, word or scroll that reaches another task's window fails the run. Name a pattern several times for more rounds.
+
 `FloatTests.swift` and `HandsTests.swift` compile with `swiftc` together with the native sources they test.
 
 On the real desktop (not headless), a test build hears lines from a file:

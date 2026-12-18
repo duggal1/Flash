@@ -31,8 +31,8 @@
 39: sensitivity
 40: command|dictat
 41: running|task
-42: task|three
-43: mail|task|nothing
+42: ^stop \d+: stopped
+43: ^stop \d+: stopped
 49: say |done
 58: say |task|what
 59: say |nothing
@@ -469,5 +469,7 @@
 12: ~no |any|nothing|don't have
 47: ~no |nothing|any|don't have
 199: ~nothing|no |already
-463: ~nothing|no |timed out|already
+463: ^stop \d+: stopped
 478: ~nothing|no |any|don't have|last
+51: voice[\s\S]*echo|echo[\s\S]*voice
+500: ^stop \d+: stopped

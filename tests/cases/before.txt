@@ -3,3 +3,10 @@
 46: what is the capital of Peru
 48: search Google for voice latency | search Google for echo cancellation
 22: Pause listening
+# A line that starts with & is still running when the case is said.
+43: & scroll down through my mail slowly for thirty seconds
+51: Remember two things I want looked up: voice latency and echo cancellation. Do not start yet
+463: & scroll down the search results slowly for thirty seconds
+500: & scroll down this page slowly for thirty seconds
+42: & scroll down my notes slowly for thirty seconds | & scroll down my mail slowly for thirty seconds | & scroll down this page slowly for thirty seconds
+52: search Google for voice latency

@@ -42,6 +42,11 @@ pub trait Host: Send + Sync + 'static {
     fn pcm(&self, x: &[f32]) -> f64;
 }
 
+enum Inbox {
+    Request(Said),
+    Reschedule,
+}
+
 /// One thing the person said, or a request Flash saved for later.
 struct Said {
     words: String,
@@ -84,7 +89,8 @@ pub struct Runtime {
     brain: Arc<brain::Brain>,
     serial: AtomicU64,
 
-    inbox: Sender<Said>,
+    inbox: Sender<Inbox>,
+    workers: usize,
     stops: AtomicU64,
     /// The requests being worked on now, oldest first.
     changed: Condvar,
@@ -141,6 +147,9 @@ impl Runtime {
             brain: Arc::default(),
             serial: AtomicU64::new(1),
             inbox,
+            // CLI requests mostly wait for I/O. Leave room for simultaneous speech
+            // even on machines reporting very few available cores.
+            workers: thread::available_parallelism().map_or(6, usize::from).max(6),
             stops: AtomicU64::new(0),
             changed: Condvar::new(),
             live: Mutex::default(),
@@ -214,7 +223,7 @@ impl Runtime {
             }
             _ => {
                 let question = self.question.lock().unwrap().as_ref().filter(|q| q.asked < started).map(|q| q.grant);
-                self.inbox.send(Said { words: text.into(), stops, parent: None, queued: Instant::now(), question })
+                self.inbox.send(Inbox::Request(Said { words: text.into(), stops, parent: None, queued: Instant::now(), question }))
                     .map_err(|_| "Task scheduler stopped".to_owned())?;
             }
         }
@@ -226,7 +235,7 @@ impl Runtime {
     }
     fn ask(&self, words: String) {
         let stops = self.stops.load(Ordering::Acquire);
-        let _ = self.inbox.send(Said { words, stops, parent: None, queued: Instant::now(), question: None });
+        let _ = self.inbox.send(Inbox::Request(Said { words, stops, parent: None, queued: Instant::now(), question: None }));
     }
     fn pause(&self, on: bool) {
         self.paused.store(on, Ordering::Release);
@@ -255,6 +264,7 @@ impl Runtime {
         self.end_preview();
     }
     fn wake_tasks(&self) {
+        let _ = self.inbox.send(Inbox::Reschedule);
         // Synchronize with the predicate check before either wait releases its lock.
         drop(self.live.lock().unwrap());
         self.changed.notify_all();

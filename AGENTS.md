@@ -24,7 +24,7 @@ The map for anyone changing Flash. Keep it current when the architecture changes
 Mic ─ native/Audio.swift ─ Input.mm ring ─ flash_sample ─ Runtime::audio
         └─ engine/src/hearing.rs: endpointing, Nemotron 3.5 ASR Streaming 0.6B, echo checks
               └─ control.rs: stop, stop talking
-              └─ everything else ─ agent.rs: one task thread per request (up to 6, spoken words always get one more)
+              └─ everything else ─ agent.rs: unbounded speech and child queues, hardware-sized concurrency with a reserved speech slot and event-driven wakeups
                     ├─ brain.rs: a warm Claude session per task (pool), streaming replies
                     ├─ script.rs: one command per line, run as soon as each line is complete
                     ├─ memory.rs: facts + journal added to every new request
@@ -46,7 +46,7 @@ Speech out ─ hearing.rs phrases ─ FlashVoice (speech-worker, Phonon) ─ Aud
 | `vision.rs`, `tracking.rs` | Solid colour regions from a frame, proof that the clicked spot itself changed, and repeated clicks on one moving marker from a single planner reply. Flash stops on any ambiguity. |
 | `recognition.rs` | Resident Nemotron worker, isolated command, confirmation and system audio streams, recovery after worker loss |
 | `room.rs` | The Mac’s own sound: lazy recogniser, recent lines, captions, `replayed()` |
-| `agent.rs` | Task threads, shared mouse and keyboard (`grab`/`free`), window homes and tiling, done rules, steering. The second streamed task line starts the first two workers. Parents release their session and slot before joining child outcomes. A cancelled parent also cancels queued children. A spoken request can pass a blocked child in the inbox. Physical input is FIFO and sustained scroll yields every 200 ms of animation. |
+| `agent.rs` | Task threads, shared mouse and keyboard (`grab`/`free`), window homes and tiling, done rules, steering. The second streamed task line starts the first two workers. Sustained scrolling yields input every 100 ms and defers automatic tiling until the last scroll finishes. Parents release their session and slot before joining child outcomes. A cancelled parent also cancels queued children. One task line beside steps of its own also starts a child. Physical input is FIFO. |
 | `brain.rs` | Planner rules (`RULES`), session pool (`SPARES`, `KEEP`, `ROTATE`), `prepare` (opens sessions while a sentence is still being spoken, sends nothing, extras leave after `IDLE`), explicit Codex selection, personality |
 | `plan.rs` | Steps written before their screen exists: following the new window, `press NAME near WORDS`, `gather`, and `prove`, which checks a finished request against the live screen without a planner call |
 | `script.rs` | The command language and its parser |

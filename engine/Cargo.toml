@@ -13,6 +13,10 @@ sha2={version="0.10",features=["asm"]}
 native=["dep:zune-jpeg","dep:base64"]
 
 [[example]]
+name = "multitask"
+required-features = ["native"]
+
+[[example]]
 name="voice_bench"
 required-features=["native"]
 

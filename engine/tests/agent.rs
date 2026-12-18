@@ -14,7 +14,7 @@ use std::{
 
 /// Answers by what the message contains. `SLOW` keeps writing until it is interrupted.
 const CLAUDE: &str = r#"#!/usr/bin/python3
-import sys, json, select, re, time
+import sys, json, select, re, time, os
 assert sys.argv[sys.argv.index("--model")+1] == "claude-haiku-5-5"
 def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
 def text(t): send({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": t}}})
@@ -35,8 +35,12 @@ for raw in sys.stdin:
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
     elif "cancel that" in head: reply = "stop " + __import__("re").search(r"\n(?:task )?(\d+)", said[said.index("Other tasks"):]).group(1) + "\ndone"
-    elif "burst fixture" in head: reply = "".join("task hold this task %d\n" % i for i in range(8)) + "done"
+    elif "burst fixture" in head: reply = "".join("task hold this task %d\n" % i for i in range(max(6, os.cpu_count()) + 2)) + "done"
     elif "slow feed" in head and "New request" in head: reply = "scroll 20 30 -40 2\ndone"
+    elif "open one and hand over" in head: reply = "open Safari\ntask check alongside\ndone" if "New request" in head else "done"
+    elif "stop yourself" in head: reply = "stop " + re.search(r"task (\d+)", head).group(1) + "\ndone" if "New request" in head else "say Nothing is running.\ndone"
+    elif "stop the old one" in head: reply = "stop 1\nsay It had already ended.\ndone"
+    elif "mumbled order" in head: reply = "ignore" if "New request" in head else "say I will leave it.\ndone"
     elif "check alongside" in head: reply = "say Ready.\ndone"
     elif "partial failure" in head: reply = "task check alongside\ntask bad badge\ndone"
     elif "hold this task" in head: reply = "wait 15\ndone"
@@ -541,6 +545,25 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     }
     assert_eq!((alongside, pixels), (4, -1600));
 
+    // One thing done itself and one task line are two things. The second never waits for another reply.
+    app.hear("open one and hand over").unwrap();
+    let (mut ends, mut opened, mut ready) = (0, false, false);
+    while ends < 2 {
+        let e = next();
+        assert!(!matches!(e["kind"].as_str(), Some("error" | "drop")), "{e}");
+        opened |= e["verb"] == "open";
+        ready |= e["kind"] == "delta";
+        ends += (e["kind"] == "end" && e["value"] == "Done") as usize;
+    }
+    assert!(opened && ready);
+    // Stopping itself or a finished task is not a failure, and an order ignored once is read again.
+    app.hear("stop yourself").unwrap();
+    assert_eq!(finish(None), ["says Nothing is running.", "end Done"]);
+    app.hear("stop the old one").unwrap();
+    assert_eq!(finish(None), ["says It had already ended.", "end Done"]);
+    app.hear("mumbled order").unwrap();
+    assert_eq!(finish(None), ["says I will leave it.", "end Done"]);
+
     // A split cannot report success just because both children started.
     app.hear("partial failure").unwrap();
     let mut parent = Value::Null;
@@ -558,10 +581,11 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
         }
     }
 
-    // Six active children and two queued ones cannot monopolize the inbox.
+    // Every worker busy and two more children queued cannot monopolize the inbox.
+    let workers = std::thread::available_parallelism().map_or(6, usize::from).max(6);
     app.hear("burst fixture").unwrap();
     let mut children = 0;
-    while children < 6 {
+    while children < workers {
         let e = next();
         if e["kind"] == "begin" {
             if e["value"]["parent"].is_null() { parent = e["id"].clone(); }
@@ -573,7 +597,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     assert_eq!(finish(None), ["says Ready.", "end Done"]);
     assert!(started.elapsed() < Duration::from_secs(3));
     app.stop(Some(parent.as_u64().unwrap()));
-    for _ in 0..7 { assert_eq!(finish(None), ["end Stopped"]); }
+    for _ in 0..=workers { assert_eq!(finish(None), ["end Stopped"]); }
     app.hear("check alongside").unwrap();
     assert_eq!(finish(None), ["says Ready.", "end Done"]);
 

@@ -364,8 +364,14 @@ impl Runtime {
                     let _ = host.native(json!({"cmd":"observe","busy":working}));
                 }
             });
-            utterance.prepared = if busy { 5 } else { 2 };
+            utterance.prepared = if busy { self.workers } else { 2 };
             self.prepare(utterance.prepared);
+        }
+        // A long sentence may hold several tasks. Only its length counts here, never its words.
+        let room = (2 + t.split_whitespace().count() / 6).min(self.workers);
+        if utterance.prepared > 0 && room > utterance.prepared {
+            utterance.prepared = room;
+            self.prepare(room);
         }
         self.emit(0, "partial", t);
     }
