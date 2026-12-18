@@ -1,6 +1,6 @@
 //! The work itself: look at the screen, let the model answer, run each line of its answer the
 //! moment it is complete, look again, until the request is really finished. The loop follows
-//! Altitude (Apache-2.0, see docs/licenses/THIRD-PARTY.md). Up to `MOST` requests run at once, each with
+//! Altitude (Apache-2.0, see docs/licenses/THIRD-PARTY.md). Requests share a hardware-sized worker pool, each with
 //! its own model session and its own window. They think at the same time and take turns with the
 //! one mouse and keyboard, like a very fast person working on several things.
 use super::*;
@@ -21,8 +21,6 @@ mod tracking;
 #[path = "plan.rs"]
 mod plan;
 
-/// Requests worked on at the same time.
-const MOST: usize = 6;
 /// A request this long is stuck somewhere.
 const STEPS: usize = 300;
 const FOCUS: [&str; 8] = [
@@ -47,6 +45,7 @@ pub(super) struct Live {
     parent: Option<u64>,
     children: Vec<Receiver<bool>>,
     joining: bool,
+    scrolling: bool,
     /// Counts the times its window was moved or resized by the layout.
     moved: u64,
     /// It handed a step to the person and waits for their words.
@@ -174,37 +173,28 @@ struct View {
     prompt: bool,
 }
 
-pub(super) fn work(weak: Weak<Runtime>, rx: Receiver<Said>) {
+pub(super) fn work(weak: Weak<Runtime>, rx: Receiver<Inbox>) {
     if let Some(app) = weak.upgrade() {
         app.restore_later();
         app.resume_suspended();
     }
-    let mut backlog = VecDeque::new();
-    loop {
-        // Do not block the inbox behind a seventh task. A handoff reply may
-        // be the only thing that can free an occupied slot.
-        let received = if backlog.is_empty() {
-            match rx.recv() { Ok(said) => Some(said), Err(_) => return }
-        } else {
-            match rx.recv_timeout(Duration::from_millis(12)) {
-                Ok(said) => Some(said),
-                Err(mpsc::RecvTimeoutError::Timeout) => None,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return,
-            }
-        };
+    // Unbounded FIFO queues. A full child queue must never hide a new
+    // utterance. Completion, cancellation and joining wake us without polling.
+    let mut speech = VecDeque::new();
+    let mut children = VecDeque::new();
+    while let Ok(event) = rx.recv() {
         let Some(app) = weak.upgrade() else { return };
-        let current = || app.stops.load(Ordering::Acquire);
-        if let Some(said) = received.filter(|s| s.stops == current()) {
-            backlog.push_back(said);
+        if let Inbox::Request(said) = event {
+            if said.question.is_some() { app.start(&said); continue; }
+            if said.parent.is_some() { children.push_back(said); }
+            else { speech.push_back(said); }
         }
-        // Give every pending item one chance. A full child pool must never
-        // block a spoken correction or an answer behind it.
-        for _ in 0..backlog.len() {
-            let Some(said) = backlog.pop_front() else { break };
-            if said.stops != current() { continue; }
-            if said.parent.as_ref().is_some_and(|p| app.cancelled_parent(p.id)) { continue; }
-            if app.start(&said).is_none() {
-                backlog.push_back(said);
+        for queue in [&mut speech, &mut children] {
+            while let Some(said) = queue.front() {
+                if said.stops == app.stops.load(Ordering::Acquire)
+                    && !said.parent.as_ref().is_some_and(|p| app.cancelled_parent(p.id))
+                    && app.start(said).is_none() { break; }
+                queue.pop_front();
             }
         }
     }
@@ -293,6 +283,10 @@ impl Runtime {
             if title.is_empty() { String::new() } else { format!(", \"{title}\"") },
             get(&read, "time")
         );
+        // Part of the first line, so a pointer that moves is never taken for a changed screen.
+        if let (Some(x), Some(y)) = (read["pointer"][0].as_i64(), read["pointer"][1].as_i64()) {
+            line += &format!(" Pointer at {x} {y}.");
+        }
         line += &if items.is_empty() {
             "\nNo readable controls. Use look only if their request needs screen contents.".to_owned()
         } else {
@@ -432,12 +426,12 @@ impl Runtime {
         let first = {
             let mut live = self.live.lock().unwrap();
             // Spoken words have a reserved slot even when every child slot is busy.
-            if live.iter().filter(|t| !t.joining).count() >= if parent.is_some() { MOST } else { MOST + 1 } && question.is_none() { return None; }
+            if live.iter().filter(|t| !t.joining).count() >= self.workers + usize::from(parent.is_none()) && question.is_none() { return None; }
             let mut jobs = self.jobs.lock().unwrap();
             if *generation != self.stops.load(Ordering::Acquire) { return None; }
             if parent.as_ref().is_some_and(|p| jobs.get(&p.id).is_none_or(|f| f.load(Ordering::Acquire))) { return None; }
             jobs.insert(id, stop.clone());
-            live.push(Live { id, title: words.clone(), home: None, words: tx, parent: parent.as_ref().map(|p| p.id), children: Vec::new(), joining: false, moved: 0, waiting: false });
+            live.push(Live { id, title: words.clone(), home: None, words: tx, parent: parent.as_ref().map(|p| p.id), children: Vec::new(), joining: false, scrolling: false, moved: 0, waiting: false });
             live.len() == 1
         };
         if first {
@@ -465,6 +459,7 @@ impl Runtime {
             // A coordinator occupies neither an execution slot nor a CLI session.
             // Each child reports only after its terminal event, even when queued.
             if !children.is_empty() {
+                let _ = app.inbox.send(Inbox::Reschedule);
                 app.emit(id, "status", "Waiting for tasks");
                 for child in children {
                     if !child.recv().unwrap_or(false) && matches!(result, Ok(End::Done)) {
@@ -478,6 +473,7 @@ impl Runtime {
                 app.changed.notify_all();
                 live.is_empty()
             };
+            let _ = app.inbox.send(Inbox::Reschedule);
             if idle {
                 let _ = app.host.native(json!({"cmd":"working","on":false}));
             }
@@ -552,6 +548,14 @@ impl Runtime {
             return false;
         }
         me.home = home;
+        // A resize invalidates the live scroll anchor. The last scroller flushes layout.
+        if live.iter().any(|t| t.scrolling) { return false; }
+        drop(live);
+        self.tile_active(id)
+    }
+
+    fn tile_active(&self, id: u64) -> bool {
+        let live = self.live.lock().unwrap();
         let mut homes: Vec<(i64, u64)> = Vec::new();
         for place in live.iter().filter_map(|l| l.home) {
             if !homes.contains(&place) {
@@ -636,6 +640,8 @@ impl Runtime {
         let mut executed = false;
         let mut voiced = self.is_part(id);
         let (mut tried, mut refused) = (false, 0);
+        // It called their words no request once. They are read a second time before silence.
+        let mut doubted = false;
         let (mut gathered, mut frames, mut trail) = (String::new(), Vec::<String>::new(), Vec::new());
         loop {
             if stopped() {
@@ -763,7 +769,7 @@ impl Runtime {
             }
             if cut {
                 message += "\nTheir new words cut your last reply short. Anything not listed did not run.";
-            } else if looks > 0 {
+            } else if looks > 0 && !std::mem::take(&mut doubted) {
                 message += "\nIf this shows the whole request is finished, write done, without narrating obvious success. Speak only a useful result or a blocker. Otherwise continue working.";
             }
             if !gathered.is_empty() {
@@ -860,6 +866,10 @@ impl Runtime {
                 }
                 return end;
             }
+            // It did one thing itself and named the other: those are two things, side by side.
+            if !turn.tasks.is_empty() && !turn.blocked && matches!(result, Ok(true)) && (turn.acted || !turn.ran.is_empty()) {
+                self.split(id, &mut turn, &cancelled)?;
+            }
             if !turn.tasks.is_empty() {
                 turn.ran.push("task: not started. It is the whole request, one thing, so do it yourself now".into());
                 turn.look = true;
@@ -907,10 +917,11 @@ impl Runtime {
                 self.emit(id, "status", "Working");
                 continue;
             }
-            if turn.ignored && ran.is_empty() && !executed && !self.paused.load(Ordering::Acquire) && (self.is_part(id) || !others.is_empty()) {
+            if turn.ignored && ran.is_empty() && !executed && !self.paused.load(Ordering::Acquire) {
+                doubted = true;
                 if looks > 1 { return Ok(if self.is_part(id) { End::Unfinished } else { End::Ignored }); }
                 ran.push(if self.is_part(id) { "This is an assigned task. Nothing has run. Carry it out or report the blocker." }
-                    else { "Check once more whether this is a new request or a correction during ongoing work. If it is background speech, ignore it." }.into());
+                    else { "Check once more. Someone who cannot use their hands may have said this to you, and silence would leave them stuck. If it asks for, forbids or corrects anything, act on it or answer it in one sentence. If it is background speech, ignore it." }.into());
                 continue;
             }
             if turn.ignored && ran.is_empty() && !executed {
@@ -1084,8 +1095,11 @@ impl Runtime {
                 // Return may have sent it somewhere. That has to be seen.
                 "type" if !step.text.trim().contains('\n') && !step.text.ends_with('\n') => Some(Typed(step.text.clone())),
                 "key" if note == "sent" => None,
+                "key" if plan::moves(&step.text) => Some(Moved),
+                "hold" => Some(Moved),
                 "key" if plan::neutral(&step.text) => Some(Neutral),
                 "run" | "change" if note == "worked, no output" => Some(Sure),
+                "scroll" if note.starts_with("Scrolled") && !cancelled() => Some(Sure),
                 // The pointer is the result.
                 "point" => Some(Sure),
                 "quit" if note == "closed" => Some(Sure),
@@ -1112,6 +1126,26 @@ impl Runtime {
                 turn.look = true;
             }
         }
+    }
+
+    /// Starts every task line written so far. What finds no free worker waits in the queue.
+    fn split(self: &Arc<Self>, id: u64, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<()> {
+        turn.split = true;
+        for words in std::mem::take(&mut turn.tasks) {
+            if cancelled() { break; }
+            let (finished, receipt) = mpsc::channel();
+            self.live.lock().unwrap().iter_mut().find(|t| t.id == id)
+                .ok_or("Parent task ended")?.children.push(receipt);
+            let said = Said { words: words.clone(), stops: turn.generation, parent: Some(Parent { id, finished }), question: None, queued: Instant::now() };
+            let note = if let Some(child) = self.start(&said) {
+                format!("running now as task {child}")
+            } else {
+                self.inbox.send(Inbox::Request(said)).map_err(|_| "Task scheduler stopped")?;
+                "starts when another task ends".into()
+            };
+            turn.ran.push(format!("task {words}: {note}"));
+        }
+        Ok(())
     }
 
     /// `None` leaves no trace in the next message.
@@ -1218,33 +1252,19 @@ impl Runtime {
                 }
                 // The second independent goal proves this is a split. Don't wait for end of stream.
                 turn.tasks.push(text.into());
-                if turn.tasks.len() == 1 && !turn.split { self.prepare(MOST); }
-                if turn.split || turn.tasks.len() == 2 {
-                    turn.split = true;
-                    let stops = turn.generation;
-                    for words in turn.tasks.drain(..) {
-                        if cancelled() { break; }
-                        let (finished, receipt) = mpsc::channel();
-                        self.live.lock().unwrap().iter_mut().find(|t| t.id == id)
-                            .ok_or("Parent task ended")?.children.push(receipt);
-                        let said = Said { words: words.clone(), stops, parent: Some(Parent { id, finished }), question: None, queued: Instant::now() };
-                        let note = if let Some(child) = self.start(&said) {
-                            format!("running now as task {child}")
-                        } else {
-                            self.inbox.send(said)
-                                .map_err(|_| "Task scheduler stopped")?;
-                            "starts when another task ends".into()
-                        };
-                        turn.ran.push(format!("task {words}: {note}"));
-                    }
-                }
+                if turn.tasks.len() == 1 && !turn.split { self.prepare(self.workers); }
+                if turn.split || turn.tasks.len() == 2 { self.split(id, turn, cancelled)?; }
                 return Ok(None);
             }
             "steer" => return self.steer(step.at[0] as u64, text).map(Some),
             "stop" => {
                 let task = step.at[0] as u64;
+                if task == id {
+                    turn.look = true;
+                    return Ok(Some("that number is this request itself, so nothing was stopped. Stop the running task they meant, or say in one sentence that nothing like it is running".into()));
+                }
                 if !self.jobs.lock().unwrap().contains_key(&task) {
-                    return Err("that task has already ended".into());
+                    return Ok(Some("it had already ended, so nothing was left to stop".into()));
                 }
                 self.stop(Some(task));
                 return Ok(Some("stopped".into()));
@@ -1347,10 +1367,22 @@ impl Runtime {
             return Ok(None);
         }
         if step.verb == "scroll" && step.at.get(3).is_some_and(|seconds| *seconds > 0.2) {
+            if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) { me.scrolling = true; }
             let result = self.sustained_scroll(id, turn, step, cancelled);
             self.free(id);
-            turn.look = true;
-            return result.map(Some);
+            if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) { me.scrolling = false; }
+            // The others waited for this with their layout, also when the scroll failed.
+            if !self.others(id).is_empty() && !cancelled() {
+                self.grab(id)?;
+                let clear = !self.live.lock().unwrap().iter().any(|t| t.scrolling);
+                if clear && !cancelled() { self.tile_active(id); }
+                self.free(id);
+            }
+            let sent = result?;
+            // Every slice checked its window and was counted, so the scroll proves itself.
+            // The rows moved, so places listed before it mean nothing now.
+            turn.opened = true;
+            return Ok(Some(sent));
         }
         // Beside other tasks, a page opens in a window of its own.
         let fresh = step.verb == "open" && !self.others(id).is_empty();
@@ -1376,11 +1408,11 @@ impl Runtime {
     }
 
     /// Keep a long scroll interruptible. Each slice owns the pointer for at
-    /// most 200 ms of animation and checks its original target on resumption.
+    /// most 100 ms of animation and checks its original target on resumption.
     fn sustained_scroll(&self, id: u64, turn: &Turn, step: &Step, cancelled: &dyn Fn() -> bool) -> Result<String> {
         let window = turn.window.ok_or("Cannot bind the scroll to a window.")?;
         let seconds = step.at[3].min(300.);
-        let count = (seconds / 0.2).ceil() as i64;
+        let count = (seconds / 0.1).ceil() as i64;
         let pixels = (step.at[2] as i64).clamp(-2000, 2000) * 40;
         let mut sent = 0;
         let mut anchor = Value::Null;
@@ -1406,7 +1438,7 @@ impl Runtime {
             anchor = reply["anchor"].clone();
             sent = next;
         }
-        Ok(format!("Scrolled {sent} of {pixels} pixels. Verify the page."))
+        Ok(format!("Scrolled {sent} of {pixels} pixels."))
     }
 
     /// The same control, read again after an earlier step of this reply. A control that moved,

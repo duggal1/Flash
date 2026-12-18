@@ -52,9 +52,11 @@ fn readable(kind: &str) -> bool {
 /// "press Bookmark near Storm over the sea" as the control and the words beside it.
 fn target(text: &str) -> (String, Option<String>) {
     let lower = text.to_lowercase();
+    // The list shows a field as Name = "value". Only the name is the control's own.
+    let name = |text: &str| plain(text.split_once(" = ").map_or(text, |t| t.0));
     match lower.find(" near ") {
-        Some(n) if n > 0 => (plain(&text[..n]), Some(plain(&text[n + 6..])).filter(|s| !s.is_empty())),
-        _ => (plain(text), None),
+        Some(n) if n > 0 && text.is_char_boundary(n) && text.is_char_boundary(n + 6) => (name(&text[..n]), Some(plain(&text[n + 6..])).filter(|s| !s.is_empty())),
+        _ => (name(text), None),
     }
 }
 /// The whole name, or that name as whole words inside a longer one, like "12 replies. Reply".
@@ -363,6 +365,19 @@ impl Runtime {
             turn.proofs.push(Proof::Never);
             return false;
         }
+        // A key that only moves has no result of its own beyond the screen answering it.
+        if matches!(last, Proof::Moved) && !proofs.iter().any(|p| matches!(p, Proof::Typed(_))) {
+            let answered = turn.tick.is_some_and(|tick| self.host.native(json!({"cmd":"reaction","tick":tick,"timeout_ms":180}))
+                .is_ok_and(|r| r["changed"] == true));
+            if answered && !cancelled() {
+                turn.confirmed = true;
+                turn.unseen = false;
+                turn.ran.push("Flash checked: the screen answered the key".into());
+                return true;
+            }
+            turn.proofs.push(Proof::Never);
+            return false;
+        }
         let typed = || proofs.iter().filter_map(|p| if let Proof::Typed(words) = p { Some(words) } else { None });
         if matches!(last, Proof::Sure) && typed().next().is_none() {
             turn.confirmed = true;
@@ -388,7 +403,7 @@ impl Runtime {
             match &still {
                 Some((then, since)) if !moved(then, &now) && then["window"] == now["window"] => {
                     let changed = !matches!(last, Proof::Pressed(_, before) if !moved(before, &now));
-                    if changed && rows(&now).len() > 2 && since.elapsed() > Duration::from_millis(250) { break; }
+                    if changed && rows(&now).len() > 2 && since.elapsed() > Duration::from_millis(if matches!(last, Proof::Pressed(control, _) if control["role"] == "AXButton") { 120 } else { 250 }) { break; }
                 }
                 _ => still = Some((now, Instant::now())),
             }
@@ -408,6 +423,8 @@ pub(super) enum Proof {
     Pressed(Value, Value),
     /// The step checked itself, like a command that ended without an error.
     Sure,
+    /// A key that moves something. The screen has to answer it.
+    Moved,
     /// Only prepares the next step, which would fail without it.
     Neutral,
     Never,
@@ -417,6 +434,11 @@ pub(super) enum Proof {
 pub(super) fn neutral(combo: &str) -> bool {
     matches!(combo.to_lowercase().replace("command", "cmd").replace(' ', "").as_str(),
         "cmd+n" | "cmd+t" | "cmd+l" | "cmd+f" | "cmd+k" | "cmd+shift+n" | "cmd+option+n" | "tab" | "esc" | "escape" | "cmd+a" | "cmd+down" | "cmd+right")
+}
+
+/// Keys that only move, in a game, a player or a page.
+pub(super) fn moves(combo: &str) -> bool {
+    matches!(combo.trim().to_lowercase().as_str(), "left" | "right" | "up" | "down" | "space" | "pageup" | "pagedown" | "home" | "end")
 }
 
 /// The words are in a field, or on the page. Short ones count only in a field.
@@ -529,6 +551,8 @@ mod tests {
         assert_eq!(find(&view, "bookmark", Some("nothing like it"), ""), Found::Nothing);
         // Done already: the next post's button is never pressed instead.
         assert_eq!(find(&feed("Bookmarked"), "bookmark", Some("storm over the sea"), ""), Found::Already("Bookmarked".into()));
+        assert_eq!(target("Item spacing = \"8\""), ("item spacing".into(), None));
+        assert_eq!(target("Fill near Fill = \"#3366FF\""), ("fill".into(), Some("fill 3366ff".into())));
         assert_eq!(target("Bookmark near Storm, over the Sea"), ("bookmark".into(), Some("storm over the sea".into())));
     }
 }

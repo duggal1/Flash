@@ -48,7 +48,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("stop", 1, 1, false),
     ("answer", 0, 0, true),
     ("later", 0, 0, true),
-    ("code", 1, 1, true),
+    ("code", 0, 1, true),
     ("flash", 0, 0, true),
     ("hear", 0, 1, false),
     ("captions", 0, 0, true),
@@ -86,7 +86,8 @@ impl Step {
                 .find(|c: char| c.is_whitespace() || c == ',')
                 .unwrap_or(rest.len());
             let Ok(n) = rest[..end].parse::<f64>() else { break };
-            if !n.is_finite() || n.abs() > 100_000. {
+            // A task that does not exist is answered where tasks are known.
+            if !n.is_finite() || n.abs() > 100_000. && !matches!(verb, "stop" | "steer") {
                 return Some(Err(format!("{line}: number out of range")));
             }
             at.push(n);
@@ -96,9 +97,10 @@ impl Step {
         if at.len() < least && most > 0 || !wants_text && !rest.is_empty() {
             return if most == 0 { None } else { Some(Err(format!("{line}: wrong numbers"))) };
         }
-        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather") {
+        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents") {
             return Some(Err(format!("{line}: nothing to {verb}")));
         }
+        if verb == "code" && at.is_empty() { at.push(1.); }
         if verb == "draw" && at.len() % 2 != 0 {
             at.pop();
         }
@@ -168,9 +170,12 @@ mod tests {
         assert_eq!(ok("key cmd+shift+t").text, "cmd+shift+t");
         assert_eq!(ok("done").verb, "done");
         assert_eq!(ok("code 3 redesign the page").at, [3.]);
+        assert_eq!((ok("code review the page").at[0], ok("code review the page").text.as_str()), (1., "review the page"));
+        assert_eq!(ok("stop 1797617902").at, [1797617902.]);
         let steer = ok("steer 4 the second video instead");
         assert_eq!((steer.at[0], steer.text.as_str()), (4., "the second video instead"));
         assert_eq!(ok("stop 2").at, [2.]);
+        assert_eq!((ok("agents").verb, ok("agents Flash").text.as_str()), ("agents", "Flash"));
         let copied = ok("button \"Freeze 2 rows\" 700 134");
         assert_eq!((copied.verb, copied.at), ("click", vec![700., 134.]));
         assert_eq!((ok("press \"Save\"").verb, ok("press \"Save\"").text.as_str()), ("press", "Save"));

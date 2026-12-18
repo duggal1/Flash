@@ -12,7 +12,8 @@ struct Mac {
     window: u64,
     items: Vec<Value>,
     focus: Option<String>,
-    keys: HashMap<String, String>,
+    /// Each listed control's row, so a field and a button of one name stay two controls.
+    keys: HashMap<String, (String, String)>,
     made: u64,
     tick: u64,
     top: i64,
@@ -99,14 +100,14 @@ impl Mac {
             if !role.is_empty() {
                 self.made += 1;
                 let key = format!("k{}", self.made);
-                self.keys.insert(key.clone(), name.clone());
+                self.keys.insert(key.clone(), (kind.clone(), name.clone()));
                 controls.push(json!({"app":self.app,"key":key,"role":role,"label":name,"field":kind == "field","x":x,"y":y}));
             }
             if kind == "field" { format!("field \"{name} = \"{}\"\" {x} {y}", ends(&value)) } else { format!("{kind} \"{name}\" {x} {y}") }
         }).collect();
-        json!({"pid":7,"window":self.window,"app":self.app,"title":self.title,"time":"Fri 18 Dec 09:40","motion":{"major":0,"tick":self.tick},"complete":true,"items":items,"controls":controls})
+        json!({"pid":7,"window":self.window,"app":self.app,"title":self.title,"time":"Fri 18 Dec 09:40","pointer":[310,64],"motion":{"major":0,"tick":self.tick},"complete":true,"items":items,"controls":controls})
     }
-    fn press(&mut self, name: &str) {
+    fn press_kind(&mut self, kind: &str, name: &str) {
         self.did(format!("press {name}"));
         self.all = false;
         if (self.title.contains("Gmail") || self.title.contains("Messages")) && self.items.iter().any(|i| i[1] == name && i[0] == "text") {
@@ -114,7 +115,7 @@ impl Mac {
             for b in ["Reply", "Star", "Archive", "Snooze", "Delete", "Mark as unread"] { self.items.push(json!(["button", b])); }
             return;
         }
-        let Some(n) = self.items.iter().position(|i| i[1] == name && i[0] != "text") else { return self.select(name) };
+        let Some(n) = self.items.iter().position(|i| i[1] == name && i[0] != "text" && i[0] == kind) else { return self.select(name) };
         if self.items[n][0] == "row" { return self.select(name); }
         if let Some((_, _, entries)) = MENUS.iter().find(|m| m.1 == name && self.title.contains(m.0)) {
             for e in *entries { if !self.items.iter().any(|i| i[1] == *e) { self.items.push(json!(["button", e])); } }
@@ -200,9 +201,10 @@ impl Mac {
         let t = target.to_lowercase();
         if t.contains("://") || t.contains('.') || t == "mail" {
             self.app = "Google Chrome".into();
-            let known = if t.contains("mail.google") || t == "mail" { "Email triage" } else if t.contains("x.com/messages") { "Social messages" } else if t.contains("docs.google") { "Documents" } else { "" };
+            let known = if t.contains("mail.google") || t == "mail" { "Email triage" } else if t.contains("x.com/messages") { "Social messages" } else if t.contains("docs.google") { "Documents" } else if t.contains("calendar.google") { "Calendar and meetings" } else { "" };
             if let Some(items) = self.worlds[known]["items"].as_array() {
                 self.title = self.worlds[known]["title"].as_str().unwrap().into();
+                if known.starts_with("Calendar") { self.title = format!("Google Calendar - {}", self.title); }
                 self.items = items.clone();
                 return;
             }
@@ -213,12 +215,30 @@ impl Mac {
                 _ if t.contains("/releases") => "Releases", _ if t.contains("/compare") => "Compare", _ => "",
             };
             if let Some((name, rows)) = PAGES.iter().find(|p| p.0 == page) { self.page(&format!("{name} - {t} - GitHub"), rows); self.linked(name); return; }
+            // The pane a settings address names, with the switches it has on a Mac.
+            if t.starts_with("x-apple.systempreferences") {
+                self.app = "System Settings".into();
+                let display = t.contains("access");
+                self.page(if display { "Accessibility" } else { "Settings" }, &[]);
+                for s in if display { &["Reduce motion", "Increase contrast", "Reduce transparency"][..] } else { &["Allow"][..] } { self.items.push(json!(["checkbox", s])); }
+                return;
+            }
             let words = t.split(['=', '#']).next_back().unwrap_or_default().rsplit('/').next().unwrap_or_default().replace(['+', '-'], " ").replace("%20", " ");
             let host = t.split("://").last().unwrap().split('/').next().unwrap().trim_start_matches("www.").to_owned();
             let site = match host.as_str() { "x.com" | "twitter.com" => "X", "mail.google.com" => "Inbox - Gmail", "calendar.google.com" => "Google Calendar", h => h }.to_owned();
             self.page(&format!("{words} - {site}"), &[]);
             self.items.insert(0, json!(["field", "Search", ""]));
-            for n in ["First", "Second", "Third", "Fourth"] { self.items.push(json!(["link", format!("{n} result about {}", if words.is_empty() { &site } else { &words })])); }
+            // What these sites list. The words looked up are in the names, as on the real ones.
+            let about = if words.is_empty() { "audio" } else { &words };
+            let rows: Vec<String> = match host.as_str() {
+                "github.com" => vec![format!("mira/{0}-kit: A small {0} library, Rust, 2.1k stars, updated yesterday", about.replace(' ', "-")), format!("lee-park/open-{0}: {0} for teams, TypeScript, 840 stars, updated in May", about.replace(' ', "-"))],
+                "youtube.com" => vec![format!("{about} explained, 12 min, 1.2M views"), format!("{about} live session, 48 min, 310K views"), format!("Best of {about}, 1 hour, 95K views")],
+                "x.com" | "twitter.com" => vec!["Mira: New painting finished, 120 likes".into(), "Lee Park: launch notes are out, 64 likes".into()],
+                _ => vec![],
+            };
+            let listed = !rows.is_empty();
+            for r in rows { self.items.push(json!(["link", r])); }
+            for n in if listed { &[][..] } else { &["First", "Second", "Third", "Fourth"][..] } { self.items.push(json!(["link", format!("{n} result about {}", if words.is_empty() { &site } else { &words })])); }
             for b in ["Bookmark near nothing", "Compose", "New"] { self.items.push(json!(["button", b])); }
             self.items.push(json!(["text", "Official page, updated 12 March 2026"]));
         } else {
@@ -262,6 +282,8 @@ impl Mac {
             "tab" => self.tab(),
             "return" | "enter" => self.enter(),
             "cmd+a" => self.all = true,
+            // Figma's text tool starts a new text layer.
+            "t" if self.app == "Figma" => { self.items.push(json!(["field", "New text layer", ""])); self.focus = Some("New text layer".into()); }
             "cmd+delete" | "cmd+backspace" => { self.remove(); }
             "delete" | "backspace" if self.all => self.type_(""),
             "cmd+f" => { self.items.push(json!(["field", "Find in page", ""])); self.focus = Some("Find in page".into()); }
@@ -278,6 +300,8 @@ impl Host for Desk {
         let _ = self.1.lock().unwrap().send(v);
     }
     fn native(&self, c: Value) -> Result<Value> {
+        // A slow scroll takes its time, as on a real screen.
+        if c["cmd"] == "scroll_slice" { std::thread::sleep(Duration::from_secs_f64(c["seconds"].as_f64().unwrap())); }
         let mut mac = self.0.lock().unwrap();
         let text = c["text"].as_str().unwrap_or_default().to_owned();
         let near = |mac: &Mac, at: &Value| mac.rows().into_iter().find(|r| (r.3 as f64 - at[0].as_f64().unwrap_or(-99.)).abs() < 150. && (r.4 as f64 - at[1].as_f64().unwrap_or(-99.)).abs() < 13.);
@@ -303,6 +327,7 @@ impl Host for Desk {
             },
             "spot" => near(&mac, &c["at"]).map_or(json!({"app":mac.app}), |r| json!({"app":mac.app,"role":if r.0 == "button" { "AXButton" } else { "AXStaticText" },"label":r.1})),
             "scroll_here" => { mac.did(format!("scroll {}", c["lines"])); mac.top = (mac.top - c["lines"].as_i64().unwrap_or(0) * 4).clamp(0, 60); json!({"sent":true}) }
+            "scroll_slice" => { mac.tick += 1; mac.log.push((Instant::now(), "slice".into())); json!({"anchor":[600,300,0,0,1200,800]}) }
             "navigate" => { mac.key(c["key"].as_str().unwrap()); json!({"sent":true}) }
             "arrange" => { let p = c["place"].as_str().unwrap().to_owned(); mac.did(format!("arrange {p}")); json!({"note":format!("the window is at {p}")}) }
             "numbers" => { mac.did("numbers shown".into()); json!(true) }
@@ -312,7 +337,7 @@ impl Host for Desk {
                 let view = mac.read();
                 view["controls"].get(n - 1).cloned().ok_or("There is no such number.")?
             }
-            "press" => { let name = mac.keys.remove(c["key"].as_str().unwrap_or_default()).ok_or("Control expired")?; mac.press(&name); json!({"note":""}) }
+            "press" => { let (kind, name) = mac.keys.remove(c["key"].as_str().unwrap_or_default()).ok_or("Control expired")?; mac.press_kind(&kind, &name); json!({"note":""}) }
             "speed" if c["value"].is_null() => json!(100),
             "settings" | "speed" | "close" | "mic" | "silence" => { let what = format!("native {c}"); mac.did(what); json!(true) }
             "sketch" => { mac.did(format!("sketch {text}")); json!(true) }
@@ -326,7 +351,7 @@ impl Host for Desk {
                     "key" if matches!(text.as_str(), "playpause" | "play" | "pause" | "next" | "previous" | "mute" | "volumeup" | "volumedown" | "brightnessup" | "brightnessdown") => { mac.did(format!("key {text}")); note = "sent"; }
                     "key" => mac.key(&text),
                     "click" | "double" | "right" => match near(&mac, &c["at"]) {
-                        Some(r) => mac.press(&r.1),
+                        Some(r) => mac.press_kind(&r.0, &r.1),
                         None => mac.did(format!("{verb} at nothing")),
                     },
                     "scroll" => { mac.did(format!("scroll {}", c["at"])); mac.top = (mac.top - c["at"][2].as_i64().or(c["at"][2].as_f64().map(|n| n as i64)).unwrap_or(0) * 4).clamp(0, 60); }
@@ -376,6 +401,15 @@ fn main() {
         while rx.try_recv().is_ok() {}
         desk.0.lock().unwrap().load(&worlds[domain]);
         for words in before.get(number).into_iter().flatten() {
+            // Still at work when the case is said, as a person would have it.
+            if let Some(words) = words.strip_prefix("& ") {
+                desk.0.lock().unwrap().log.clear();
+                app.hear(words).unwrap();
+                let asked = Instant::now();
+                while asked.elapsed() < Duration::from_secs(12) && !desk.0.lock().unwrap().log.iter().any(|l| l.1 == "slice") { std::thread::sleep(Duration::from_millis(30)); }
+                while rx.try_recv().is_ok() {}
+                continue;
+            }
             app.hear(words).unwrap();
             while let Ok(e) = rx.recv_timeout(Duration::from_secs(25)) { if matches!(e["kind"].as_str(), Some("end" | "error" | "drop")) { break; } }
             std::thread::sleep(Duration::from_millis(300));
@@ -423,6 +457,7 @@ fn main() {
         let log = std::mem::take(&mut desk.0.lock().unwrap().log);
         app.stop(None);
         let mac = desk.0.lock().unwrap();
+        let log: Vec<_> = log.into_iter().filter(|l| l.1 != "slice").collect();
         let acts: Vec<String> = log.iter().map(|l| l.1.clone()).collect();
         if let Some(act) = log.first().map(|l| ms(l.0)) { first = Some(first.map_or(act, |f| f.min(act))); }
         let fields: Vec<String> = mac.items.iter().filter(|i| i[0] == "field").map(|i| format!("{} = {}", i[1].as_str().unwrap(), i[2].as_str().unwrap_or_default())).collect();

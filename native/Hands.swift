@@ -80,6 +80,11 @@ final class Eyes {
         CGPoint(x: display.minX + min(max(x, 0), size.width) * display.width / size.width,
                 y: display.minY + min(max(y, 0), size.height) * display.height / size.height)
     }
+    /// A place on the screen in the same pixels as the list.
+    func pixel(_ p: CGPoint) -> [Int] {
+        guard display.width > 0, display.height > 0, display.contains(p) else { return [] }
+        return [Int((p.x - display.minX) * size.width / display.width), Int((p.y - display.minY) * size.height / display.height)]
+    }
     func title(_ app: NSRunningApplication?) -> (String, CGRect?) {
         guard let app, AXIsProcessTrusted() else { return ("", nil) }
         let root = AXUIElementCreateApplication(app.processIdentifier)
@@ -160,6 +165,7 @@ final class Eyes {
     func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false, budget: Double? = nil, feed: Bool = false, bound: AXUIElement? = nil, observe: ((CGDirectDisplayID, [Int]) -> Void)? = nil) -> Any {
         let (name, window) = bound.map { (String(text($0, "AXTitle").prefix(120)), bounds($0)) } ?? title(app)
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
+        if let p = CGEvent(source: nil)?.location { seen["pointer"] = pixel(p) }
         guard let app, AXIsProcessTrusted() else { return seen }
         let id = screen(window)
         currentDisplay = id
