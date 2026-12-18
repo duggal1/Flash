@@ -9,14 +9,18 @@ pub struct Step {
 /// Verb, how many numbers may lead, and whether text follows.
 const VERBS: &[(&str, usize, usize, bool)] = &[
     ("guide", 0, 0, false),
+    ("private", 0, 0, false),
     ("badges", 0, 0, true),
     ("badge", 1, 1, false),
     ("button", 0, 0, true),
     ("field", 0, 0, true),
     ("wheel", 1, 1, false),
+    ("press", 0, 0, true),
+    ("gather", 1, 1, true),
     ("open", 0, 0, true),
     ("quit", 0, 0, true),
     ("click", 2, 2, false),
+    ("track", 3, 3, false),
     ("double", 2, 2, false),
     ("right", 2, 2, false),
     ("move", 2, 2, false),
@@ -42,6 +46,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("task", 0, 0, true),
     ("steer", 1, 1, true),
     ("stop", 1, 1, false),
+    ("answer", 0, 0, true),
     ("later", 0, 0, true),
     ("code", 1, 1, true),
     ("flash", 0, 0, true),
@@ -64,6 +69,15 @@ impl Step {
         {
             return Some(Ok(Step { verb: "sketch", at: vec![], text: line.into() }));
         }
+        // A line copied from the screen list, like button "Save" 700 134, means that control.
+        if matches!(word.as_str(), "button" | "field" | "press" | "link" | "checkbox" | "menu" | "tab" | "option" | "toggle" | "row" | "item" | "cell") && rest.trim().starts_with('"') {
+            let mut parts = rest.trim().rsplitn(3, ' ');
+            if let (Some(Ok(y)), Some(Ok(x)), Some(name)) = (parts.next().map(str::parse::<u32>), parts.next().map(str::parse::<u32>), parts.next()) {
+                if name.trim_end().ends_with('"') && name.len() > 2 {
+                    return Some(Ok(Step { verb: "click", at: vec![x as f64, y as f64], text: String::new() }));
+                }
+            }
+        }
         let &(verb, least, most, wants_text) = VERBS.iter().find(|v| v.0 == word)?;
         rest = rest.trim();
         let mut at = Vec::new();
@@ -82,13 +96,18 @@ impl Step {
         if at.len() < least && most > 0 || !wants_text && !rest.is_empty() {
             return if most == 0 { None } else { Some(Err(format!("{line}: wrong numbers"))) };
         }
-        if wants_text && rest.is_empty() && verb != "point" {
+        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather") {
             return Some(Err(format!("{line}: nothing to {verb}")));
         }
         if verb == "draw" && at.len() % 2 != 0 {
             at.pop();
         }
-        let text = if verb == "type" { unescape(rest) } else { rest.to_owned() };
+        let text = match verb {
+            "type" => unescape(rest),
+            // press "Save" and press Save are the same.
+            "press" | "button" | "field" if rest.len() > 2 && rest.starts_with('"') && rest.ends_with('"') => rest[1..rest.len() - 1].to_owned(),
+            _ => rest.to_owned(),
+        };
         Some(Ok(Step { verb, at, text }))
     }
     /// Steps whose effect shows only in the next picture.
@@ -152,6 +171,13 @@ mod tests {
         let steer = ok("steer 4 the second video instead");
         assert_eq!((steer.at[0], steer.text.as_str()), (4., "the second video instead"));
         assert_eq!(ok("stop 2").at, [2.]);
+        let copied = ok("button \"Freeze 2 rows\" 700 134");
+        assert_eq!((copied.verb, copied.at), ("click", vec![700., 134.]));
+        assert_eq!((ok("press \"Save\"").verb, ok("press \"Save\"").text.as_str()), ("press", "Save"));
+        assert_eq!(ok("button Row 2 3").verb, "button");
+        let gather = ok("gather 6 pictures");
+        assert_eq!((gather.at[0], gather.text.as_str(), ok("gather 4").at[0]), (6., "pictures", 4.));
+        assert_eq!(ok("press Bookmark near Storm at sea").text, "Bookmark near Storm at sea");
         assert_eq!(ok("run osascript -e \"set volume output volume 30\"").verb, "run");
     }
     #[test]

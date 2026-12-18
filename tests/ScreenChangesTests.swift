@@ -1,4 +1,5 @@
 import Foundation
+import CoreVideo
 import CoreGraphics
 
 @main struct ScreenChangesTests {
@@ -34,7 +35,57 @@ import CoreGraphics
         print("PASS synthetic frame median us, encode", fresh.sorted()[4]/1000, "compare", repeated.sorted()[4]/1000)
     }
 
+    #if FLASH_FRAME_TEST
+    static func stream() {
+        var buffer: CVPixelBuffer?
+        precondition(CVPixelBufferCreate(nil, 1280, 800, kCVPixelFormatType_32BGRA, nil, &buffer) == kCVReturnSuccess)
+        let pixels = buffer!
+        CVPixelBufferLockBaseAddress(pixels, [])
+        memset(CVPixelBufferGetBaseAddress(pixels), 255, CVPixelBufferGetDataSize(pixels))
+        CVPixelBufferUnlockBaseAddress(pixels, [])
+        let monitor = ScreenChanges(), window = [2, 3]
+        let before = ScreenChanges.now
+        monitor.inject(pixels, at: before, window: window)
+        let first = monitor.frame(for: window, waitMS: 2000)!
+        precondition(!first.picture.jpeg.isEmpty && first.sequence == 1)
+        precondition(monitor.frame(for: [2, 4], waitMS: 0) == nil)
+        let start = DispatchTime.now().uptimeNanoseconds
+        for _ in 0..<1000 {
+            precondition(monitor.frame(for: window, waitMS: 0)?.sequence == first.sequence)
+        }
+        print("PASS ready frame mean ns", (DispatchTime.now().uptimeNanoseconds - start) / 1000)
+        monitor.actionStarted()
+        monitor.inject(pixels, at: before, window: window)
+        precondition(monitor.frame(for: window, waitMS: 5) == nil)
+        monitor.inject(pixels, at: ScreenChanges.now, window: window)
+        let next = monitor.frame(for: window, waitMS: 1000)!
+        precondition(next.sequence > first.sequence)
+        precondition(!next.usable(after: before, now: next.captured + 2, revision: next.major))
+        precondition(next.usable(after: before, now: next.captured + 2, revision: next.major, idleThrough: next.captured + 1.9))
+        precondition(!next.usable(after: next.captured + 1, now: next.captured + 2, revision: next.major, idleThrough: next.captured + 1.9))
+        precondition(!next.usable(after: before, now: next.captured, revision: next.major + 1))
+        for _ in 0..<100 {
+            monitor.inject(pixels, at: ScreenChanges.now, window: window)
+        }
+        let newest = ScreenChanges.now
+        monitor.inject(pixels, at: newest, window: window)
+        let until = newest + 2
+        while ScreenChanges.now < until && monitor.frame(for: window, waitMS: 0)?.captured != newest {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        let drained = monitor.frame(for: window, waitMS: 0)!
+        precondition(drained.captured == newest && drained.sequence - next.sequence < 10)
+        print("PASS 101 updates coalesced to", drained.sequence - next.sequence, "encoded frames")
+        monitor.watch(nil)
+        precondition(monitor.frame(for: window, waitMS: 0) == nil)
+        print("PASS window identity, deadline, action barrier, revision and shutdown")
+    }
+    #endif
+
     static func main() {
+        #if FLASH_FRAME_TEST
+        stream()
+        #endif
         precondition(ScreenChanges.frameInterval.value == 1 && ScreenChanges.frameInterval.timescale == 60)
         picture()
         let base = [UInt8](repeating: 100, count: 16000)

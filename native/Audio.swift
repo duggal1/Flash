@@ -132,6 +132,41 @@ final class Audio {
         cancelling = false
     }
 
+    /// Makes a connected microphone of that kind the Mac's input and returns its name once macOS reports it.
+    static func pick(_ kind: String) -> String? {
+        func value<T>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ start: T) -> T? {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            var out = start, size = UInt32(MemoryLayout<T>.size)
+            return withUnsafeMutablePointer(to: &out) { AudioObjectGetPropertyData(id, &address, 0, nil, &size, $0) } == noErr ? out : nil
+        }
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var all = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &all, 0, nil, &size) == noErr else { return nil }
+        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &all, 0, nil, &size, &devices) == noErr else { return nil }
+        for device in devices {
+            var streams = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+            var bytes = UInt32(0)
+            guard AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &bytes) == noErr, bytes > 0 else { continue }
+            let transport = value(device, kAudioDevicePropertyTransportType, UInt32(0)) ?? 0
+            let name = value(device, kAudioObjectPropertyName, "" as CFString) as String? ?? ""
+            let worn = ["headset", "headphone", "airpods", "buds", "earphone"].contains { name.lowercased().contains($0) }
+            let fits = kind == "built-in" ? transport == kAudioDeviceTransportTypeBuiltIn && !worn
+                : worn || transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
+            guard fits else { continue }
+            var wanted = device
+            var input = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            guard AudioObjectSetPropertyData(system, &input, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &wanted) == noErr else { return nil }
+            for _ in 0..<20 {
+                if value(system, kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0)) == device { return name }
+                usleep(20_000)
+            }
+            return nil
+        }
+        return nil
+    }
+
     private static func inputRate() -> Double {
         var device = AudioObjectID(0), size = UInt32(MemoryLayout<AudioObjectID>.size)
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)

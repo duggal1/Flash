@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+"""Stands in for zsh in headless runs. Reads work in a throwaway home. Anything that would reach
+the real Mac, its apps or the network is logged and answered, never run."""
+import os, re, subprocess, sys
+cmd = sys.argv[-1]; home = os.path.realpath(os.environ["HOME"])
+state = os.path.join(home, ".volume")
+open(os.path.join(home, ".commands"), "a").write(cmd + "\n")
+low = cmd.lower()
+def volume(): return open(state).read() if os.path.exists(state) else "40,false"
+if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launchctl|pmset|networksetup|curl|wget|\bsay\b|\bgh\b|\bclaude\b|npm|\bkill\b|pbcopy|pbpaste|brew|system_profiler|caffeinate|\bssh\b|mdfind|lsof|\bat\b", low):
+    level, muted = volume().split(",")
+    if "set volume" in low:
+        if m := re.search(r"volume (?:output volume )?(\d+)", low): level = m[1]
+        elif m := re.search(r"\)\s*([+-])\s*(-?\d+)", low): level = str(max(0, min(100, int(level) + int(m[1] + m[2].lstrip("-")) * (-1 if m[2].startswith("-") else 1))))
+        if "output muted" in low and "without output muted" not in low: muted = "true" if "true" in low else "false"
+        open(state, "w").write(level + "," + muted)
+    elif "output volume" in low: print(level + "," + muted if "output muted of" in low else level)
+    elif "get dark mode" in low: print("true")
+    elif "calendar" in low and re.search(r"summary|events|properties", low): print("Design review 10:00-10:30 today\nLunch with Ana 12:30 today\nTeam sync 15:00-15:30 today\nDentist tomorrow 09:00-09:45")
+    elif "reminder" in low and "make" not in low: print("Call the bank\nRenew passport")
+    elif "pbpaste" in low: print("Selected words on the clipboard")
+    elif "mdfind" in low:
+        words = re.findall(r"[a-z]{4,}", low.replace("mdfind", "").replace("kmditem", ""))
+        for root, _, files in os.walk(home):
+            for f in files + [os.path.basename(root)]:
+                if any(w in f.lower() for w in words): print(os.path.join(root, f))
+    elif "gh " in low: print("#42 Streaming voice input (open)\n#41 Fix pill glow (merged)")
+    elif "npm" in low: print("12 passed, 1 failed: pill resizes on small screens")
+    sys.exit(0)
+rules = ('(version 1)(allow default)(deny network*)(deny appleevent-send)(deny signal (target others))(deny file-write*)'
+         f'(allow file-write* (subpath "{home}")(literal "/dev/null")(literal "/dev/tty")(literal "/dev/dtracehelper"))')
+done = subprocess.run(["/usr/bin/sandbox-exec", "-p", rules, "/bin/zsh", "-fc", cmd], cwd=home, capture_output=True, text=True, timeout=20)
+sys.stdout.write(done.stdout); sys.stderr.write(done.stderr); sys.exit(done.returncode)

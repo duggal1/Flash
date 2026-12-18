@@ -1,0 +1,5 @@
+# case: what was said right before it. Only for requests that make no sense on their own.
+25: what is the capital of Peru
+46: what is the capital of Peru
+48: search Google for voice latency | search Google for echo cancellation
+22: Pause listening

@@ -1,0 +1,138 @@
+#![cfg(feature = "native")]
+//! Steps written before their screen exists. `gather` reads a whole feed without a model call, `press NAME near WORDS` finds its own post
+//! again, and nothing counts as done unless the screen showed it. It sets HOME, so it is alone.
+use flash_engine::{runtime::{Host, Runtime}, Result};
+use serde_json::{json, Value};
+use std::{fs, os::unix::fs::PermissionsExt, sync::{mpsc, Arc, Mutex}, time::{Duration, Instant}};
+
+const CLAUDE: &str = r#"#!/usr/bin/python3
+import sys, json, time
+def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+for raw in sys.stdin:
+    m = json.loads(raw)
+    if m["type"] == "control_request": continue
+    said = m["message"]["content"][-1]["text"]; head = said.split("\n")[0]
+    with open(sys.argv[0] + ".log", "a") as log: log.write(json.dumps(said) + "\n")
+    if "Get ready" in said: reply = "done"
+    elif "best art" in head:
+        # It thinks for a while. The page must already be on its way.
+        if "New request" in head: time.sleep(0.2); reply = "open https://x.com/home\ngather 7\npress Wrong"
+        else: reply = "press Bookmark near Storm over the sea\nsay I saved the storm.\ndone"
+    elif "lazy" in head: reply = "gather 2" if "New request" in head else "say Should I save that one?\ndone"
+    elif "liar" in head: reply = "say I saved it.\ndone"
+    elif "stubborn" in head: reply = "press Bookmark near Post 1\nsay I saved it.\ndone"
+    elif "vague" in head: reply = "press first video\nsay Playing it.\ndone" if "New request" in head else "say I can't tell.\ndone"
+    else: reply = "done"
+    send({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": reply}}})
+    send({"type": "result", "is_error": False})
+"#;
+
+#[derive(Default)]
+struct Feed { open: bool, top: i64, saved: Vec<usize>, reads: u64, dead: bool, posts: Vec<(Instant, String)> }
+struct Desk(Mutex<Feed>, Mutex<mpsc::Sender<Value>>);
+const WORDS: [&str; 10] = ["Post 0", "Post 1", "Post 2", "Post 3", "Post 4", "Storm over the sea", "Post 6", "Post 7", "Post 8", "Post 9"];
+impl Host for Desk {
+    fn pcm(&self, _: &[f32]) -> f64 { 0. }
+    fn emit(&self, v: Value) { let _ = self.1.lock().unwrap().send(v); }
+    fn native(&self, c: Value) -> Result<Value> {
+        let mut f = self.0.lock().unwrap();
+        Ok(match c["cmd"].as_str().unwrap() {
+            "read" => {
+                f.reads += 1;
+                let n = f.reads;
+                let (mut items, mut controls) = (vec![], vec![]);
+                for (i, words) in WORDS.iter().enumerate().filter(|_| f.open) {
+                    let y = 100 + i as i64 * 300 - f.top;
+                    if (0..700).contains(&y) { items.push(format!("text \"{words}\" 400 {y}")); }
+                    if (0..700).contains(&(y + 60)) {
+                        for (k, label) in ["Like", if f.saved.contains(&i) { "Bookmarked" } else { "Bookmark" }].iter().enumerate() {
+                            let x = 300 + 200 * k as i64;
+                            items.push(format!("button \"{label}\" {x} {}", y + 60));
+                            controls.push(json!({"key":format!("{i} {label} {n}"),"role":"AXButton","label":label,"x":x,"y":y + 60}));
+                        }
+                    }
+                }
+                json!({"pid":1,"window":if f.open { 3 } else { 2 },"app":if f.open {"Google Chrome"} else {"Finder"},"title":if f.open {"Home / X"} else {"Desktop"},"time":"","complete":true,
+                    "motion":{"major":0,"tick":n},"items":items,"controls":controls})
+            }
+            "scroll_here" => {
+                assert_eq!(c["expected"], json!([1, 3]), "scrolled before the page was there");
+                f.top = (f.top - c["lines"].as_i64().unwrap() * 40).clamp(0, 2400);
+                json!({"sent":true})
+            }
+            "press" => {
+                let key: Vec<&str> = c["key"].as_str().unwrap().split(' ').collect();
+                if key[2].parse::<u64>().unwrap() != f.reads { return Err("stale".into()); }
+                let at = key[0].parse().unwrap();
+                if !f.dead && key[1] == "Bookmark" { f.saved.push(at); }
+                f.posts.push((Instant::now(), format!("press {} {at}", key[1])));
+                json!({})
+            }
+            "act" => {
+                assert_eq!(c["verb"], "open");
+                f.posts.push((Instant::now(), format!("open {}", c["text"].as_str().unwrap())));
+                f.open = true;
+                json!({"note":"in front","pid":1,"window":3})
+            }
+            "front_window" => json!([1, if f.open { 3 } else { 2 }]),
+            "motion" => json!({"major":0,"tick":0}),
+            "reaction" => json!({"changed":true}),
+            "spot" | "permissions" => json!({}),
+            _ => json!(true),
+        })
+    }
+}
+
+#[test]
+fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
+    let home = std::env::temp_dir().join(format!("flash-ahead-{}", std::process::id()));
+    let bin = home.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("claude"), CLAUDE).unwrap();
+    fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("HOME", &home);
+    let (tx, rx) = mpsc::channel();
+    let desk = Arc::new(Desk(Mutex::default(), Mutex::new(tx)));
+    let app = Runtime::new(desk.clone(), home.clone());
+    app.configure("haiku".into(), "Brief.".into(), false).unwrap();
+    app.warm();
+    while rx.recv_timeout(Duration::from_secs(10)).unwrap()["kind"] != "brain" {}
+    let run = |words: &str, feed: Feed| {
+        *desk.0.lock().unwrap() = feed;
+        let began = Instant::now();
+        app.hear(words).unwrap();
+        let mut said = String::new();
+        loop {
+            let e = rx.recv_timeout(Duration::from_secs(10)).expect(words);
+            if e["kind"] == "delta" { said += e["value"].as_str().unwrap(); }
+            if let Some(kind @ ("end" | "error")) = e["kind"].as_str() {
+                let f = desk.0.lock().unwrap();
+                let did: Vec<String> = f.posts.iter().map(|p| p.1.clone()).collect();
+                let first = f.posts.first().map(|p| p.0.duration_since(began));
+                return (did, said.trim().to_owned(), format!("{kind} {}", e["value"].as_str().unwrap()), f.saved.clone(), first, began.elapsed());
+            }
+        }
+    };
+    // The page opens at once, once. The post is three screens down, and gets saved, not its neighbour.
+    let (did, said, end, saved, _, whole) = run("Open Twitter, find the best art post and save it", Feed::default());
+    assert_eq!(did, ["open https://x.com/home", "press Bookmark 5"]);
+    assert_eq!((said.as_str(), end.as_str(), saved), ("I saved the storm.", "end Done", vec![5]));
+    let log = fs::read_to_string(bin.join("claude.log")).unwrap();
+    let asked: Vec<String> = log.lines().map(|l| serde_json::from_str(l).unwrap()).filter(|t: &String| t.contains("best art")).collect();
+    assert_eq!(asked.len(), 2, "one plan, one choice");
+    assert!(asked[1].contains("- Storm over the sea") && asked[1].contains("Screen 7"), "{}", asked[1]);
+    println!("open, read seven screens, choose, go back and save: {whole:?}, two model replies");
+
+    let ready = || Feed { open: true, ..Feed::default() };
+    // The button did nothing. No words about success, and it is not pressed again.
+    let (did, said, end, ..) = run("find the stubborn one and save it", Feed { dead: true, ..ready() });
+    assert_eq!((did.len(), said.as_str()), (1, ""), "{did:?}");
+    assert!(end.starts_with("error"), "{end}");
+    // Already saved: nothing is pressed, which would undo it.
+    let (did, said, end, ..) = run("find the stubborn one and save it", Feed { saved: vec![1], ..ready() });
+    assert_eq!((did.len(), said.as_str(), end.as_str()), (0, "I saved it.", "end Done"));
+    // A description is not a name. That is found out at once, not after a long wait.
+    let (did, .., took) = run("read the vague one", ready());
+    assert!(did.is_empty() && took < Duration::from_millis(1500), "{did:?} {took:?}");
+    fs::remove_dir_all(home).unwrap();
+}

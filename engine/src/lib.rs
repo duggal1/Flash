@@ -9,8 +9,6 @@ pub type Result<T> = std::result::Result<T, String>;
 #[cfg(feature = "native")]
 pub mod brain;
 #[cfg(feature = "native")]
-mod caution;
-#[cfg(feature = "native")]
 pub mod runtime;
 #[cfg(feature = "native")]
 pub mod voice;

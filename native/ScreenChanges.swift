@@ -1,26 +1,128 @@
 import AppKit
 import ScreenCaptureKit
+import CoreImage
 
-/// A local motion signal, not a recording. No frame is retained or sent to a planner.
+/// Capture, encoding and planner reads run independently. Only the newest pending frame survives.
 final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     static let frameInterval = CMTime(value: 1, timescale: 60)
     private let queue = DispatchQueue(label: "studio.flash.screen.changes", qos: .userInitiated)
     private let lock = NSCondition()
     private var stream: SCStream?
     private var display: CGDirectDisplayID?
+    private var window: [Int] = []
+    private let encoder = DispatchQueue(label: "studio.flash.visual.encode", qos: .userInitiated)
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private var visual = false
+    private var latest: VisualFrame?
+    private var pending: (CVPixelBuffer, Double, Int)?
+    private var scheduled = false
+    private var lastComplete = 0.0
+    private var idleThrough = 0.0
+    private var sequence: UInt64 = 0
+    private var boundary = 0.0
+    private var lastEncode = 0.0
+    static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
+
+    func actionStarted() {
+        lock.lock()
+        boundary = Self.now
+        pending = nil
+        latest = nil
+        lock.unlock()
+    }
+
+    func frame(for expected: [Int], waitMS: Int) -> VisualFrame? {
+        lock.lock()
+        defer { lock.unlock() }
+        let deadline = Date(timeIntervalSinceNow: Double(waitMS) / 1000)
+        let token = generation
+        while visual && expected.count == 2 && expected == window && token == generation && display != nil {
+            if let latest, latest.usable(after: boundary, now: Self.now, revision: major, idleThrough: latest.captured == lastComplete ? idleThrough : 0),
+               lastComplete - latest.captured <= 0.05 { return latest }
+            if !lock.wait(until: deadline) { break }
+        }
+        return nil
+    }
+
+    // Keep a single mailbox instead of queuing every video buffer behind JPEG compression.
+    private func scheduleLocked() {
+        guard !scheduled, pending != nil else { return }
+        scheduled = true
+        let delay = latest == nil || latest?.major != major ? 0 : max(0, lastEncode + Self.frameInterval.seconds - Self.now)
+        encoder.asyncAfter(deadline: .now() + delay) { [weak self] in self?.encodeLatest() }
+    }
+
+    private func encodeLatest() {
+        lock.lock()
+        guard let (buffer, time, revision) = pending, let id = display else {
+            scheduled = false
+            lock.unlock()
+            return
+        }
+        pending = nil
+        let token = generation
+        let previous = latest
+        lastEncode = Self.now
+        lock.unlock()
+
+        let pixels = CIImage(cvPixelBuffer: buffer)
+        let image = context.createCGImage(pixels, from: pixels.extent)
+        let encoded = image.flatMap { image -> Picture? in
+            guard let data = image.dataProvider?.data as Data? else { return nil }
+            if let previous, previous.picture.matches(id, image, data) { return previous.picture }
+            return Picture(id, image, data)
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        scheduled = false
+        if let encoded, let image, generation == token, time >= boundary, major == revision, visual {
+            sequence &+= 1
+            latest = VisualFrame(sequence: sequence, captured: time, major: revision, picture: encoded, image: image)
+            lock.broadcast()
+        }
+        scheduleLocked()
+    }
+
+    #if FLASH_FRAME_TEST
+    func inject(_ image: CVPixelBuffer, at time: Double, window target: [Int]) {
+        lock.lock()
+        defer { lock.unlock() }
+        if display == nil {
+            display = 1
+            window = target
+            visual = true
+        }
+        guard target == window, time >= boundary else { return }
+        lastComplete = time
+        pending = (image, time, major)
+        scheduleLocked()
+    }
+    #endif
+
     private var generation = 0
     private var samples = [UInt8]()
     private var tick = 0
     private var major = 0
 
-    func watch(_ id: CGDirectDisplayID?) {
+    func watch(_ id: CGDirectDisplayID?, window next: [Int] = [], visual requested: Bool = false) {
         lock.lock()
-        guard id != display else { lock.unlock(); return }
+        if next != window {
+            window = next
+            boundary = Self.now
+            lastComplete = 0
+            latest = nil
+            pending = nil
+            lock.broadcast()
+        }
+        guard id != display || visual != requested else { lock.unlock(); return }
+        visual = requested
         generation += 1
         let token = generation
         display = id
         let old = stream
         stream = nil
+        pending = nil
+        latest = nil
         samples = []
         tick += 1
         major += 1
@@ -40,8 +142,9 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
             let excluded = content.applications.filter { $0.processID == getpid() }
             let filter = SCContentFilter(display: screen, excludingApplications: excluded, exceptingWindows: [])
             let config = SCStreamConfiguration()
-            config.width = 160
-            config.height = 100
+            let area = CGDisplayBounds(id)
+            config.width = requested ? Int(Picture.targetWidth) : 160
+            config.height = requested ? Int((Picture.targetWidth * area.height / area.width).rounded()) : 100
             config.pixelFormat = kCVPixelFormatType_32BGRA
             config.showsCursor = false
             config.capturesAudio = false
@@ -68,6 +171,8 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private func invalidateLocked() {
         generation += 1
         stream = nil
+        pending = nil
+        latest = nil
         display = nil
         samples = []
         major += 1
@@ -75,25 +180,51 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ source: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, buffer.isValid, let image = buffer.imageBuffer,
+        guard type == .screen, buffer.isValid,
+              let entries = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let status = entries.first?[.status] as? Int else { return }
+        let time = buffer.presentationTimeStamp.seconds
+        guard time.isFinite else { return }
+        if status != SCFrameStatus.complete.rawValue {
+            lock.lock()
+            defer { lock.unlock() }
+            guard source === stream, time >= boundary else { return }
+            if status == SCFrameStatus.idle.rawValue {
+                idleThrough = time
+            } else {
+                latest = nil
+                pending = nil
+                boundary = Self.now
+                major += 1
+            }
+            lock.broadcast()
+            return
+        }
+        guard let image = buffer.imageBuffer,
               CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_32BGRA,
               CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else { return }
         defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(image) else { return }
         let width = CVPixelBufferGetWidth(image), height = CVPixelBufferGetHeight(image)
         var next = [UInt8]()
-        next.reserveCapacity(width * height)
+        next.reserveCapacity(160 * 100)
         let strideBytes = CVPixelBufferGetBytesPerRow(image)
-        for y in 0..<height {
+        for y in stride(from: 0, to: height, by: max(1, height / 100)) {
             let row = base.advanced(by: y * strideBytes).assumingMemoryBound(to: UInt8.self)
-            for x in stride(from: 0, to: width * 4, by: 4) {
+            for x in stride(from: 0, to: width * 4, by: max(1, width / 160) * 4) {
                 next.append(UInt8((Int(row[x]) + 2 * Int(row[x+1]) + Int(row[x+2])) >> 2))
             }
         }
         lock.lock()
         defer { lock.unlock() }
         guard source === stream else { return }
+        guard time >= boundary else { return }
+        lastComplete = time
         update(next)
+        if visual {
+            pending = (image, time, major)
+            scheduleLocked()
+        }
     }
 
     // Caller holds the lock. Ignore small compositing noise and blinking carets.

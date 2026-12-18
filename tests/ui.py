@@ -6,6 +6,19 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True)
     page = browser.new_page(viewport={"width": 400, "height": 720})
     page.goto(page_url)
+    for width, height in [(350, 680), (480, 780), (400, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        for tab in ["voice", "permissions", "general"]:
+            page.locator("#tab-" + tab).click(position={"x": 6, "y": 15})
+            panel = page.get_by_role("tabpanel")
+            assert panel.get_attribute("aria-labelledby") == "tab-" + tab
+            assert panel.evaluate("el => getComputedStyle(el).opacity === '1'")
+            assert page.locator("#tab-" + tab).evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.locator(".tabs .badge").click()
+        assert page.locator("#tab-permissions").get_attribute("aria-selected") == "true"
+        for key, tab in [("Home", "general"), ("End", "permissions"), ("ArrowRight", "general")]:
+            page.keyboard.press(key)
+            assert page.locator("#tab-" + tab).evaluate("el => el === document.activeElement && el.ariaSelected === 'true'")
     planner = page.get_by_role("button", name="Planner:")
     assert planner.inner_text() == "Claude Code"
     page.evaluate("localStorage.setItem('flash.voice', JSON.stringify({model:'auto'}))")

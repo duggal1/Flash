@@ -18,6 +18,7 @@ impl Host for Silent {
     }
     fn native(&self, c: Value) -> Result<Value> {
         match c["cmd"].as_str() {
+            Some("permissions") => Ok(json!({"access":true,"screen":false})),
             Some("read") => Ok(json!({"app":"Fixture","items":[],"controls":[]})),
             Some("working" | "silence" | "hide") => Ok(json!(true)),
             _ => {
@@ -93,5 +94,82 @@ fn conversational_follow_up_is_voiced() {
                 "{event}"
             );
         }
+    }
+}
+
+#[test]
+#[ignore = "uses signed-in Haiku for five parallel requests, without desktop access"]
+fn five_live_requests_keep_their_own_results() {
+    use std::collections::HashMap;
+    let root = std::env::temp_dir().join(format!("flash-five-live-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let app = Runtime::new(Arc::new(Silent(tx)), root);
+    app.configure(
+        "haiku".into(),
+        "Give only the city name in English.".into(),
+        false,
+    )
+    .unwrap();
+    let start = Instant::now();
+    let cities = [
+        ("Japan", "tokyo"),
+        ("France", "paris"),
+        ("Italy", "rome"),
+        ("Germany", "berlin"),
+        ("Spain", "madrid"),
+    ];
+    let goals = cities.map(|(country, _)| format!("Find the capital of {country}"));
+    let request = goals.join(", ");
+    app.hear(&request).unwrap();
+    let mut parent = None;
+    let mut replies = HashMap::<u64, (String, String)>::new();
+    let mut completed = 0;
+    loop {
+        let event = rx
+            .recv_timeout(Duration::from_secs(35).saturating_sub(start.elapsed()))
+            .unwrap();
+        let id = event["id"].as_u64().unwrap_or_default();
+        match event["kind"].as_str() {
+            Some("begin") => {
+                let goal = event["value"]["goal"].as_str().unwrap().to_owned();
+                if event["value"]["parent"].is_null() {
+                    assert_eq!(goal, request);
+                    assert!(parent.replace(id).is_none());
+                    continue;
+                }
+                assert_eq!(event["value"]["parent"].as_u64(), parent);
+                assert!(goals.contains(&goal));
+                assert!(replies.insert(id, (goal, String::new())).is_none());
+                if replies.len() == 5 {
+                    println!("All started in {:?}", start.elapsed());
+                }
+            }
+            Some("delta") => replies
+                .get_mut(&id)
+                .unwrap()
+                .1
+                .push_str(event["value"].as_str().unwrap()),
+            Some("end") => {
+                assert_eq!(event["value"], "Done");
+                if Some(id) == parent {
+                    assert_eq!(completed, cities.len(), "the parent ended before its children");
+                    break;
+                }
+                let (goal, reply) = &replies[&id];
+                let (_, city) = cities
+                    .iter()
+                    .find(|(country, _)| goal.ends_with(country))
+                    .unwrap();
+                println!("{goal} answered at {:?}: {reply}", start.elapsed());
+                assert!(reply.to_lowercase().contains(city));
+                completed += 1;
+            }
+            Some("error" | "unexpected" | "drop" | "waiting") => panic!("{event}"),
+            _ => {}
+        }
+    }
+    for goal in goals {
+        assert!(replies.values().any(|(g, _)| g == &goal));
     }
 }

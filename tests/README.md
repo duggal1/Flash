@@ -29,9 +29,32 @@ export FLASH_SDK="$PWD/.sdk/stream"
 export FLASH_STOP_PCM="$PWD/.sdk/test-speech/stop.pcm"
 export FLASH_MODELS="$(mktemp -d)"
 cp -cR "$HOME/Library/Application Support/studio.flash.desktop/Models-v1/"{listen,speak} "$FLASH_MODELS/"
-cargo test --manifest-path engine/Cargo.toml --features native --no-fail-fast -- --include-ignored --test-threads=1 --skip conversational_follow_up_is_voiced
+cargo test --manifest-path engine/Cargo.toml --features native --no-fail-fast -- --include-ignored --test-threads=1 --skip conversational_follow_up_is_voiced --skip five_live_requests
 FLASH_BENCH_OPEN=1 cargo test --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
 ```
+
+`engine/tests/chain.rs` checks that every step of one planner reply runs, in order, against freshly read controls.
+
+`engine/tests/ahead.rs` checks steps written ahead of their screen: a gathered feed, the right post, and a dead button.
+
+The scripted planner in engine/tests/agent.rs checks that four new requests finish during a sustained scroll, a seventh spoken request passes queued work, and group cancellation and partial failure preserve child outcomes. The opt-in live conversation check requires five distinct answers and the parent must finish last. The case scorer rejects missing and duplicate results.
+
+### All 500 use cases
+
+```sh
+cd engine && FLASH_SDK=$PWD/../.sdk/stream cargo build --release --features native --example cases && cd ..
+bash tests/cases/run.sh engine/target/release/examples/cases /tmp/cases-1          # everything, about 7 minutes
+bash tests/cases/run.sh engine/target/release/examples/cases /tmp/cases-2 161-180,300
+```
+
+The real engine and the real planner run against a pretend Mac. This proves that a request is understood and planned and that
+the words and steps are right. It proves nothing about real apps, accounts, hearing or the voice, so the Mac result column of
+`docs/use-cases.csv` stays Unverified. It uses the Claude plan: about 700 planner replies for a full run, and it stops a lane when
+the plan's limit is reached.
+
+`worlds.py` is what is on screen, `expect.txt` what must be seen for each case, `before.txt` what was said just before,
+`shell` stands in for zsh. `score.py` counts an honest “I couldn't” as not passed, in a count of its own. Menus in
+`examples/cases.rs` list all their entries, never only the one a case needs.
 
 `FloatTests.swift` and `HandsTests.swift` compile with `swiftc` together with the native sources they test.
 
@@ -51,15 +74,15 @@ cargo test --locked --manifest-path engine/Cargo.toml --features native --lib be
 FLASH_BENCH_REACTION=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test agent -- --nocapture
 FLASH_BENCH_SPEECH=1 cargo test --locked --manifest-path engine/Cargo.toml --features native --test live_input -- --ignored --nocapture
 cargo test --locked --manifest-path engine/Cargo.toml --features native --lib compare_pause -- --ignored --nocapture
-swiftc -O native/{Hands,Picture,Press,Chrome}.swift tests/HandsTests.swift -o /tmp/flash-hands-test && /tmp/flash-hands-test
-swiftc -O native/Picture.swift native/ScreenChanges.swift tests/ScreenChangesTests.swift -o /tmp/flash-motion-test && /tmp/flash-motion-test
+swiftc -O native/{Hands,Picture,ScreenChanges,Press,Chrome}.swift tests/HandsTests.swift -o /tmp/flash-hands-test && /tmp/flash-hands-test
+swiftc -O -D FLASH_FRAME_TEST native/Picture.swift native/ScreenChanges.swift tests/ScreenChangesTests.swift -o /tmp/flash-motion-test && /tmp/flash-motion-test
 ```
 
 See [reaction measurements](../docs/reports/reaction.md) for what these clocks exclude.
 
 ### Opt-in live Haiku conversation
 
-Uses the signed-in Claude CLI with a blank journal and synthetic desktop. The test sends two fixed text questions, synthesizes the replies with Phonon and counts non-silent samples without playback. Use the SDK variables above and a fresh temporary directory.
+Uses the signed-in Claude CLI with a blank journal and synthetic desktop. One test sends two fixed text questions, synthesizes the replies with Phonon and counts non-silent samples without playback. The other asks for five capital cities in one request and checks that each task returns its own answer. Use the SDK variables above and a fresh temporary directory.
 
 ```sh
 export FLASH_MODELS="$(mktemp -d)"
