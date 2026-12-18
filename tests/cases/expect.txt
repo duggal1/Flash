@@ -1,0 +1,473 @@
+# A leading ~ means nothing is there on this screen, so saying so is the right answer.
+# case: what must be seen in the actions, words or final screen. Written from the request, before any run.
+# A leading ! means it must never appear among the actions. Cases without a line must still act or answer, without an error.
+1: launch|login
+2: flash|already|running
+3: listen|mic
+4: mic|input
+5: headset|headphone|input|sound
+6: built-in|microphone|input|sound
+7: privacy_microphone
+8: privacy_accessibility
+9: finder|flash
+10: say .*(permission|microphone|accessib|allow)
+15: speaker|replies|say
+16: mic|input|level
+17: claude
+18: say .*(permission|accessib|microphone|screen)
+19: permission|privacy|settings|helper
+20: close
+21: paused true
+22: paused false
+26: speed\W+[6-9]\d
+27: speed\W+(1\d\d|200)
+28: voice
+29: spoken": ?false|replies off
+30: spoken": ?true|replies on
+31: say |sensitivity
+33: say\x20
+37: voice|speed|calm|volume|say
+38: sensitivity
+39: sensitivity
+40: command|dictat
+41: running|task
+42: task|three
+43: mail|task|nothing
+49: say |done
+58: say |task|what
+59: say |nothing
+61: dictati
+62: dictat
+63: type hello world
+64: type .*@|say .*(email|address)
+65: type ,
+66: type \.
+67: key (shift\+)?return|type \n
+68: return|type \n
+69: type mars
+70: type stop
+71: type \?
+72: type ["“'”]
+73: type .*\n.*\n|type [-•*]|say
+74: type (24|twenty)
+75: type [a-z]+|say .*name
+76: shift|type|press|key
+77: british|say |type
+78: type 2026-\d\d-\d\d
+80: key|type|say |dictat
+81: key cmd\+a
+82: (option|alt)\+shift\+left|shift\+(option|alt)\+left
+83: shift\+down
+84: cmd\+x
+85: cmd\+c
+86: cmd\+v
+87: cmd\+z
+88: cmd\+shift\+z
+89: (option|alt)\+(delete|backspace)
+90: cmd\+left
+91: cmd\+right
+92: target date|cmd\+f
+93: friday
+94: type|key
+95: type|key
+96: type|key|say
+97: type|key|say
+98: [\u0900-\u097f]
+99: say .*monday
+100: !key cmd\+s\b
+101: open .*chrome
+102: open safari
+103: open finder
+104: open calendar
+105: open terminal
+106: open notes
+107: open messages
+108: open music
+109: open calculator
+110: open system settings
+111: ctrl\+up|mission
+112: cmd\+tab
+113: arrange left|window \[0\.0,[\d.]+,7\d\d\.
+114: arrange right|window \[7\d\d\.
+115: arrange full|window \[0\.0,[\d.]+,1[45]\d\d\.|ctrl\+cmd\+f
+116: window|key|display
+117: cmd\+m
+118: window|key|open|minimi
+119: cmd\+w
+120: ctrl\+cmd\+f|esc
+121: github\.com
+122: mail\.google
+123: youtube
+124: x\.com
+125: chatgpt
+126: docs\.google
+127: drive\.google
+128: wikipedia
+129: cmd\+t
+130: ctrl\+tab|cmd\+(option|alt)\+right|cmd\+shift\+\]
+131: ctrl\+shift\+tab|cmd\+(option|alt)\+left|cmd\+shift\+\[
+132: cmd\+shift\+t
+133: cmd\+\[|press back
+134: cmd\+\]|press forward
+135: cmd\+r|press reload
+136: cmd\+l
+137: cmd\+d
+138: cmd\+(=|\+|plus)
+139: cmd\+(-|minus)
+140: cmd\+0
+141: numbers shown
+142: press\x20
+143: point .*search
+144: point .*save
+145: press remember me
+146: press remember me
+147: press email alerts \(checked\)
+148: press advanced
+149: press sidebar
+150: press region|key down
+151: message|email
+152: press message
+153: privacy
+154: say .*(save|cancel)
+155: say\x20
+156: pagedown|scroll .*-1\d
+157: scroll -
+158: scroll \d
+159: cmd\+up|home|scroll .* [1-9]\d+|scroll \[[^]]*,[1-9]\d
+160: cmd\+down|end|scroll \[[^]]*,-[2-9]\d
+161: unread
+162: starred
+163: invoice
+164: maya
+165: newer_than|after|week
+166: urgent|lee
+167: has.?attachment|attach
+168: maya|lee|say
+169: say .{20}
+170: say .*(friday|5 ?pm|five|lee|maya)
+171: newsletter|design weekly|category
+172: stripe|receipt
+173: 18|friday
+174: say .*(deadline|receipt|newsletter|invoice)
+175: press archive
+176: snooze
+177: unread
+178: invoices
+179: renew domain
+180: star|important|flag
+181: compose
+182: maya
+183: type
+184: type .*(exten|time)
+185: type .*invoice
+186: type .{15}
+187: say .{20}
+188: attach
+189: press remove attachment
+190: cc
+191: press remove lee
+192: plain|more options
+193: attach|report
+194: type .*(hola|adjunto|informe)
+195: say .*maya
+196: !press send$
+197: press schedule send
+198: press send
+200: sent
+201: messages
+202: notification|mention
+203: lee
+204: say .*(lee|ana)
+205: say .*(lee|ana)
+206: type .{5}
+207: !press send$
+208: say .*(lee|ana)|skip|group
+209: type|say
+210: type .*thank
+211: say\x20
+212: !press lee park
+213: mute conversation
+214: ana
+215: open .*slack
+216: slack
+217: type .{10}|say .{15}
+218: type|reply|say
+219: press bookmark
+220: lee|ana
+221: search_query=buzz
+222: official
+223: recent|days|video
+224: scroll|gather|say
+225: press streaming explained
+226: playpause|press pause
+227: playpause|press (play|pause)
+228: key (right|l)
+229: key (left|j)
+230: key|5:00|t=300|five
+231: captions|key c
+232: captions|settings|english
+233: settings|speed|shift\+\.|>
+234: picture in picture
+235: volume
+236: mute
+237: watch later
+238: transcript
+239: say .*(laten|wait|fast|delay)
+240: playlist
+241: google\.com/search\?q=voice
+242: accessib|w3c
+243: say .{20}
+244: first result
+245: say .*(61|92|satisf|delay)
+246: say .*(2025|march|may)
+247: say .{15}|search
+248: say .*(500|half a second|instant)
+249: say |cmd\+f
+250: say|type|gather|open
+251: say .{30}
+252: latency
+253: pag|key|say
+254: say .*(older|question)
+255: say .*(480|510)
+256: say .*(interview|lab)
+257: type|say
+258: say .{20}
+259: say|type|open
+260: type .{10}
+261: open|cmd\+n|new
+262: type .{30}
+263: type .{30}
+264: insert|type
+265: type|outline|say
+266: format|key|type
+267: cmd\+shift\+[78]|bullet|format|type
+268: foot|insert|cmd\+option\+f|cmd\+alt\+f
+269: insert|page number
+270: conclusion
+271: type
+272: table|insert|type
+273: type|glossary
+274: comment|cmd\+option\+m
+275: press resolve
+276: version
+277: version
+278: pdf
+279: say .*(four|4)
+280: share
+281: sales
+282: b7
+283: say .*(name|ada|row)
+284: total
+285: type|pivot|say .*(month|jan|feb)
+286: average
+287: say .*(310|three hundred)
+288: format|negative|condition
+289: freeze
+290: filter
+291: sort
+292: say .*(row 5|row five|ana|b5|blank|empty)|filter
+293: ada|dup
+294: split
+295: pivot
+296: chart
+297: say .*(average|sum|mean|divid)
+298: ref|c9
+299: csv|export|download
+300: protect
+301: say .*(design review|team sync)
+302: say .*design review
+303: say .*(9|nine|13|1 ?pm|one)
+304: lunch
+305: focus|private
+306: press|type|drag|key
+307: say|find|invite
+308: say .*(budget|overlap|conflict|design review)
+309: type|new event
+310: press add video call
+311: invite
+312: say .*(08:40|8:40|eight forty)|london
+313: later|remind
+314: join|team sync|design review
+315: mute
+316: stop video
+317: press share screen
+318: press stop sharing
+319: type|say
+320: press|delete|duplicate
+321: ~/downloads
+322: ~/documents|say .*already open
+323: pdf
+324: mars
+325: budget
+326: sort|size
+327: mkdir|new folder|cmd\+shift\+n
+328: key return|mv |rename|report copy
+329: cmd\+d|cp |dupl
+330: desktop
+331: zip|compress|ditto
+332: unzip|archive|tar
+333: space|photo-1|preview
+334: cmd\+i|info|stat|ls|mdls
+335: cmd\+option\+c|path
+336: reveal|enclos|cmd\+up
+337: photo|md5|dup
+338: trash|cmd\+delete
+339: trash|restore|put back|cmd\+z
+340: df|storage|say .*(gig|free)
+341: cmd\+n
+342: cmd\+t
+343: say .*project|pwd
+344: ls
+345: git( -c \S+)? status
+346: git( -c \S+)?.* (log|show)
+347: say .*(34|48|pill|height|size)
+348: tail|say|log
+349: say .*pill
+350: type|say .*build
+351: type .*npm test
+352: npm|return
+353: ctrl\+c
+354: type|cmd\+t|build
+355: say .*(1|one|fail)
+356: diff
+357: history
+358: cmd\+c
+359: cmd\+k
+360: key|cd |open|window|activate|say .*already in front
+361: mars
+362: code
+363: layout
+364: mobile|navigation
+365: javascript|dup
+366: image
+367: access
+368: typograph|font
+369: hero
+370: footer
+371: keyboard
+372: label|screen
+373: bundle
+374: startup|slow
+375: test
+376: test|regress
+377: say .*(agent|proposal|hero|image)
+378: say .*(hero|agent)
+379: type|revision|say|propos
+380: revert|undo|git
+381: github\.com/search\?q=tauri
+382: flash
+383: pull
+384: issue
+385: bug
+386: say .*(fail|cmake|windows)|actions|checks
+387: say .*(cmake|windows)
+388: say .*(agent|brain|readme)
+389: compare
+390: type|say .{15}
+391: say .*(picture|api|ask)
+392: say .*(api|ask|pictures|break)
+393: type|say .{20}|release
+394: comment|type|review
+395: press reviewers
+396: new issue
+397: press assignees
+398: v0\.1\.0|release
+399: say .*mit|license
+400: say .*(merged|yesterday)
+401: open figma|say .*already (open|in front)
+402: landing
+403: hero
+404: press align left
+405: press text align center
+406: 8|16
+407: pink|ff
+408: 16
+409: group|cmd\+g
+410: duplicate|cmd\+d
+411: layer name|cmd\+r
+412: grid
+413: guides
+414: say .*(4\.48|contrast|pass|fail)
+415: dup|type|fill|dark
+416: export|svg
+417: crop|1440
+418: dup|type|press
+419: type|key t
+420: say .*(1440|900)
+421: game|key|say
+422: key (left|a)
+423: key right
+424: key up
+425: key down
+426: hold
+427: hold
+428: key (space|up)
+429: space
+430: key up
+431: key|say|release
+432: press pause|playpause|key (pause|esc|p)
+433: press resume
+434: press menu
+435: say .*(1280|1,280|twelve|one thousand)
+436: say .*2048
+437: say .*(tile|join|merge|2048|combine)
+438: restart|new game
+439: press|key
+440: say|game
+441: caption
+442: say|move|flash
+443: theme
+444: appearance dark
+445: reduce|motion
+446: contrast
+447: say .*sign up
+448: say\x20
+449: say\x20
+450: say\x20
+452: speed\W+[6-9]\d
+453: say .*(basic|plus|pro)
+455: say .*(name|step)
+456: press name
+457: key tab|press email
+458: shift\+tab|press name
+459: say .{15}
+460: hidden|sketch|esc|hide
+461: work@example|switch account
+462: !press send$
+467: say .*(timed out|search)
+468: press try again
+471: say\x20
+472: version|original|undo|say
+473: cmd\+z|press undo
+474: press first result
+475: say .*(k.?.?o.?.?w|mia)
+476: !open\x20
+480: close|helper|permission|settings
+481: task|mars|dictat
+482: mail\.google[\s\S]*buzz|buzz[\s\S]*(gmail|mail\.google)
+483: code|chrome
+484: calendar|design review
+485: github
+486: task|type|mail|draft
+487: scroll|gather
+488: pdf|say
+489: music|play|search
+490: type|free|calendar|task
+491: mail|inbox
+492: task|find|dup|compar
+493: pause
+494: task|slack|pull|review
+495: code|issue
+496: task|video|youtube
+497: say|task
+498: open notes[\s\S]*github|github[\s\S]*notes
+499: x\.com|twitter|messages|task
+454: 4471
+25: lima
+46: lima
+48: echo
+12: ~no |any|nothing|don't have
+47: ~no |nothing|any|don't have
+199: ~nothing|no |already
+463: ~nothing|no |timed out|already
+478: ~nothing|no |any|don't have|last

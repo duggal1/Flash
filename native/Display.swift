@@ -320,11 +320,11 @@ final class FloatModel {
             move { cards[i].line.set(reply, keep: 320) }
         case "end":
             edit(id) {
-                $0.state = text == "Stopped" ? .stopped : .done
-                $0.status = text == "Stopped" ? "Stopped" : "Done"
+                $0.state = text == "Stopped" ? .stopped : text == "Not finished" ? .failed : .done
+                $0.status = text
                 $0.ended = now
                 $0.grant = nil
-                if text != "Stopped", text != "Done" { $0.result = text }
+
             }
         case "error":
             if id == 0 { tell(text, failed: true) } else {

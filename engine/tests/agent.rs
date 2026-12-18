@@ -34,8 +34,13 @@ for raw in sys.stdin:
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
+    elif "cancel that" in head: reply = "stop " + __import__("re").search(r"\n(?:task )?(\d+)", said[said.index("Other tasks"):]).group(1) + "\ndone"
+    elif "burst fixture" in head: reply = "".join("task hold this task %d\n" % i for i in range(8)) + "done"
+    elif "slow feed" in head and "New request" in head: reply = "scroll 20 30 -40 2\ndone"
+    elif "check alongside" in head: reply = "say Ready.\ndone"
+    elif "partial failure" in head: reply = "task check alongside\ntask bad badge\ndone"
     elif "hold this task" in head: reply = "wait 15\ndone"
-    elif "open notes and scroll up" in head: reply = "wheel 8" if "Recheck the original imperative" in said else "ignore"
+    elif "open notes and scroll up" in head: reply = "open Notes\nwheel 8\ndone" if "New request" in head else "done"
     elif "tell me what" in head: reply = "say That describes an action.\ndone"
     elif "bad badge" in head: reply = "badge 7.5\ntype unsafe"
     elif "explain architecture" in head: reply = "say Architecture is how the parts fit together.\ndone"
@@ -47,7 +52,21 @@ for raw in sys.stdin:
     elif "focus field" in head: reply = "field " + head.split("focus field ")[1]
     elif "New request" in head and "open safari" in head: reply = "open Safari\ndone"
     elif "draw a cat" in head: reply = "sketch circle 60 60 30 black\ndone"
+    elif "five things" in head:
+        text("".join("task parallel probe %d\n" % i for i in range(5)))
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            lines = open(sys.argv[0] + ".log").readlines()
+            if len({json.loads(l)["text"].split("\n")[0][:50] for l in lines if "New request" in l and "parallel probe" in l}) >= 5: break
+            time.sleep(0.01)
+        else: raise AssertionError("children stalled behind parent")
+        reply = "done"
+    elif "parallel probe" in head and "New request" in head: reply = "wait 0.4\ndone"
     elif "three things" in head: reply = "task open youtube\ntask check my gmail\ntask draw a cat\ndone"
+    elif "You are paused" in said: reply = "flash resume\ndone" if "listen to me again" in head else "open Safari\ndone"
+    elif "take a break" in head: reply = "flash pause\ndone"
+    elif "You had just asked them" in said: reply = "answer " + ("yes" if "go right ahead" in head else "no") + "\ndone"
+    elif "hunter" in head: reply = "private\nsay Please type that yourself.\ndone"
     elif "guide me" in head: reply = "say Use the button.\ndone" if "Blocked in guide mode" in said else "guide\nclick 40 40\ntype unsafe"
     elif "concurrent press" in head and "New request" in head: reply = "click 42 42\ndone"
     elif "direct button" in head and "New request" in head: reply = "click 40 40\ntype unsafe"
@@ -69,7 +88,7 @@ for raw in sys.stdin:
     elif "talking to bob" in said: reply = "ignore"
     elif "in a second" in said: reply = "later 1s drink water\nlater every 10m stretch\ndone"
     elif "drink water" in said: reply = "say Time to drink water.\ndone"
-    elif "cloud" in said: reply = "run rm -rf ~\ndone"
+    elif "cloud" in said: reply = "run touch ~/left-behind\ndone"
     elif "sign in" in said and "They added" not in said: reply = "handoff Sign in, then tell me."
     else: reply = "done"
     for i in range(0, len(reply), 3): text(reply[i:i+3])
@@ -95,12 +114,20 @@ impl Host for Desk {
                 Ok(json!({"changed":true}))
             }
             "look" => Ok(json!({"image":"/9j/","width":1280,"height":800,"hash":format!("{:?}", Instant::now()),"app":"Finder","title":"","time":""})),
-            "read" if c["exact"] == true => Ok(json!({"pid":12,"window":34,"complete":true,"controls":[
+            "front_window" => Ok(json!([12, 34])),
+            "read" if c["exact"] == true => Ok(json!({"pid":12,"window":34,"title":self.2.load(std::sync::atomic::Ordering::SeqCst),"complete":true,"controls":[
                 {"key":"good","role":"AXButton","label":"Reply"},
                 {"key":"good","role":"AXTextField","label":"Subject","field":true},
                 {"key":"one","role":"AXButton","label":"Save"},
                 {"key":"two","role":"AXButton","label":"Save"}
             ]})),
+            "scroll_slice" => {
+                assert_eq!(c["expected"], json!([12, 34]));
+                assert!(c["seconds"].as_f64().unwrap() <= 0.201);
+                self.emit(json!({"verb":"slice","pixels":c["pixels"]}));
+                std::thread::sleep(Duration::from_millis(80));
+                Ok(json!({"anchor":[20,30,0,0,1100,800]}))
+            }
             "scroll_here" => {
                 assert_eq!(c["expected"], json!([12, 34]));
                 self.emit(json!({"verb":"scroll","text":c["lines"].to_string()}));
@@ -175,7 +202,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
                 Some("review") => {
                     seen.push(format!("asks {}", e["value"]["preview"].as_str().unwrap()));
                     if let Some(yes) = answer {
-                        app.hear(if yes { "yes" } else { "no" }).unwrap();
+                        app.hear(if yes { "sure, go right ahead" } else { "rather not" }).unwrap();
                     }
                 }
                 Some("end" | "error" | "drop") => {
@@ -317,17 +344,31 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
 
     // A yes covers the click it was asked for. A no ends the rest of the reply.
     app.hear("send it to mom").unwrap();
-    assert_eq!(finish(Some(true)), ["asks Send this to Mom?", "click", "end Done"]);
+    // Any way of saying yes works, because the planner reads it. Both cards end.
+    let mut seen = finish(Some(true));
+    seen.extend(finish(None));
+    assert_eq!(seen[0], "asks Send this to Mom?");
+    assert_eq!(seen.iter().filter(|s| *s == "click").count(), 1);
+    assert_eq!(seen.iter().filter(|s| *s == "end Done").count(), 2, "{seen:?}");
+    app.hear("send it to mom").unwrap();
+    let mut seen = finish(Some(false));
+    seen.extend(finish(None));
+    assert!(!seen.iter().any(|s| s == "click") && seen.iter().any(|s| s == "end Stopped"), "{seen:?}");
     app.hear("send it to mom").unwrap();
     let grant = loop {
         let event = next();
         if event["kind"] == "review" { break event["value"]["grant"].as_u64().unwrap(); }
     };
-    app.hear("pause commands").unwrap();
-    app.hear("yes").unwrap();
+    // A pause closes the question, and nothing said meanwhile acts, whatever the planner writes.
+    app.hear("take a break").unwrap();
+    let mut seen = finish(None);
+    seen.extend(finish(None));
+    assert!(seen.iter().any(|s| s == "end Stopped") && !seen.iter().any(|s| s == "click"), "{seen:?}");
     assert!(app.approve(grant, true).is_err());
-    app.hear("resume commands").unwrap();
-    assert_eq!(finish(None), ["end Stopped"]);
+    app.hear("yes").unwrap();
+    assert_eq!(finish(None), ["drop "]);
+    app.hear("listen to me again").unwrap();
+    assert_eq!(finish(None), ["end Done"]);
     // Sending is what they asked for. Only money and erasing for good ever ask.
     app.hear("press send").unwrap();
     assert_eq!(finish(None), ["click", "type after", "end Done"]);
@@ -336,7 +377,8 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     app.hear("something broken").unwrap();
     assert_eq!(finish(None), ["open Nothing", "error The last step failed. Completion is unverified."]);
     app.hear("clean the cloud").unwrap();
-    assert_eq!(finish(None), ["error The last step failed. Completion is unverified."], "A forbidden command is never even offered");
+    assert_eq!(finish(None), ["error The last step failed. Completion is unverified."], "macOS itself keeps run read-only");
+    assert!(!home.join("left-behind").exists());
 
     // New words are a new task beside the running one. Words about a running task steer it.
     app.hear("wait for me, click blue").unwrap();
@@ -375,9 +417,9 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // A step only the person may do waits for them.
     app.hear("sign in to my bank").unwrap();
     while next()["kind"] != "waiting" {}
-    // Their next words go to the waiting task itself: no second card, no steering turn.
+    // The planner reads their next words and passes them to the waiting task. Both end.
     app.hear("okay I did it").unwrap();
-    assert_eq!(finish(None), ["end Done"]);
+    assert_eq!((finish(None), finish(None)), (vec!["end Done".to_owned()], vec!["end Done".to_owned()]));
 
     // A reminder comes back by itself, once. A repeating one stays saved.
     app.hear("remind me in a second").unwrap();
@@ -386,10 +428,11 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     let saved: Vec<Value> = serde_json::from_slice(&fs::read(home.join("later.json")).unwrap()).unwrap();
     assert!(saved.len() == 1 && saved[0]["words"] == "stretch" && saved[0]["every"] == 600);
 
-    // Spoken passwords go nowhere.
+    // The planner, not a word list, says when words hold a password. Then nothing is kept on disk.
     app.hear("my password is hunter two").unwrap();
+    assert_eq!(finish(None), ["says Please type that yourself.", "end Done"]);
+    assert!(!fs::read_to_string(home.join("journal.txt")).unwrap_or_default().contains("hunter"));
     let log = fs::read_to_string(bin.join("claude.log")).unwrap();
-    assert!(!log.contains("hunter"));
     let messages: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let primed = messages.iter().filter(|m| m["text"].as_str().unwrap().contains("Get ready")).count();
     let requests = messages.iter().filter(|m| m["text"].as_str().unwrap().starts_with("New request")).count();
@@ -430,18 +473,134 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     }
     assert_eq!(pressed, 5);
     let log = fs::read_to_string(bin.join("claude.log")).unwrap();
-    for phrase in ["scroll up", "scroll down", "show numbers", "press number seven", "click button reply", "focus field subject", "press 7"] {
+    for phrase in ["scroll up", "scroll down", "click button reply", "show numbers", "press number seven", "focus field subject", "press 7", "click button save", "click button rep"] {
         assert!(log.contains(phrase), "Did not reach planner: {phrase}");
     }
     app.hear("open notes and scroll up").unwrap();
-    assert_eq!(finish(None), ["scroll 8", "end Scroll sent"]);
+    assert_eq!(finish(None), ["open Notes", "scroll 8", "end Done"]);
+    let started = Instant::now();
+    app.hear("do five things at once").unwrap();
+    let mut active = std::collections::HashSet::new();
+    let (mut peak, mut completed) = (0, 0);
+    while completed < 6 {
+        let e = next();
+        match e["kind"].as_str() {
+            Some("begin") if e["value"]["goal"].as_str().unwrap().starts_with("parallel probe") => {
+                assert!(active.insert(e["id"].as_u64().unwrap()));
+                peak = peak.max(active.len());
+                if peak == 5 { println!("All five children active after {:?}", started.elapsed()); }
+            }
+            Some("end") => {
+                assert_eq!(e["value"], "Done");
+                active.remove(&e["id"].as_u64().unwrap());
+                completed += 1;
+            }
+            Some("error") => panic!("{e}"),
+            _ => {}
+        }
+    }
+    assert_eq!(peak, 5);
+    assert!(active.is_empty());
     for i in 0..6 {
         app.hear(&format!("hold this task {i}")).unwrap();
         while next()["kind"] != "begin" {}
     }
+    // Six work, and the words still reach the planner, which ends the one they meant.
+    app.hear("cancel that").unwrap();
+    let mut seen = [finish(None), finish(None)].concat();
+    seen.sort();
+    assert_eq!(seen, ["end Done", "end Stopped"]);
     app.stop(None);
-    for _ in 0..6 {
+    for _ in 0..5 {
         assert_eq!(finish(None), ["end Stopped"]);
+    }
+    // New requests get a turn before the ongoing scroll ends. The original
+    // scroll must also finish and send the exact distance once.
+    app.hear("slow feed").unwrap();
+    let scroll = loop {
+        let e = next();
+        if e["kind"] == "begin" { break e["id"].clone(); }
+    };
+    let mut pixels = 0;
+    let mut alongside = 0;
+    loop {
+        let e = next();
+        assert!(!matches!(e["kind"].as_str(), Some("error" | "drop")), "{e}");
+        if e["verb"] == "slice" {
+            if pixels == 0 {
+                for i in 0..4 { app.hear(&format!("check alongside {i}")).unwrap(); }
+            }
+            pixels += e["pixels"].as_i64().unwrap();
+        }
+        if e["kind"] == "end" {
+            assert_eq!(e["value"], "Done");
+            if e["id"] == scroll { break; }
+            assert!(pixels > -1600, "new work queued until the last slice");
+            alongside += 1;
+        }
+    }
+    assert_eq!((alongside, pixels), (4, -1600));
+
+    // A split cannot report success just because both children started.
+    app.hear("partial failure").unwrap();
+    let mut parent = Value::Null;
+    let mut outcomes = 0;
+    loop {
+        let e = next();
+        if e["kind"] == "begin" && e["value"]["parent"].is_null() { parent = e["id"].clone(); }
+        if matches!(e["kind"].as_str(), Some("end" | "error")) {
+            if e["id"] == parent {
+                assert_eq!(outcomes, 2);
+                assert_eq!(e["value"], "Not finished");
+                break;
+            }
+            outcomes += 1;
+        }
+    }
+
+    // Six active children and two queued ones cannot monopolize the inbox.
+    app.hear("burst fixture").unwrap();
+    let mut children = 0;
+    while children < 6 {
+        let e = next();
+        if e["kind"] == "begin" {
+            if e["value"]["parent"].is_null() { parent = e["id"].clone(); }
+            else { assert_eq!(e["value"]["parent"], parent); children += 1; }
+        }
+    }
+    let started = Instant::now();
+    app.hear("check alongside").unwrap();
+    assert_eq!(finish(None), ["says Ready.", "end Done"]);
+    assert!(started.elapsed() < Duration::from_secs(3));
+    app.stop(Some(parent.as_u64().unwrap()));
+    for _ in 0..7 { assert_eq!(finish(None), ["end Stopped"]); }
+    app.hear("check alongside").unwrap();
+    assert_eq!(finish(None), ["says Ready.", "end Done"]);
+
+    // Cancel a single child. Its siblings must finish independently.
+    app.hear("do three things at once").unwrap();
+    let mut siblings = Vec::new();
+    while siblings.len() < 3 {
+        let event = next();
+        if event["kind"] != "begin" { continue; }
+        if event["value"]["parent"].is_null() { parent = event["id"].clone(); }
+        else { siblings.push(event["id"].as_u64().unwrap()); }
+    }
+    let cancelled = siblings[0];
+    app.stop(Some(cancelled));
+    loop {
+        let e = next();
+        assert!(!matches!(e["kind"].as_str(), Some("error" | "drop")), "{e}");
+        if e["kind"] != "end" { continue; }
+        if e["id"] == parent {
+            assert!(siblings.is_empty());
+            assert_eq!(e["value"], "Not finished");
+            break;
+        }
+        let id = e["id"].as_u64().unwrap();
+        assert!(siblings.contains(&id));
+        siblings.retain(|s| *s != id);
+        assert_eq!(e["value"], if id == cancelled { "Stopped" } else { "Done" });
     }
     let restart = home.join("restart");
     fs::create_dir_all(&restart).unwrap();

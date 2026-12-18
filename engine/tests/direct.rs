@@ -69,21 +69,14 @@ done"#,
     let app = Runtime::new(Arc::new(Desk(tx)), root.clone());
     app.hear("open Safari").unwrap();
     let next = || rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    let start = next();
-    assert_eq!(start["value"]["local"], true);
-    let timing = next();
-    assert_eq!(timing["kind"], "timing");
-    let failed = next();
-    assert_eq!(failed["id"], start["id"]);
-    assert_eq!(failed["kind"], "error");
-    assert_eq!(failed["value"], "Window could not be verified");
-    assert_eq!(
-        fs::read_to_string(root.join("starts"))
-            .unwrap()
-            .lines()
-            .count(),
-        3
-    );
+    // Everything goes to the planner, so its own error ends the request. Nothing is opened behind it.
+    let failed = loop {
+        let event = next();
+        assert_ne!(event["kind"], "end");
+        if event["kind"] == "error" { break event; }
+    };
+    assert_eq!(failed["value"], "Claude: usage limit");
+    assert!(!root.join("switched").exists());
     // Startup can still be writing the empty reminders file on the task thread.
     let weak = Arc::downgrade(&app);
     drop(app);

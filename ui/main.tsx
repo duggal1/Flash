@@ -22,7 +22,7 @@ function cursorDuration(id: unknown) {
 // How Flash talks. Their own instructions are added after it.
 const moods = {
   friendly: { name: 'Friendly', text: 'Warm, upbeat and kind, like a close friend.' },
-  flirty: { name: 'Flirty', text: 'Playful and a little flirty, charming and teasing, never crude.' },
+  flirty: { name: 'Flirty', text: 'Warm, subtly flirty in conversation. Keep task updates short.' },
   calm: { name: 'Calm', text: 'Calm, gentle and reassuring.' },
   witty: { name: 'Witty', text: 'Quick and dry, with a light joke now and then.' },
   direct: { name: 'Direct', text: 'Brisk and to the point. No small talk.' },
@@ -402,7 +402,7 @@ function App() {
   )
   const voice = (
     <>
-      {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }), 'Answers aloud. Work stays quiet.')}
+      {toggle('Speak replies', prefs.spoken, () => set({ spoken: !prefs.spoken }), 'Brief task updates and spoken answers.')}
       <div className="row">
         <span>Voice</span>
         <div className="pick">
@@ -473,9 +473,11 @@ function App() {
           <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel" tabIndex={tab === t.id ? 0 : -1}
             onClick={() => setTab(t.id)}
             onKeyDown={(e) => {
-              const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-              if (!by) return
-              const next = tabs[(tabs.findIndex((x) => x.id === tab) + by + tabs.length) % tabs.length]
+              const index = tabs.findIndex((x) => x.id === t.id)
+              const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[e.key]
+              if (target === undefined) return
+              e.preventDefault()
+              const next = tabs[(target + tabs.length) % tabs.length]
               setTab(next.id)
               document.getElementById(`tab-${next.id}`)?.focus()
             }}>

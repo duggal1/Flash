@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod diagnostics;
 use flash_engine::{
     runtime::{Host, Runtime},
     Result,
@@ -59,9 +60,10 @@ static PROBE: OnceLock<Mutex<(u64, f64, f64, f64)>> = OnceLock::new();
 static LAUNCHED: OnceLock<std::time::Instant> = OnceLock::new();
 impl Host for Mac {
     fn emit(&self, v: Value) {
+        diagnostics::event(&v);
         #[cfg(feature = "trial")]
         trial::event(&v);
-        if v["kind"] == "prepared" {
+        if v["kind"] == "prepared" || v["kind"] == "timing" {
             return;
         }
         if v["kind"] == "capture" {
@@ -300,7 +302,7 @@ fn grip(rect: Option<Vec<f64>>, owner: String) -> Result<Value> {
     call(json!({"cmd":"grip","rect":rect,"owner":owner}))
 }
 #[tauri::command]
-fn setup_action(name: String) -> Result<Value> {
+async fn setup_action(name: String) -> Result<Value> {
     match name.as_str() {
         "forget" => {
             state()?.forget();
@@ -313,6 +315,7 @@ fn setup_action(name: String) -> Result<Value> {
         }
         "quit" => {
             if let Some(h) = HANDLE.get() {
+                diagnostics::record(0, "settings_quit", &Value::Null);
                 h.exit(0)
             }
             Ok(Value::Null)
@@ -359,6 +362,7 @@ fn main() {
         Err(e) => panic!("Cannot use the model folder: {e}"),
     };
     let _ = OWNER.set(owner);
+    let interrupted = diagnostics::start(&root);
     let runtime = Runtime::new(Arc::new(Mac(Events)), root.clone());
     let _ = APP.set(runtime.clone());
     // Preferences first, so the right planner and voice are the ones that warm up.
@@ -398,6 +402,10 @@ fn main() {
     let _ = HANDLE.set(desktop.handle().clone());
     // Tao owns NSApplication now. Present before its Ready event and WebKit setup.
     call(json!({"cmd":"start"})).expect("Flash could not present the pill");
+    if interrupted > 0 {
+        let message = format!("Flash closed with {interrupted} unfinished task(s). No actions were replayed.");
+        Mac(Events).emit(json!({"id":0,"kind":"notice","value":message}));
+    }
     // Returning users are listening before WebKit starts. First use waits for setup.
     if let Some(p) = saved {
         let _ = call(json!({"cmd":"appearance","color":p["color"],"motion":p["motion"]}));
@@ -410,6 +418,11 @@ fn main() {
     #[cfg(feature = "trial")]
     trial::start(runtime);
     desktop.run(|_, event| {
+        match &event {
+            tauri::RunEvent::ExitRequested { code, .. } => diagnostics::record(0, "exit_requested", &json!({"code":code})),
+            tauri::RunEvent::Exit => diagnostics::record(0, "exit", &Value::Null),
+            _ => {}
+        }
         // Opening Flash again shows its window.
         if let tauri::RunEvent::Reopen { .. } = event {
             flash_open();

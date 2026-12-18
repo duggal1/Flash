@@ -65,47 +65,87 @@ private final class Desktop: NSObject {
     /// Runs on the calling thread. Looking and acting must never hold up the pill.
     private let seeing = NSLock()
     private let changes = ScreenChanges()
+    private let lingerLock = NSLock()
+    private var linger: DispatchWorkItem?
     private func stopWatching() {
+        keepWatching(nil)
         changes.watch(nil)
-        // Never block the main thread waiting for an in-flight capture.
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
-            seeing.lock(); defer { seeing.unlock() }
-            eyes.forget()
-        }
+    }
+    /// One stream lives from the first spoken words through every task, and a little longer, so a
+    /// follow-up never waits for capture to start. It ends by itself when nothing uses it.
+    private func keepWatching(_ seconds: Double?) {
+        lingerLock.lock()
+        defer { lingerLock.unlock() }
+        linger?.cancel()
+        linger = nil
+        guard let seconds else { return }
+        let end = DispatchWorkItem { [weak self] in self?.changes.watch(nil) }
+        linger = end
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds, execute: end)
     }
     func work(_ command: String, _ obj: Object) -> Any? {
         let at = (obj["at"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
         switch command {
+        case "permissions" where obj["only"] != nil:
+            switch obj["only"] as? String {
+            case "access": return ["access": AXIsProcessTrusted()]
+            case "screen": return ["screen": Eyes.allowed]
+            default: return nil
+            }
         case "look":
-            // An early picture taken while they talk may overlap a normal one.
             seeing.lock(); defer { seeing.unlock() }
-            let expected = obj["expected"] as? [Int]
+            guard let expected = obj["expected"] as? [Int], Eyes.allowed else { return Object() }
             func matches() -> Bool {
-                guard let expected else { return true }
                 guard let (pid, window) = eyes.front() else { return false }
                 return [pid, window] == expected
             }
-            guard matches() else { return Object() }
-            let picture = eyes.look(settle: obj["settle"] as? Bool ?? false, ocr: obj["ocr"] as? Bool ?? false)
-            guard matches() else { eyes.forget(); return Object() }
+            let budget = obj["liveOnly"] as? Bool == true ? 32 : 350
+            guard matches(), let frame = changes.frame(for: expected, waitMS: budget) else { return Object() }
+            let picture = eyes.look(frame, ocr: obj["ocr"] as? Bool == true, width: obj["width"] as? Int)
+            guard matches(), changes.marker()["major"] == frame.major else { return Object() }
             return picture
+        case "read_window":
+            guard let pid = obj["pid"] as? Int32, let number = obj["window"] as? UInt32 else {
+                return error("Missing task window.")
+            }
+            return eyes.readWindow(pid, number)
         case "read":
             seeing.lock(); defer { seeing.unlock() }
-            var scene = eyes.read(exact: obj["exact"] as? Bool == true) as? Object ?? [:]
-            if scene["sensitive"] as? Bool == true || scene["window"] == nil || !Eyes.allowed {
+            let watch = obj["watch"] as? Bool == true && Eyes.allowed
+            let visual = obj["visual"] as? Bool == true
+            var scene = eyes.read(exact: obj["exact"] as? Bool == true, budget: (obj["budget_ms"] as? Double).map { $0 / 1000 }, feed: obj["feed"] as? Bool == true) { id, window in
+                if watch { self.changes.watch(id, window: window, visual: visual) }
+            } as? Object ?? [:]
+            if scene["sensitive"] as? Bool == true || (scene["window"] as? Int ?? 0) == 0 || !Eyes.allowed {
                 changes.watch(nil)
-                eyes.forget()
-            } else if obj["watch"] as? Bool == true {
-                changes.watch(eyes.currentDisplay)
+            } else if watch {
+                scene["live"] = visual
                 scene["motion"] = changes.marker()
             }
             return scene
         case "unwatch": stopWatching(); return true
+        case "observe":
+            seeing.lock(); defer { seeing.unlock() }
+            guard Eyes.allowed, let target = eyes.watchable() else { return false }
+            changes.watch(target.0, window: target.1, visual: true)
+            if obj["busy"] as? Bool != true { keepWatching(60) }
+            eyes.prepareTree(pid_t(target.1[0]))
+            return true
+        case "front_window":
+            guard let (pid, window) = eyes.front() else { return error("No active window.") }
+            return [pid, window]
         // Stop must never wait for the main thread: speech is silenced on the caller's thread.
         case "silence": audio.silence(); return true
+        case "scroll_slice":
+            guard let expected = obj["expected"] as? [Int], let pixels = obj["pixels"] as? Int,
+                  let seconds = obj["seconds"] as? Double else { return error("Missing scroll parameters.") }
+            if let major = obj["major"] as? Int, changes.marker()["major"] != major { return error("Screen changed.") }
+            changes.actionStarted()
+            return hands.scrollSlice(at, expected: expected, anchor: obj["anchor"] as? [Double], pixels: pixels, seconds: seconds)
         case "scroll_here":
+            changes.actionStarted()
             guard let expected = obj["expected"] as? [Int], expected.count == 2 else { return error("Missing scroll window.") }
-            return hands.scrollHere(obj["lines"] as? Int ?? 0, pid: expected[0], number: expected[1])
+            return hands.scrollHere(obj["lines"] as? Int ?? 0, pid: expected[0], number: expected[1], feed: obj["feed"] as? Bool == true)
         case "motion": return changes.marker()
         case "reaction":
             guard let tick = obj["tick"] as? Int else { return false }
@@ -113,14 +153,16 @@ private final class Desktop: NSObject {
         case "navigate":
             guard let pid = obj["pid"] as? Int32, pid > 0, let window = obj["window"] as? UInt32, window > 0,
                   let key = obj["key"] as? String else { return error("Missing task window") }
+            changes.actionStarted()
             return hands.navigate(pid, window, key)
-        case "press": return hands.press(obj["key"] as? String ?? "")
+        case "press": changes.actionStarted(); return hands.press(obj["key"] as? String ?? "")
         case "spot": return eyes.spot(at)
         case "sketch":
             let line = obj["text"] as? String ?? "", eyes = self.eyes
             let drawn: Any = mainThread { sketch.draw(line, map: eyes.point, area: eyes.display) }
             return drawn
         case "act":
+            changes.actionStarted()
             let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false) {
                 if let revision = obj["major"] as? Int, self.changes.marker()["major"] != revision { return false }
                 if let expected = obj["expected"] as? [Int] {
@@ -146,7 +188,7 @@ private final class Desktop: NSObject {
             return true
         case "working":
             let on = obj["on"] as? Bool ?? false
-            if !on { stopWatching() }
+            keepWatching(on ? nil : 60)
             mainThread {
                 beacon.holding = on
                 if on {
@@ -164,8 +206,11 @@ private final class Desktop: NSObject {
     }
     func handle(_ obj: Object) -> Any {
         switch obj["cmd"] as? String {
+        case "installed": return hands.installs(obj["name"] as? String ?? "")
+        case "arrange": return hands.arrange(obj["place"] as? String ?? "")
         case "numbers": return hints.show(obj["controls"] as? [Object] ?? [])
         case "number": return hints.take(obj["number"] as? Int ?? 0)
+        case "input": return ["name": Audio.pick(obj["kind"] as? String ?? "") as Any? ?? NSNull()]
         case "hide_numbers": hints.clear()
         case "start": pill.show(""); CATransaction.flush()
         case "event": if let data = obj["event"] as? Object { pill.event(data) }
@@ -174,7 +219,10 @@ private final class Desktop: NSObject {
         case "folder": if let path = obj["path"] as? String { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
         case "hide": pill.show(""); beacon.holding = false; beacon.hide(); sketch.clear()
         case "record": return audio.record(obj["path"] as? String ?? "")
-        case "speed": audio.speed = Float((obj["value"] as? NSNumber)?.doubleValue ?? 100) / 100
+        case "speed":
+            // Without a value it only answers how fast the voice is now.
+            if let value = obj["value"] as? NSNumber { audio.speed = Float(value.doubleValue) / 100 }
+            return Int((audio.speed * 100).rounded())
         case "mic": return audio.mic(obj["on"] as? Bool ?? false)
         case "room":
             // Opt-in only. Off stops the tap at once and releases the system audio device.

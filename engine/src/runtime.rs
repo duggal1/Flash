@@ -1,7 +1,7 @@
 //! Flash's state. Hearing and speaking live in `hearing.rs`, the work itself in `agent.rs`.
 use crate::{
     assets, brain,
-    control::{self, Word},
+    control,
     proposals,
     speech::{self, Detector, Edge},
     voice::{voice_index, Ear, Voice, VOICES},
@@ -23,8 +23,6 @@ use std::{
 
 #[path = "agent.rs"]
 mod agent;
-#[path = "local.rs"]
-mod local;
 #[path = "hearing.rs"]
 mod hearing;
 #[path = "recognition.rs"]
@@ -48,16 +46,22 @@ pub trait Host: Send + Sync + 'static {
 struct Said {
     words: String,
     stops: u64,
-    /// Saved requests wait for the current one. Spoken words change it.
-    saved: bool,
+    parent: Option<agent::Parent>,
+    queued: Instant,
+    /// The question that was open when they began to speak. Only that one can be answered.
+    question: Option<u64>,
 }
 /// A yes or no Flash is waiting for.
 struct Question {
     grant: u64,
+    text: String,
     asked: Instant,
     reply: SyncSender<bool>,
 }
 struct Phrase {
+    cancelled: Option<Arc<AtomicBool>>,
+    queued: Instant,
+    progress: bool,
     task: u64,
     epoch: u64,
     words: String,
@@ -81,13 +85,12 @@ pub struct Runtime {
     serial: AtomicU64,
 
     inbox: Sender<Said>,
-    actions: Sender<local::Action>,
     stops: AtomicU64,
     /// The requests being worked on now, oldest first.
     changed: Condvar,
     live: Mutex<Vec<agent::Live>>,
-    /// The task using the mouse and keyboard now, 0 for none.
-    hands: Mutex<u64>,
+    /// The front task owns physical input. Waiters keep their arrival order.
+    hands: Mutex<VecDeque<u64>>,
     handed: Condvar,
     /// The task that used them last. Another one brings its own window back first.
     last_hands: AtomicU64,
@@ -132,18 +135,16 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(host: Arc<dyn Host>, root: PathBuf) -> Arc<Self> {
         let (inbox, rx) = mpsc::channel();
-        let (actions, pending) = mpsc::channel();
         let app = Arc::new(Self {
             host,
             root,
             brain: Arc::default(),
             serial: AtomicU64::new(1),
             inbox,
-            actions,
             stops: AtomicU64::new(0),
             changed: Condvar::new(),
             live: Mutex::default(),
-            hands: Mutex::new(0),
+            hands: Mutex::default(),
             handed: Condvar::new(),
             last_hands: AtomicU64::new(0),
             question: Mutex::default(),
@@ -174,8 +175,6 @@ impl Runtime {
         });
         let weak = Arc::downgrade(&app);
         thread::spawn(move || agent::work(weak, rx));
-        let weak = Arc::downgrade(&app);
-        thread::spawn(move || local::work(weak, pending));
         app
     }
     fn id(&self) -> u64 {
@@ -183,15 +182,10 @@ impl Runtime {
     }
     fn emit(&self, id: u64, kind: &str, value: impl Serialize) {
         let event = json!({"id":id,"kind":kind,"value":value});
-        if matches!(kind, "transcript" | "partial")
-            && event["value"].as_str().is_some_and(control::secret)
-        {
-            return self.host.emit(json!({"id":0,"kind":"partial","value":""}));
-        }
         self.host.emit(event)
     }
     /// Shown on the pill, never spoken. Speech is for answers, blockers and questions.
-    fn notice(&self, text: &str) {
+    pub(super) fn notice(&self, text: &str) {
         self.emit(0, "notice", text);
     }
 
@@ -210,50 +204,29 @@ impl Runtime {
         if text.is_empty() {
             return Ok(());
         }
-        if control::secret(text) {
-            self.notice("Please type passwords and codes yourself. I didn't keep that.");
-            return Ok(());
-        }
-        let word = control::word(text);
-        if self.paused.load(Ordering::Acquire)
-            && !matches!(word, Some(Word::Resume | Word::Stop | Word::Mute))
-        {
-            return Ok(());
-        }
-        if matches!(word, Some(Word::Yes | Word::No)) {
-            let mut question = self.question.lock().unwrap();
-            if question.as_ref().is_some_and(|q| q.asked < started) {
-                let _ = question.take().unwrap().reply.try_send(word == Some(Word::Yes));
-                return Ok(());
-            }
-            if question.is_some() {
-                return Ok(());
-            }
-        }
-        match word {
-            Some(Word::Stop) => {
+        match () {
+            _ if control::stop(text) => {
                 self.stop(None);
                 self.emit(0, "notice", "Stopped");
             }
-            Some(Word::Hush) => self.hush(),
-            Some(Word::Mute) => self.microphone(false)?,
-            Some(Word::Pause) => self.pause(true),
-            Some(Word::Resume) => self.pause(false),
-            Some(Word::EndDictation) => self.dictate(false),
             _ if self.dictating.load(Ordering::Acquire) => {
                 self.host.native(json!({"cmd":"act","verb":"type","text":format!("{text} ")}))?;
             }
             _ => {
-                if !self.local(text, stops)? {
-                    let _ = self.inbox.send(Said { words: text.into(), stops, saved: false });
-                }
+                let question = self.question.lock().unwrap().as_ref().filter(|q| q.asked < started).map(|q| q.grant);
+                self.inbox.send(Said { words: text.into(), stops, parent: None, queued: Instant::now(), question })
+                    .map_err(|_| "Task scheduler stopped".to_owned())?;
             }
         }
         Ok(())
     }
-    fn ask(&self, words: String, saved: bool) {
+    /// Gets planner sessions ready for this many tasks. Sends nothing and starts no work.
+    pub fn prepare(&self, tasks: usize) {
+        self.brain.prepare(tasks);
+    }
+    fn ask(&self, words: String) {
         let stops = self.stops.load(Ordering::Acquire);
-        let _ = self.inbox.send(Said { words, stops, saved });
+        let _ = self.inbox.send(Said { words, stops, parent: None, queued: Instant::now(), question: None });
     }
     fn pause(&self, on: bool) {
         self.paused.store(on, Ordering::Release);
@@ -292,9 +265,7 @@ impl Runtime {
     /// `None` ends everything, `Some` one task.
     pub fn stop(&self, task: Option<u64>) {
         if let Some(id) = task {
-            if let Some(job) = self.jobs.lock().unwrap().get(&id) {
-                job.store(true, Ordering::Release);
-            }
+            self.cancel_group(id);
             self.wake_tasks();
             return;
         }

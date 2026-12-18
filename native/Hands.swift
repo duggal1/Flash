@@ -72,10 +72,7 @@ final class Eyes {
     private(set) var currentDisplay = CGMainDisplayID()
     private(set) var display = CGDisplayBounds(CGMainDisplayID())
     private(set) var size = CGSize(width: 1280, height: 800)
-    private var filters = [CGDirectDisplayID: SCContentFilter]()
-    /// The last picture the model saw.
-    private var before: Picture?
-    static let width: CGFloat = 1280
+    static let width = Picture.targetWidth
 
     static var allowed: Bool { CGPreflightScreenCaptureAccess() }
 
@@ -99,6 +96,14 @@ final class Eyes {
         let number = windowNumber(window)
         return number > 0 ? (Int(app.processIdentifier), Int(number)) : nil
     }
+    /// The display and window the live stream may start on. Never while a password field has the keys.
+    func watchable() -> (CGDirectDisplayID, [Int])? {
+        guard let (pid, number) = front() else { return nil }
+        let root = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        if let field = element(root, "AXFocusedUIElement"), PressTargets.protected(field) { return nil }
+        return (screen(element(root, "AXFocusedWindow").flatMap { bounds($0) }), [pid, number])
+    }
     /// Kinds of thing worth naming, as the model reads them.
     private static let kinds: [String: String] = [
         "AXButton": "button", "AXLink": "link", "AXTextField": "field", "AXTextArea": "field", "AXSearchField": "field",
@@ -112,12 +117,48 @@ final class Eyes {
         formatter.dateFormat = "EEE d MMM HH:mm"
         return formatter
     }()
-    let targets = PressTargets()
+    let targets: PressTargets
+    init(targets: PressTargets = PressTargets()) { self.targets = targets }
+
+    /// A task can inspect its own window without changing focus or the
+    /// foreground display transform. Only the locked target store is shared.
+    func readWindow(_ pid: pid_t, _ number: CGWindowID) -> Object {
+        guard pid > 0, number > 0, AXIsProcessTrusted(),
+              let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+              let window = axWindow(pid, number), attr(window, "AXMinimized") as? Bool == false,
+              let frame = bounds(window) else { return error("Task window unavailable.") }
+        let reader = Eyes(targets: targets)
+        guard let scene = reader.read(app, bound: window) as? Object,
+              scene["window"] as? Int == Int(number), bounds(window) == frame,
+              windowNumber(window) == number, !app.isTerminated else {
+            return error("Task window changed during read.")
+        }
+        return scene
+    }
     private var opened = Set<pid_t>()
+
+    /// Ask Chromium to expose its tree while the person is still speaking.
+    /// The decision itself always reads the current values and geometry.
+    func prepareTree(_ pid: pid_t) {
+        guard !opened.contains(pid), AXIsProcessTrusted() else { return }
+        let root = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(root, 0.05)
+        let manual = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        let enhanced = AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        if manual != .cannotComplete && enhanced != .cannotComplete { opened.insert(pid) }
+    }
+    static func twitterHome(_ node: AXUIElement, key: String = "AXDocument") -> Bool {
+        guard let document = attr(node, key),
+              let url = (document as? URL) ?? (document as? String).flatMap({ URL(string: $0) }),
+              let host = url.host?.lowercased() else { return false }
+        return url.scheme == "https" && ["x.com", "twitter.com", "www.x.com", "www.twitter.com"].contains(host)
+            && url.path == "/home"
+    }
+
     /// The screen as text, faster than any picture: the front window's controls, each with its
     /// name and the middle of it in picture pixels. Reading only, nothing is touched.
-    func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false) -> Any {
-        let (name, window) = title(app)
+    func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false, budget: Double? = nil, feed: Bool = false, bound: AXUIElement? = nil, observe: ((CGDirectDisplayID, [Int]) -> Void)? = nil) -> Any {
+        let (name, window) = bound.map { (String(text($0, "AXTitle").prefix(120)), bounds($0)) } ?? title(app)
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
         guard let app, AXIsProcessTrusted() else { return seen }
         let id = screen(window)
@@ -126,14 +167,13 @@ final class Eyes {
         size = CGSize(width: Eyes.width, height: (Eyes.width * display.height / display.width).rounded())
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.05)
-        // Chrome and Electron apps build their page tree only for someone who asks.
-        if opened.insert(app.processIdentifier).inserted {
-            AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        }
-        guard let top = element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow") else { return seen }
+        if bound == nil { prepareTree(app.processIdentifier) }
+        guard let top = bound ?? element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow") else { return seen }
         seen["pid"] = Int(app.processIdentifier)
-        seen["window"] = Int(windowNumber(top))
+        if feed && Eyes.twitterHome(top) { seen["feed"] = true }
+        let number = Int(windowNumber(top))
+        seen["window"] = number
+        if number > 0 { observe?(id, [Int(app.processIdentifier), number]) }
         let area = window ?? display
         var controls = [Object](), snapshot = [String: PressTargets.Target]()
         var complete = true
@@ -141,7 +181,7 @@ final class Eyes {
         var queue = [top], items = [String](), visited = 0, texts = 0
         let attributes = ["AXRole", "AXSubrole", "AXProtectedContent", "AXHidden", "AXPosition", "AXSize",
                           "AXTitle", "AXDescription", "AXPlaceholderValue", "AXEnabled", "AXChildren"] as CFArray
-        let deadline = ProcessInfo.processInfo.systemUptime + (exact ? 0.45 : 0.18)
+        let deadline = ProcessInfo.processInfo.systemUptime + (budget ?? (exact ? 0.45 : 0.18))
         while visited < queue.count, (exact || items.count < 150), visited < 1500, ProcessInfo.processInfo.systemUptime < deadline {
             let e = queue[visited]
             visited += 1
@@ -155,6 +195,7 @@ final class Eyes {
                 continue
             }
             if row[3] as? Bool == true { continue }
+            if feed, role == "AXWebArea", Eyes.twitterHome(e, key: "AXURL") { seen["feed"] = true }
             let kind = Eyes.kinds[role]
             if let list = row[10] as? [AXUIElement] {
                 let limit = min(200, 1500 - queue.count)
@@ -172,7 +213,7 @@ final class Eyes {
             var words = name
             let value = !exact && (kind == "field" || words.isEmpty) ? text(e, "AXValue") : ""
             if words.isEmpty, kind == "text" || kind == "heading" || kind == "cell" { words = value }
-            if kind == "field" { words = "\(words) = \"\(value.prefix(60))\"" } else if words.isEmpty { continue }
+            if kind == "field" { words = "\(words.prefix(60)) = \"\(Eyes.ends(value))\"" } else if words.isEmpty { continue }
             if !exact, ["checkbox", "option", "toggle"].contains(kind), let state = attr(e, "AXValue") as? NSNumber {
                 words += state.intValue == 0 ? " (unchecked)" : state.intValue == 1 ? " (checked)" : " (mixed)"
             }
@@ -188,7 +229,7 @@ final class Eyes {
                                  "left": frame.midX, "top": frame.midY])
             }
             if exact { continue }
-            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(90))\" \(Int(x)) \(Int(y))"
+            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(kind == "field" ? 190 : 90))\" \(Int(x)) \(Int(y))"
             if listed.insert(item).inserted { items.append(item) }
         }
         targets.remember(snapshot)
@@ -196,6 +237,10 @@ final class Eyes {
         seen["controls"] = controls
         seen["items"] = items
         return seen
+    }
+    /// A long text by its beginning and its end, where typed words show up.
+    static func ends(_ value: String) -> String {
+        value.count <= 110 ? value : value.prefix(40) + " … " + value.suffix(64)
     }
     private func screen(_ window: CGRect?) -> CGDirectDisplayID {
         var id = CGMainDisplayID(), count: UInt32 = 0
@@ -210,47 +255,6 @@ final class Eyes {
         }
         return count > 0 ? id : CGMainDisplayID()
     }
-    private func filter(_ id: CGDirectDisplayID) -> SCContentFilter? {
-        if let known = filters[id] { return known }
-        let content: SCShareableContent? = waitFor(3) { done in
-            SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { found, _ in done(found) }
-        }
-        guard let content, let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
-        let made = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == getpid() }, exceptingWindows: [])
-        filters[id] = made
-        return made
-    }
-    func forget() { filters = [:]; before = nil }
-
-    private func shot(_ id: CGDirectDisplayID) -> CGImage? {
-        let area = CGDisplayBounds(id), scale = min(1, Eyes.width / area.width)
-        let config = SCStreamConfiguration()
-        config.width = Int(area.width * scale)
-        config.height = Int(area.height * scale)
-        config.showsCursor = true
-        for _ in 0..<2 {
-            guard let filter = filter(id) else { return nil }
-            let image: CGImage? = waitFor(2) { done in
-                SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { image, _ in done(image) }
-            }
-            if let image { display = area; size = CGSize(width: image.width, height: image.height); return image }
-            // Displays and windows change. Ask macOS again once.
-            forget()
-        }
-        return nil
-    }
-    /// The share of sampled pixels that differ. A blinking caret or a spinner stays near zero.
-    private static func change(_ a: Data, _ b: Data) -> Double {
-        guard a.count == b.count, a.count > 4 else { return 1 }
-        return a.withUnsafeBytes { (x: UnsafeRawBufferPointer) in b.withUnsafeBytes { (y: UnsafeRawBufferPointer) in
-            var changed = 0, at = 1
-            while at < x.count { if abs(Int(x[at]) - Int(y[at])) > 20 { changed += 1 }; at += 28 }
-            return Double(changed) / Double(x.count / 28)
-        } }
-    }
-    private func pixels(_ image: CGImage) -> Data { (image.dataProvider?.data as Data?) ?? Data() }
-
-    /// With `settle`, first gives the last step a moment to show, then waits until the picture holds still.
     private func recognize(_ image: CGImage) -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .fast
@@ -265,30 +269,20 @@ final class Eyes {
             return "\(best.string.prefix(90)) \(x) \(y)"
         }.joined(separator: "\n")
     }
-    func look(settle: Bool, ocr: Bool = false) -> Any {
-        let app = workingApp(), (name, window) = title(app)
-        var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "hash": "", "width": 0, "height": 0]
-        let id = screen(window)
-        guard Eyes.allowed, var image = shot(id) else { return seen }
-        var now = pixels(image)
-        let started = ProcessInfo.processInfo.systemUptime
-        while settle {
-            let waited = ProcessInfo.processInfo.systemUptime - started
-            if waited > 0.6 { break }
-            usleep(35_000)
-            guard let next = shot(id) else { break }
-            let data = pixels(next), still = Eyes.change(now, data) < 0.004
-            image = next
-            now = data
-            if still, before?.matches(id, image, now) != true || waited > 0.35 { break }
+    /// `width` asks for a smaller copy, when several pictures travel together.
+    func look(_ frame: VisualFrame, ocr: Bool, width: Int? = nil) -> Object {
+        let picture = frame.picture
+        guard Eyes.allowed, picture.display == currentDisplay,
+              picture.width == Int(size.width), picture.height == Int(size.height) else { return [:] }
+        var seen: Object = ["image": picture.jpeg, "hash": picture.hash, "width": picture.width,
+                            "height": picture.height, "sequence": frame.sequence, "major": frame.major,
+                            "age_ms": Int(max(0, ScreenChanges.now - frame.captured) * 1000)]
+        if ocr { seen["ocr"] = recognize(frame.image) }
+        if let width, width < picture.width, let small = Picture.small(frame.image, width: width) {
+            seen["image"] = small
+            seen["width"] = width
+            seen["height"] = picture.height * width / picture.width
         }
-        if before?.matches(id, image, now) != true { before = Picture(id, image, now) }
-        guard let before else { return seen }
-        if ocr { seen["ocr"] = recognize(image) }
-        seen["image"] = before.jpeg
-        seen["hash"] = before.hash
-        seen["width"] = image.width
-        seen["height"] = image.height
         return seen
     }
     /// What Accessibility knows about the control at a point, or about the focused one.
@@ -453,8 +447,36 @@ final class Hands {
         return ["note": "", "moved": moved] as Object
     }
 
+    func installs(_ name: String) -> Bool { name.contains(".") && !name.contains(" ") || Hands.match(name, installed(), { $0.name }) != nil }
+
+    /// Puts the window in front at a place of its own screen and reads its frame back.
+    func arrange(_ place: String) -> Any {
+        guard AXIsProcessTrusted(), available(), let app = workingApp(), let primary = NSScreen.screens.first else { return error("App control is off") }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.5)
+        guard let window = element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow"), let was = bounds(window) else { return error("There is no window to move.") }
+        if attr(window, "AXFullScreen") as? Bool == true { return error("Leave full screen first.") }
+        let middle = CGPoint(x: was.midX, y: primary.frame.height - was.midY)
+        let area = (NSScreen.screens.first { $0.frame.contains(middle) } ?? primary).visibleFrame
+        var size = CGSize(width: area.width, height: area.height), x = area.minX, top = area.maxY
+        switch place {
+        case "left": size.width = (area.width / 2).rounded(.down)
+        case "right": size.width = (area.width / 2).rounded(.down); x = area.maxX - size.width
+        case "full": break
+        case "center": size = was.size; x = area.midX - size.width / 2; top = area.midY + size.height / 2
+        default: return error("Places are left, right, full and center.")
+        }
+        var at = CGPoint(x: x, y: primary.frame.height - top)
+        guard let position = AXValueCreate(.cgPoint, &at), let extent = AXValueCreate(.cgSize, &size) else { return error("bad size") }
+        AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
+        AXUIElementSetAttributeValue(window, "AXPosition" as CFString, position)
+        AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
+        guard let now = bounds(window), abs(now.minX - at.x) <= 8, abs(now.minY - at.y) <= 8 else { return error("This window can't be moved there.") }
+        return ["note": place == "full" ? "the window fills the screen" : "the window is on the \(place)"]
+    }
+
     // A model response can arrive after the person changed windows.
-    func scrollHere(_ lines: Int, pid: Int, number: Int) -> Object {
+    func scrollHere(_ lines: Int, pid: Int, number: Int, feed: Bool = false) -> Object {
         guard (-30...30).contains(lines), lines != 0, available(), AXIsProcessTrusted(),
               let app = workingApp(), Int(app.processIdentifier) == pid, inFront(app) else { return error("No active window to scroll.") }
         let root = AXUIElementCreateApplication(app.processIdentifier)
@@ -469,6 +491,20 @@ final class Hands {
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success,
               let hit, let owner = element(hit, "AXWindow"), CFEqual(window, owner),
               inFront(app), available() else { return error("Scroll target moved or is covered.") }
+        if feed && !Eyes.twitterHome(window) {
+            var node: AXUIElement? = hit
+            var matched = false
+            for _ in 0..<24 {
+                guard let current = node else { break }
+                if text(current, "AXRole") == "AXWebArea" {
+                    matched = Eyes.twitterHome(current, key: "AXURL")
+                    break
+                }
+                node = element(current, "AXParent")
+            }
+            guard matched, eyes.front().map({ $0.0 == pid && $0.1 == number }) == true, available()
+                else { return error("I couldn't verify the Twitter feed under the cursor.") }
+        }
         event.location = point
         event.flags = []
         event.post(tap: .cghidEventTap)
@@ -501,7 +537,7 @@ final class Hands {
                 return error("Click cancelled. Read the screen again.")
             }
         case "move":
-            yield(); fly(points[0], "arrow")
+            yield(); _ = show(points[0], "arrow", "")
             if !stopped { post(.mouseMoved, points[0], .left) }
         case "drag": yield(); drag(points)
         case "draw": yield(); drag(points, stroke: true)
@@ -509,7 +545,7 @@ final class Hands {
             rest(show(points[0], "arrow", words))
         case "scroll": yield(); scroll(points[0], Int(at[2]), at.count > 3 ? at[3] : 0)
         case "type":
-            if let p = caret() { fly(p, "point") }
+            if let p = caret() { _ = show(p, "point", "") }
             guard !stopped, valid() else { return error("Typing cancelled. Read the screen again.") }
             focus()
             type(words)
@@ -518,6 +554,7 @@ final class Hands {
         case "window": return place(words, CGRect(origin: points[0], size: CGSize(width: at[2] * eyes.display.width / eyes.size.width, height: at[3] * eyes.display.height / eyes.size.height)))
         case "quit":
             guard let app = running(words) else { return error("\(words) is not open") }
+            guard app.processIdentifier != getpid() else { return error("Use Flash settings to quit Flash.") }
             app.terminate()
             for _ in 0..<40 where !app.isTerminated && !stopped { usleep(25_000) }
             return ["note": app.isTerminated ? "closed" : "still open, it may be asking something"]
@@ -565,19 +602,18 @@ final class Hands {
         emit(e)
     }
     private func click(_ p: CGPoint, _ button: CGMouseButton, _ count: Int, _ valid: () -> Bool) -> Bool {
-        fly(p, "point")
+        // The overlay follows the event. Cursor animation never gates input.
         if stopped { return false }
+        _ = show(p, "point", "")
         let (down, up): (CGEventType, CGEventType) = button == .right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         post(.mouseMoved, p, button)
-        rest(0.012)
         guard !stopped, available(), valid() else { return false }
         for n in 1...count {
             if stopped { return false }
             post(down, p, button, n)
-            rest(0.018)
+            rest(0.004)
             post(up, p, button, n)
         }
-        rest(0.06)
         return true
     }
     func drag(_ points: [CGPoint], stroke: Bool = false) {
@@ -606,14 +642,42 @@ final class Hands {
         post(.leftMouseUp, left ?? from, .left, 1)
         if !stopped { _ = show(from, "open", "") }
     }
+    func scrollSlice(_ at: [Double], expected: [Int], anchor: [Double]?, pixels: Int, seconds: Double) -> Object {
+        guard at.count == 2, expected.count == 2, (0...0.201).contains(seconds),
+              (-80000...80000).contains(pixels), available(), AXIsProcessTrusted(),
+              let (pid, number) = eyes.front(), expected == [pid, number],
+              let window = axWindow(pid_t(pid), CGWindowID(number)), let frame = bounds(window)
+              else { return error("Scroll window changed.") }
+        let p = anchor.flatMap { $0.count == 6 ? CGPoint(x: $0[0], y: $0[1]) : nil } ?? eyes.point(at[0], at[1])
+        let current = [p.x, p.y, frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
+        guard anchor == nil || anchor == current else { return error("Scroll window moved.") }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.05)
+        var hit: AXUIElement?
+        guard frame.contains(p), AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success,
+              let hit, let owner = element(hit, "AXWindow"), CFEqual(window, owner), available()
+              else { return error("Scroll target is covered.") }
+        lock.lock()
+        halted = ProcessInfo.processInfo.systemUptime - haltedAt < 0.2 || ProcessInfo.processInfo.systemUptime - lastUserInput < 0.6
+        lock.unlock()
+        aside(true)
+        defer { aside(false) }
+        scrollPixels(p, pixels, seconds, settle: false)
+        return stopped ? error("Scroll interrupted.") : ["anchor": current]
+    }
+
     private func scroll(_ p: CGPoint, _ lines: Int, _ seconds: Double) {
-        fly(p, "open")
+        scrollPixels(p, min(2000, max(-2000, lines)) * 40, seconds, settle: true)
+    }
+
+    private func scrollPixels(_ p: CGPoint, _ distance: Int, _ seconds: Double, settle: Bool) {
+        _ = show(p, "open", "")
         if stopped { return }
         post(.mouseMoved, p, .left)
-        let total = min(abs(lines), 2000), sign: Int32 = lines < 0 ? -1 : 1
+        let total = abs(distance) / 40, sign: Int32 = distance < 0 ? -1 : 1
         let time = seconds > 0 ? min(seconds, 300) : min(0.35, Double(total) * 0.02)
         // Pixels in small steps read as one smooth movement everywhere.
-        let frames = max(1, Int(time * 90)), pixels = Double(total) * 40
+        let frames = max(1, Int(time * 90)), pixels = Double(abs(distance))
         var sent = 0.0
         for i in 1...frames {
             if stopped { break }
@@ -626,7 +690,7 @@ final class Hands {
             }
             rest(time / Double(frames))
         }
-        rest(0.08)
+        if settle { rest(0.08) }
     }
 
     // MARK: Keyboard
@@ -708,6 +772,9 @@ final class Hands {
         guard let (code, flags) = Hands.combo(name) else { return error("there is no key called \(combo)") }
         focus()
         if stopped { return error("stopped") }
+        if code == 12, flags.contains(.maskCommand), NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
+            return error("Flash will not quit itself.")
+        }
         send(code, flags, true)
         rest(0.012)
         send(code, flags, false)
@@ -720,6 +787,7 @@ final class Hands {
         guard parts.count == 2, let seconds = Double(parts[1]), let (code, flags) = Hands.combo(parts[0].lowercased()) else { return error("say a key and seconds") }
         focus()
         if stopped { return error("stopped") }
+        if code == 12, flags.contains(.maskCommand) { return error("Use quit with the app name instead of holding Command-Q.") }
         let end = ProcessInfo.processInfo.systemUptime + min(max(seconds, 0.05), 60)
         send(code, flags, true)
         while !stopped, ProcessInfo.processInfo.systemUptime < end {
@@ -825,6 +893,19 @@ final class Hands {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return all.contains { $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0 }
     }
+    // A browser can publish the destination before updating its title, or reuse a title.
+    private func pageReady(_ app: NSRunningApplication, link: URL, previous: String?) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        guard let window = element(root, "AXFocusedWindow") else { return false }
+        let title = String(text(window, "AXTitle").prefix(120))
+        if title != previous && !["", "New Tab", "Untitled"].contains(title) { return true }
+        guard let value = attr(window, "AXDocument"),
+              let document = (value as? URL) ?? (value as? String).flatMap({ URL(string: $0) }) else { return false }
+        return document.absoluteString == link.absoluteString
+    }
+
     /// Chrome and its kin open a link in a new window of the running browser when asked.
     private static let windowed = ["com.google.Chrome", "com.google.Chrome.canary", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi", "org.chromium.Chromium"]
     private func open(_ target: String, fresh: Bool = false) -> Any {
@@ -832,8 +913,16 @@ final class Hands {
         options.activates = true
         var opened: NSRunningApplication?, failure: String?, page: String?
         var link = URL(string: target).flatMap { $0.scheme == nil ? nil : $0 }
+        // Their own folders open in Finder. Only folders: a file could be a program.
+        if target.hasPrefix("~/") {
+            let folder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(String(target.dropFirst(2)), isDirectory: true).standardizedFileURL
+            var isFolder: ObjCBool = false
+            guard folder.path.hasPrefix(NSHomeDirectory()), folder.pathExtension.isEmpty,
+                  FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else { return error("that folder is not there") }
+            link = folder
+        }
         if link == nil, target.contains("."), !target.contains(" "), Hands.match(target, installed(), { $0.name }) == nil { link = URL(string: "https://" + target) }
-        if let link, link.scheme?.hasPrefix("http") == true || link.scheme == "x-apple.systempreferences" || link.scheme == "mailto" {
+        if let link, link.scheme?.hasPrefix("http") == true || link.scheme == "x-apple.systempreferences" || link.scheme == "mailto" || link.isFileURL {
             let browser = link.scheme?.hasPrefix("http") == true ? Chrome.application ?? space.urlForApplication(toOpen: link) : nil
             let running = browser.flatMap { url in space.runningApplications.first { $0.bundleURL == url } }
             if let running { page = eyes.title(running).0 }
@@ -847,7 +936,7 @@ final class Hands {
                 while !stopped, ProcessInfo.processInfo.systemUptime - started < 5 {
                     if let top = element(root, "AXFocusedWindow"), windowNumber(top) != 0, !before.contains(windowNumber(top)) {
                         if !inFront(running) { raise(running) }
-                        while !stopped, ProcessInfo.processInfo.systemUptime - started < 5, ["", "New Tab", "Untitled"].contains(eyes.title(running).0) { usleep(25_000) }
+                        // The engine waits for content in the bound window after releasing input.
                         guard !stopped, inFront(running), windowed(running),
                               let current = element(root, "AXFocusedWindow"), CFEqual(top, current) else { return error("New window lost focus.") }
                         return ["note": "\(running.localizedName ?? target) opened it in a new window"]
@@ -879,7 +968,7 @@ final class Hands {
             let waited = ProcessInfo.processInfo.systemUptime - started
             if inFront(app), windowed(app) {
                 // A new page takes its name once it starts to show. That is the moment to look.
-                while let page, !stopped, ProcessInfo.processInfo.systemUptime - started < 2.5, [page, "", "New Tab", "Untitled"].contains(eyes.title(app).0) { usleep(25_000) }
+                while !fresh, let page, let link, !stopped, ProcessInfo.processInfo.systemUptime - started < 2.5, !pageReady(app, link: link, previous: page) { usleep(25_000) }
                 guard !stopped, inFront(app) else { return error("The app lost focus.") }
                 return ["note": "\(app.localizedName ?? target) is in front"]
             }

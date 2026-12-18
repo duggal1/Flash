@@ -223,13 +223,13 @@ fn conversation_does_not_trigger_controls() {
             samples.extend_from_slice(&[0.; 6000]);
             for block in samples.chunks(512) {
                 if let Some(text) = ear.push(block, 24000, false).unwrap() {
-                    assert!(!matches!(control::word(&text), Some(control::Word::Stop | control::Word::Hush)),
+                    assert!(!control::stop(&text),
                             "Interrupted on {text:?} in {phrase:?}");
                 }
             }
             let text = ear.push(&[], 24000, true).unwrap().expect("missing speech");
             eprintln!("{speaker} {phrase} -> {text}");
-            assert_eq!(control::word(&text), None, "{phrase} became {text}");
+            assert!(!control::stop(&text), "{phrase} became {text}");
         }
     }
 }

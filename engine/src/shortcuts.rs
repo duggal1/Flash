@@ -32,16 +32,21 @@ impl Runtime {
                 if lines.fract() != 0.
                     || lines == 0.
                     || lines.abs() > 30.
-                    || !self.others(id).is_empty()
+                    || (turn.window.is_none() && !self.others(id).is_empty())
                 {
-                    return Err("Scroll needs a single active window and 1 to 30 lines.".into());
+                    return Err("Scroll needs a known window and 1 to 30 lines.".into());
                 }
                 self.grab(id)?;
+                // An app opened earlier in this reply has a window nobody has read yet.
+                let window = match turn.window {
+                    Some(window) => json!(window),
+                    None => self.host.native(json!({"cmd":"front_window"})).unwrap_or_default(),
+                };
                 let result = if cancelled() {
                     Ok(Value::Null)
                 } else {
                     self.host
-                        .native(json!({"cmd":"scroll_here","lines":lines as i32,"expected":turn.window}))
+                        .native(json!({"cmd":"scroll_here","lines":lines as i32,"expected":window}))
                 };
                 self.free(id);
                 if result?["sent"] != true {
@@ -97,15 +102,6 @@ impl Runtime {
                     item.clone()
                 };
                 let key = target["key"].as_str().ok_or("Show numbers again first.")?;
-                if let Some(what) = caution::click(&target) {
-                    let agreed = turn
-                        .agreed
-                        .take()
-                        .is_some_and(|q| caution::covers(&q, &what));
-                    if !agreed && !self.permit(id, &format!("Should I {what}?"), cancelled) {
-                        return Ok(End::Stopped);
-                    }
-                }
                 if cancelled() {
                     return Ok(End::Stopped);
                 }

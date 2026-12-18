@@ -103,9 +103,12 @@ int main(int argc, char **argv) {
   pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
   alarm(120);
   std::string path = argv[1];
-  // Flash passes its model folder. Tests may pass the file itself.
-  if (path.size() < 5 || path.substr(path.size() - 5) != ".gguf")
-    path += "/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
+  constexpr auto model_name = "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
+  if (!path.ends_with(".gguf")) path += std::string("/") + model_name;
+  if (path.substr(path.find_last_of('/') + 1) != model_name) {
+    fprintf(stderr, "FlashASR requires Nemotron 3.5 ASR Streaming 0.6B.\n");
+    return 2;
+  }
   nemo_speech_asr_model_config model{sizeof(model), path.c_str(), nullptr};
   nemo_speech_asr_backend_config backend{sizeof(backend), 0};
   // Request 160 ms chunks. The shipped model reports a 320 ms step with default right context.
