@@ -195,7 +195,7 @@ footer a:hover {
 .playback {
   background: var(--neutral);
 }
-nav .repo:hover,
+.repo:hover,
 .platform:hover,
 .playback:hover {
   background: var(--hover);
@@ -347,7 +347,6 @@ nav .install-link:hover {
   font-size: 12px;
   font-weight: 450;
   letter-spacing: -0.025em;
-  text-transform: uppercase;
 }
 #install {
   padding: clamp(80px, 10vw, 160px) 24px clamp(110px, 14vw, 220px);
