@@ -52,7 +52,7 @@ for f in "$FLASH_SDK"/lib/libggml*.dylib "$FLASH_SDK"/lib/libllama*.dylib "$FLAS
  if [[ ! -L "$f" ]]; then cp "$f" "$bundle/Frameworks/"; fi
 done
 cp src-tauri/Info.plist "$bundle/Info.plist"
-for kv in CFBundleExecutable:Flash CFBundleDisplayName:Flash CFBundleName:Flash CFBundleIdentifier:studio.flash.desktop CFBundlePackageType:APPL CFBundleShortVersionString:0.1.1 CFBundleVersion:2 LSMinimumSystemVersion:14.0 CFBundleIconFile:icon.icns; do
+for kv in CFBundleExecutable:Flash CFBundleDisplayName:Flash CFBundleName:Flash CFBundleIdentifier:studio.flash.desktop CFBundlePackageType:APPL CFBundleShortVersionString:0.1.2 CFBundleVersion:3 LSMinimumSystemVersion:14.0 CFBundleIconFile:icon.icns; do
  /usr/libexec/PlistBuddy -c "Add :${kv%%:*} string ${kv#*:}" "$bundle/Info.plist"
 done
 # macOS ties approvals to the signature. One fixed identity keeps them across rebuilds.
