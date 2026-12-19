@@ -97,7 +97,8 @@ final class Eyes {
         guard AXIsProcessTrusted(), let app = workingApp() else { return nil }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.1)
-        guard let window = element(root, "AXFocusedWindow") else { return nil }
+        // An open menu takes the focus from every window. The window under it is still the one in front.
+        guard let window = element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow") else { return nil }
         let number = windowNumber(window)
         return number > 0 ? (Int(app.processIdentifier), Int(number)) : nil
     }
@@ -187,8 +188,21 @@ final class Eyes {
         var queue = [top], items = [String](), visited = 0, texts = 0
         let attributes = ["AXRole", "AXSubrole", "AXProtectedContent", "AXHidden", "AXPosition", "AXSize",
                           "AXTitle", "AXDescription", "AXPlaceholderValue", "AXEnabled", "AXChildren"] as CFArray
-        let deadline = ProcessInfo.processInfo.systemUptime + (budget ?? (exact ? 0.45 : 0.18))
-        while visited < queue.count, (exact || items.count < 150), visited < 1500, ProcessInfo.processInfo.systemUptime < deadline {
+        let started = ProcessInfo.processInfo.systemUptime
+        let deadline = started + (budget ?? (exact ? 0.45 : 0.35))
+        if !exact, bound == nil || app.isActive {
+            for (e, name, frame, on) in Eyes.openMenu(app.processIdentifier) {
+                let x = ((frame.midX - display.minX) * size.width / display.width).rounded(), y = ((frame.midY - display.minY) * size.height / display.height).rounded()
+                if items.isEmpty { items.append("A menu is open. Press one of its items, or key esc closes it:") }
+                items.append("item \"\(name.prefix(90))\(on ? "" : " (off)")\" \(Int(x)) \(Int(y))")
+                guard on else { continue }
+                let key = UUID().uuidString
+                snapshot[key] = .init(control: e, window: top, frame: frame, role: "AXMenuItem", name: name)
+                controls.append(["app": app.localizedName ?? "", "key": key, "x": Int(x), "y": Int(y), "role": "AXMenuItem", "label": name, "field": false, "left": frame.midX, "top": frame.midY])
+            }
+            seen["menu"] = !items.isEmpty
+        }
+        while visited < queue.count, (exact || items.count < 220), visited < 4000, ProcessInfo.processInfo.systemUptime < deadline {
             let e = queue[visited]
             visited += 1
             // One cross-process read per node for metadata. Never request a field value before checking protection.
@@ -204,7 +218,7 @@ final class Eyes {
             if feed, role == "AXWebArea", Eyes.twitterHome(e, key: "AXURL") { seen["feed"] = true }
             let kind = Eyes.kinds[role]
             if let list = row[10] as? [AXUIElement] {
-                let limit = min(200, 1500 - queue.count)
+                let limit = min(300, 4000 - queue.count)
                 if list.count > limit { complete = false }
                 queue += list.prefix(limit)
             } else if CFGetTypeID(row[10]) == AXValueGetTypeID() {
@@ -214,7 +228,9 @@ final class Eyes {
             } else { complete = false }
             if exact && !PressTargets.roles.contains(role) { continue }
             guard let kind, let frame = bounds(row[4], row[5]), area.contains(CGPoint(x: frame.midX, y: frame.midY)),
-                  display.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+                  display.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                  // Scrolled out of view, a browser squashes it flat against the edge of the page.
+                  frame.width >= 3, frame.height >= 3 else { continue }
             let name = row[6...8].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
             var words = name
             let value = !exact && (kind == "field" || words.isEmpty) ? text(e, "AXValue") : ""
@@ -228,7 +244,7 @@ final class Eyes {
             if enabled == false { words += " (off)" }
             let x = ((frame.midX - display.minX) * size.width / display.width).rounded()
             let y = ((frame.midY - display.minY) * size.height / display.height).rounded()
-            if PressTargets.roles.contains(role), enabled == true, !name.isEmpty, name.count <= 96 {
+            if PressTargets.roles.contains(role), enabled == true, !name.isEmpty, name.count <= 400 {
                 let key = UUID().uuidString
                 snapshot[key] = .init(control: e, window: top, frame: frame, role: role, name: name)
                 controls.append(["app": app.localizedName ?? "", "key": key, "x": Int(x), "y": Int(y), "role": role, "label": name, "field": kind == "field",
@@ -243,6 +259,31 @@ final class Eyes {
         seen["controls"] = controls
         seen["items"] = items
         return seen
+    }
+    /// The items of a menu that is open now: a right click, a drop-down or the menu bar. Such a menu
+    /// is in no window, so the window's own list never shows it.
+    static func openMenu(_ pid: pid_t) -> [(AXUIElement, String, CGRect, Bool)] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.15)
+        for info in all where info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) && info[kCGWindowOwnerPID as String] as? pid_t == pid {
+            guard let box = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }), box.width > 20, box.height > 10 else { continue }
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(system, Float(box.midX), Float(box.minY + min(16, box.height / 2)), &hit) == .success else { continue }
+            var each = hit
+            for _ in 0..<4 {
+                guard let e = each else { break }
+                if text(e, "AXRole") == "AXMenu" {
+                    return (attr(e, "AXChildren") as? [AXUIElement] ?? []).prefix(60).compactMap { item in
+                        let name = text(item, "AXTitle")
+                        guard !name.isEmpty, let frame = bounds(item), frame.height > 2 else { return nil }
+                        return (item, name, frame, attr(item, "AXEnabled") as? Bool != false)
+                    }
+                }
+                each = element(e, "AXParent")
+            }
+        }
+        return []
     }
     /// A long text by its beginning and its end, where typed words show up.
     static func ends(_ value: String) -> String {
@@ -359,6 +400,17 @@ final class Hands {
         lastUserInput = ProcessInfo.processInfo.systemUptime
         lock.unlock()
     }
+    var patience = 4.0
+    /// The person touched the mouse or keyboard: let them finish, then go on. Never an error by itself.
+    private func available(wait: Double) -> Bool {
+        let until = ProcessInfo.processInfo.systemUptime + wait
+        while !available() {
+            lock.lock(); let now = ProcessInfo.processInfo.systemUptime, stopping = now - haltedAt < 0.2; lock.unlock()
+            if stopping || now > until { return false }
+            usleep(30_000)
+        }
+        return true
+    }
     private func available() -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -366,8 +418,8 @@ final class Hands {
         return now - lastUserInput >= 0.6 && now - haltedAt >= 0.2
     }
     func press(_ key: String) -> Object {
-        eyes.targets.press(key) { p in
-            guard self.available() else { return false }
+        eyes.targets.press(key, hover: { self.post(.mouseMoved, $0, .left) }) { p in
+            guard self.available(wait: patience) else { return false }
             _ = self.show(p, "point", "")
             return self.available()
         }
@@ -400,6 +452,8 @@ final class Hands {
         lock.unlock()
     }
     private var stopped: Bool { lock.lock(); defer { lock.unlock() }; return halted }
+    /// Only a real stop. A hand on the mouse does not end something that needs no pointer.
+    private func halted(since: Double) -> Bool { lock.lock(); defer { lock.unlock() }; return haltedAt > since }
     private func rest(_ seconds: Double) {
         guard seconds > 0 else { return }
         let deadline = Date(timeIntervalSinceNow: seconds)
@@ -416,7 +470,7 @@ final class Hands {
         guard let window = axWindow(pid, number) else { return error("that window has closed") }
         let root = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(root, 0.3)
-        let shown = { self.inFront(app) && element(root, "AXFocusedWindow").map(windowNumber) == number }
+        let shown = { self.inFront(app) && (element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow")).map(windowNumber) == number }
         if shown() { return ["note": ""] as Object }
         if attr(window, "AXMinimized") as? Bool == true { AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanFalse) }
         AXUIElementSetAttributeValue(window, "AXMain" as CFString, kCFBooleanTrue)
@@ -437,7 +491,7 @@ final class Hands {
         let cols = min(preferred, max(1, Int(area.width / 520)))
         let rows = (count + cols - 1) / cols
         let w = (area.width / CGFloat(cols)).rounded(.down), h = (area.height / CGFloat(rows)).rounded(.down)
-        var moved = [[Int]]()
+        var moved = [[Int]](), placements = [(AXUIElement, CGRect)]()
         for (i, item) in list.enumerated() where item.count == 2 {
             guard let window = axWindow(pid_t(item[0]), CGWindowID(item[1])) else { continue }
             let was = bounds(window)
@@ -445,12 +499,27 @@ final class Hands {
             if attr(window, "AXFullScreen") as? Bool == true { AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanFalse); usleep(700_000) }
             var at = CGPoint(x: area.minX + CGFloat(i % cols) * w, y: primary.frame.height - area.maxY + CGFloat(i / cols) * h)
             var size = CGSize(width: w, height: h)
+            if count == 3, cols == 2 {
+                at = CGPoint(x: area.minX + (i == 0 ? 0 : w), y: primary.frame.height - area.maxY + (i == 2 ? h : 0))
+                if i == 0 { size.height = area.height }
+            }
             guard let position = AXValueCreate(.cgPoint, &at), let extent = AXValueCreate(.cgSize, &size) else { continue }
             AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
             AXUIElementSetAttributeValue(window, "AXPosition" as CFString, position)
             AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
+            placements.append((window, CGRect(origin: at, size: size)))
         }
-        return ["note": "", "moved": moved] as Object
+        let until = ProcessInfo.processInfo.systemUptime + 0.8
+        repeat {
+            if placements.count == count && placements.allSatisfy({ window, target in
+                guard let frame = bounds(window), attr(window, "AXMinimized") as? Bool != true else { return false }
+                return abs(frame.minX - target.minX) <= 8 && abs(frame.minY - target.minY) <= 8 &&
+                    // Terminals and browsers round their size or have a smallest one.
+                    abs(frame.width - target.width) <= 80 && abs(frame.height - target.height) <= 80
+            }) { return ["note": "", "moved": moved] as Object }
+            usleep(20_000)
+        } while ProcessInfo.processInfo.systemUptime < until
+        return error("Some windows did not fit the requested layout.")
     }
 
     func installs(_ name: String) -> Bool { name.contains(".") && !name.contains(" ") || Hands.match(name, installed(), { $0.name }) != nil }
@@ -487,7 +556,8 @@ final class Hands {
               let app = workingApp(), Int(app.processIdentifier) == pid, inFront(app) else { return error("No active window to scroll.") }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.1)
-        guard let window = element(root, "AXFocusedWindow"), Int(windowNumber(window)) == number, let frame = bounds(window),
+        dismiss()
+        guard let window = [element(root, "AXFocusedWindow"), element(root, "AXMainWindow")].compactMap({ $0 }).first(where: { Int(windowNumber($0)) == number }), let frame = bounds(window),
               let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
                                   wheel1: Int32(lines * 40), wheel2: 0, wheel3: 0) else { return error("No scroll target.") }
         let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -518,13 +588,51 @@ final class Hands {
         return ["sent": true]
     }
 
+    /// An open menu swallows every shortcut, scroll and new page until it is closed.
+    private func dismiss() {
+        for _ in 0..<3 {
+            guard let app = workingApp(), !Eyes.openMenu(app.processIdentifier).isEmpty, !stopped else { return }
+            send(53, [], true); rest(0.012); send(53, [], false)
+            rest(0.12)
+        }
+    }
+    /// `File > Export as PDF`: straight to a command of the app's menu bar, with no menu ever opening.
+    func menu(_ path: String) -> Object {
+        guard let app = workingApp(), AXIsProcessTrusted() else { return error("No app is in front.") }
+        if !available(wait: patience) { return error("The person is using the mouse right now. Try again.") }
+        dismiss()
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.6)
+        guard var here = element(root, "AXMenuBar") else { return error("This app has no menu bar.") }
+        func plain(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let steps = path.split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !steps.isEmpty else { return error("Write menu File > Item.") }
+        for (n, step) in steps.enumerated() {
+            var items = attr(here, "AXChildren") as? [AXUIElement] ?? []
+            if items.count == 1, text(items[0], "AXRole") == "AXMenu" { items = attr(items[0], "AXChildren") as? [AXUIElement] ?? [] }
+            let names = items.map { text($0, "AXTitle") }, want = plain(step)
+            guard let i = names.firstIndex(where: { plain($0) == want }) ?? names.firstIndex(where: { !want.isEmpty && plain($0).hasPrefix(want) }) ?? names.firstIndex(where: { !want.isEmpty && plain($0).contains(want) }) else {
+                return error("there is no \(step) there. It has: " + names.filter { !$0.isEmpty }.prefix(40).joined(separator: ", "))
+            }
+            here = items[i]
+            if n == steps.count - 1 {
+                guard n > 0 else { return error("\(step) is a whole menu. Name the item too: \(step) > ITEM") }
+                guard attr(here, "AXEnabled") as? Bool != false else { return error("\(names[i]) is greyed out right now.") }
+                guard !stopped, PressTargets.sent(here) else { return error("\(names[i]) did not react.") }
+                return ["note": "chose \(names[i])"]
+            }
+        }
+        return error("Nothing was chosen.")
+    }
     func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false,
              valid: () -> Bool = { true }) -> Any {
         // A stop that arrived just before this step still ends it.
         lock.lock(); halted = ProcessInfo.processInfo.systemUptime - haltedAt < 0.2; lock.unlock()
         if stopped { return error("stopped") }
-        guard available() else { return error("Input paused. Read the screen again.") }
+        if verb != "open" && verb != "quit" && !available(wait: patience) { return error("The person is using the mouse right now. Try again.") }
+        if verb == "open" || verb == "scroll" || verb == "key" && ["cmd", "command", "ctrl", "control"].contains(where: words.lowercased().contains) { dismiss() }
         guard valid() else { return error("The screen changed. Read again.") }
+        if verb == "menu" { return menu(words) }
         let points = stride(from: 0, to: at.count - 1, by: 2).map { eyes.point(at[$0], at[$0 + 1]) }
         if verb == "open" {
             let opened = open(words, fresh: fresh)
@@ -555,11 +663,21 @@ final class Hands {
             guard !stopped, valid() else { return error("Typing cancelled. Read the screen again.") }
             focus()
             type(words)
-        case "key": if let p = caret() { _ = show(p, "point", "") }; return key(words)
+        case "key":
+            if let p = caret() { _ = show(p, "point", "") }
+            let before = eyes.front()
+            let result = key(words)
+            if ["cmd+w", "cmd+shift+w"].contains(words), let before {
+                let until = ProcessInfo.processInfo.systemUptime + 0.3
+                while !stopped, let now = eyes.front(), now == before, ProcessInfo.processInfo.systemUptime < until { usleep(15_000) }
+            }
+            return result
         case "hold": return hold(words)
         case "window": return place(words, CGRect(origin: points[0], size: CGSize(width: at[2] * eyes.display.width / eyes.size.width, height: at[3] * eyes.display.height / eyes.size.height)))
         case "quit":
-            guard let app = running(words) else { return error("\(words) is not open") }
+            guard let app = running(words) else {
+                return Hands.match(words, installed(), { $0.name }) == nil ? error("no app called \(words) is installed") : ["note": "closed"] as Object
+            }
             guard app.processIdentifier != getpid() else { return error("Use Flash settings to quit Flash.") }
             app.terminate()
             for _ in 0..<40 where !app.isTerminated && !stopped { usleep(25_000) }
@@ -917,6 +1035,8 @@ final class Hands {
     private func open(_ target: String, fresh: Bool = false) -> Any {
         let space = NSWorkspace.shared, options = NSWorkspace.OpenConfiguration()
         options.activates = true
+        let began = ProcessInfo.processInfo.systemUptime
+        var stopped: Bool { halted(since: began) }
         var opened: NSRunningApplication?, failure: String?, page: String?
         var link = URL(string: target).flatMap { $0.scheme == nil ? nil : $0 }
         // Their own folders open in Finder. Only folders: a file could be a program.
@@ -932,6 +1052,9 @@ final class Hands {
             let browser = link.scheme?.hasPrefix("http") == true ? Chrome.application ?? space.urlForApplication(toOpen: link) : nil
             let running = browser.flatMap { url in space.runningApplications.first { $0.bundleURL == url } }
             if let running { page = eyes.title(running).0 }
+            // Open with no window left: the page needs a new one, or it lands nowhere.
+            let bare = running.map { (attr(AXUIElementCreateApplication($0.processIdentifier), "AXWindows") as? [AXUIElement] ?? []).isEmpty } ?? false
+            if bare, let browser, Hands.windowed.contains(running?.bundleIdentifier ?? "") { options.createsNewApplicationInstance = browser == Chrome.application }
             // Beside other tasks, a page gets a window of its own, so neither task loses its place.
             if fresh, let browser, let running, let id = running.bundleIdentifier, Hands.windowed.contains(id) {
                 let root = AXUIElementCreateApplication(running.processIdentifier)
@@ -939,17 +1062,23 @@ final class Hands {
                 options.createsNewApplicationInstance = true
                 Chrome.open(link, in: browser, configuration: options) { _, _ in }
                 let started = ProcessInfo.processInfo.systemUptime
-                while !stopped, ProcessInfo.processInfo.systemUptime - started < 5 {
-                    if let top = element(root, "AXFocusedWindow"), windowNumber(top) != 0, !before.contains(windowNumber(top)) {
+                while !stopped, ProcessInfo.processInfo.systemUptime - started < 8 {
+                    let added = (attr(root, "AXWindows") as? [AXUIElement] ?? []).filter {
+                        windowNumber($0) != 0 && !before.contains(windowNumber($0)) && text($0, "AXRole") == "AXWindow"
+                    }
+                    if added.count == 1, let top = added.first {
+                        if element(root, "AXFocusedWindow").map({ CFEqual(top, $0) }) != true {
+                            AXUIElementPerformAction(top, "AXRaise" as CFString)
+                        }
                         if !inFront(running) { raise(running) }
                         // The engine waits for content in the bound window after releasing input.
                         guard !stopped, inFront(running), windowed(running),
-                              let current = element(root, "AXFocusedWindow"), CFEqual(top, current) else { return error("New window lost focus.") }
+                              let current = element(root, "AXFocusedWindow"), CFEqual(top, current) else { usleep(25_000); continue }
                         return ["note": "\(running.localizedName ?? target) opened it in a new window"]
                     }
                     usleep(25_000)
                 }
-                return error("the new window did not show")
+                return error(stopped ? "stopped" : "the new window did not show")
             }
             let result: (NSRunningApplication?, String?)? = waitFor(8) { done in
                 let finish: (NSRunningApplication?, Error?) -> Void = { done(($0, $1?.localizedDescription)) }
@@ -978,7 +1107,8 @@ final class Hands {
                 guard !stopped, inFront(app) else { return error("The app lost focus.") }
                 return ["note": "\(app.localizedName ?? target) is in front"]
             }
-            if waited > 4 { break }
+            // Some apps come forward long before their window does. The next look shows it.
+            if waited > 8 { break }
             if !inFront(app) || waited > 1, waited - raised > 0.25 { raised = waited; raise(app) }
             usleep(20_000)
         }

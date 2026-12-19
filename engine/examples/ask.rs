@@ -42,14 +42,6 @@ impl Host for Pretend {
                 Ok(json!({"sent":true}))
             }
             "spot" => Ok(json!({})),
-            "sketch" => {
-                if let Ok(path) = std::env::var("FLASH_SKETCH") {
-                    use std::io::Write;
-                    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-                    writeln!(f, "{}", c["text"].as_str().unwrap_or_default()).unwrap();
-                }
-                Ok(json!(true))
-            }
             // FLASH_ITEMS names a file with one control per line, as the real reader writes them.
             "read" => {
                 let items: Vec<String> = std::env::var("FLASH_ITEMS")

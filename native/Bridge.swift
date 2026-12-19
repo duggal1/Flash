@@ -14,7 +14,6 @@ private final class Desktop: NSObject {
     static let shared = Desktop()
     var audio: Audio { speech }
     private lazy var beacon = Beacon()
-    private lazy var sketch = Sketch()
     private let pill = Capsule()
     private let hints = NumberHints()
     private var watchers = [Any]()
@@ -99,7 +98,7 @@ private final class Desktop: NSObject {
                 guard let (pid, window) = eyes.front() else { return false }
                 return [pid, window] == expected
             }
-            let budget = obj["liveOnly"] as? Bool == true ? 32 : 350
+            let budget = obj["liveOnly"] as? Bool == true ? 90 : 350
             guard matches(), let frame = changes.frame(for: expected, waitMS: budget) else { return Object() }
             let picture = eyes.look(frame, ocr: obj["ocr"] as? Bool == true, width: obj["width"] as? Int)
             guard matches(), changes.marker()["major"] == frame.major else { return Object() }
@@ -157,10 +156,6 @@ private final class Desktop: NSObject {
             return hands.navigate(pid, window, key)
         case "press": changes.actionStarted(); return hands.press(obj["key"] as? String ?? "")
         case "spot": return eyes.spot(at)
-        case "sketch":
-            let line = obj["text"] as? String ?? "", eyes = self.eyes
-            let drawn: Any = mainThread { sketch.draw(line, map: eyes.point, area: eyes.display) }
-            return drawn
         case "act":
             changes.actionStarted()
             let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false) {
@@ -217,7 +212,7 @@ private final class Desktop: NSObject {
         case "settings": flash_open()
         case "close": flash_close()
         case "folder": if let path = obj["path"] as? String { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-        case "hide": pill.show(""); beacon.holding = false; beacon.hide(); sketch.clear()
+        case "hide": pill.show(""); beacon.holding = false; beacon.hide()
         case "record": return audio.record(obj["path"] as? String ?? "")
         case "speed":
             // Without a value it only answers how fast the voice is now.
@@ -234,6 +229,7 @@ private final class Desktop: NSObject {
         case "permissions":
             return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "all": Permissions.rest,
                     "drag": Setup.drag, "placed": Setup.placed]
+        case "missing": Permissions.askMissing {}
         case "everything":
             Permissions.askAll { Setup.beside() }
         case "microphone": pane("Privacy_Microphone"); Setup.beside()

@@ -4,7 +4,11 @@ use super::*;
 
 /// How long a named control may take to appear after a page or window opened.
 const APPEARS: Duration = Duration::from_millis(3000);
+/// How long a page that just opened may take to fill before `gather` takes it as it is.
+const LOADS: Duration = Duration::from_millis(7000);
+pub(super) const STALE: &str = "Control expired, moved or covered. Read the window again.";
 const MOST_FRAMES: usize = 6;
+const TURNED: &str = "it now says";
 
 /// One screen that `gather` read, and how many wheel lines down the page it was.
 pub(super) struct Screen {
@@ -29,7 +33,7 @@ fn moved(before: &Value, after: &Value) -> bool {
     slid >= 1 || new >= 3
 }
 
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
@@ -40,7 +44,7 @@ fn row(item: &str) -> Option<(&str, &str, i64, i64)> {
     let (kind, words) = rest.split_once(' ')?;
     Some((kind, words.trim_matches('"'), x.parse().ok()?, y.parse().ok()?))
 }
-fn rows(view: &Value) -> Vec<(&str, &str, i64, i64)> {
+pub(super) fn rows(view: &Value) -> Vec<(&str, &str, i64, i64)> {
     let mut rows: Vec<_> = view["items"].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(row).collect();
     rows.sort_by_key(|r| (r.3, r.2));
     rows
@@ -53,7 +57,12 @@ fn readable(kind: &str) -> bool {
 fn target(text: &str) -> (String, Option<String>) {
     let lower = text.to_lowercase();
     // The list shows a field as Name = "value". Only the name is the control's own.
-    let name = |text: &str| plain(text.split_once(" = ").map_or(text, |t| t.0));
+    // So are the states it adds after a name.
+    let name = |text: &str| {
+        let mut text = text.split_once(" = ").map_or(text, |t| t.0).trim().trim_matches('"');
+        while let Some(bare) = [" (unchecked)", " (checked)", " (mixed)", " (off)"].iter().find_map(|s| text.strip_suffix(s)) { text = bare.trim_end(); }
+        plain(text)
+    };
     match lower.find(" near ") {
         Some(n) if n > 0 && text.is_char_boundary(n) && text.is_char_boundary(n + 6) => (name(&text[..n]), Some(plain(&text[n + 6..])).filter(|s| !s.is_empty())),
         _ => (name(text), None),
@@ -69,6 +78,8 @@ fn named(label: &str, want: &str) -> Option<bool> {
 #[derive(Debug, PartialEq)]
 enum Found {
     Control(usize),
+    /// Plain words on the page that react to a click, like a comment box before it opens.
+    Words(i64, i64),
     /// It already shows the result, like "Bookmarked".
     Already(String),
     Nothing,
@@ -86,10 +97,22 @@ fn find(view: &Value, want: &str, near: Option<&str>, kind: &str) -> Found {
         let exact: Vec<_> = matches.iter().filter(|m| m.1).collect();
         return match (exact.len(), matches.len()) {
             (1, _) => Found::Control(exact[0].0),
-            // A part of a name counts only when the whole window was read.
-            (0, 1) if view["complete"] == true => Found::Control(matches[0].0),
-            (0, 0 | 1) => Found::Nothing,
-            _ => Found::Several,
+            (0, 1) => Found::Control(matches[0].0),
+            (0, 0) => {
+                let mut words = rows(view).into_iter().filter(|r| !matches!(kind, "field" | "button") && matches!(r.0, "text" | "heading" | "image" | "cell" | "row"))
+                    .filter_map(|r| named(r.1, want).map(|exact| (!exact, r.1.len(), r.2, r.3))).collect::<Vec<_>>();
+                words.sort();
+                words.first().map_or(Found::Nothing, |w| Found::Words(w.2, w.3))
+            }
+            // A picture and its title carry the same long name and open the same thing.
+            _ => {
+                // "Send (⌘Enter)" beside "More send options": the one that begins with the name.
+                let begins: Vec<usize> = matches.iter().filter(|m| plain(&label(&controls[m.0])).starts_with(want)).map(|m| m.0).collect();
+                if let (true, [one]) = (exact.is_empty(), begins.as_slice()) { return Found::Control(*one); }
+                let same: Vec<usize> = if exact.is_empty() { matches.iter().map(|m| m.0).collect() } else { exact.iter().map(|m| m.0).collect() };
+                let names: std::collections::HashSet<String> = same.iter().map(|n| plain(&label(&controls[*n]))).collect();
+                if want.len() >= 12 && (names.len() == 1 || exact.is_empty()) { Found::Control(same[0]) } else { Found::Several }
+            }
         };
     };
     let mut picked: Option<usize> = None;
@@ -101,7 +124,7 @@ fn find(view: &Value, want: &str, near: Option<&str>, kind: &str) -> Found {
             .min_by_key(|m| (at(&controls[m.0]).1, !m.1)).map(|m| m.0);
         let limit = next.map_or(i64::MAX, |n| at(&controls[n]).1);
         // "Bookmarked" in between means this one is done and the next match is a different item's.
-        if let Some(done) = controls.iter().filter(|c| (y - 12..limit).contains(&at(c).1)
+        if let Some(done) = controls.iter().filter(|c| c["role"] != "AXLink" && (y - 12..limit).contains(&at(c).1)
             && named(&label(c), want).is_none() && plain(&label(c)).split(' ').any(|w| want.split(' ').next_back().is_some_and(|last| w != last && w.starts_with(last))))
             .min_by_key(|c| at(c).1) {
             return Found::Already(label(done));
@@ -145,7 +168,17 @@ impl Runtime {
         }
     }
 
-    fn page(&self, id: u64, turn: &mut Turn) -> Result<Value> {
+    /// A window that is just being resized or is loading reads fine a moment later.
+    pub(super) fn page(&self, id: u64, turn: &mut Turn) -> Result<Value> {
+        let started = Instant::now();
+        loop {
+            match self.page_once(id, turn) {
+                Err(why) if why.contains("changed") && started.elapsed() < Duration::from_millis(800) => thread::sleep(Duration::from_millis(40)),
+                read => return read,
+            }
+        }
+    }
+    fn page_once(&self, id: u64, turn: &mut Turn) -> Result<Value> {
         if let Some((pid, window)) = turn.window {
             if !self.others(id).is_empty() {
                 let layout = self.moved(id);
@@ -178,6 +211,24 @@ impl Runtime {
         Ok(view)
     }
 
+    /// A page is worth looking at once it has something on it and has come to rest.
+    pub(super) fn ready(&self, id: u64, turn: &mut Turn, cancelled: &dyn Fn() -> bool) {
+        let started = Instant::now();
+        let mut last: Option<(Value, Instant)> = None;
+        while !cancelled() && started.elapsed() < Duration::from_millis(2500) {
+            if let Ok(view) = self.page(id, turn) {
+                let full = rows(&view).len() >= 10;
+                match &last {
+                    Some((then, since)) if !moved(then, &view) && rows(then).len() == rows(&view).len() => {
+                        if since.elapsed() >= Duration::from_millis(if full { 120 } else { 900 }) { return; }
+                    }
+                    _ => last = Some((view, Instant::now())),
+                }
+            }
+            wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
+        }
+    }
+
     fn roll(&self, id: u64, turn: &Turn, mut lines: i64) -> Result<()> {
         while lines != 0 {
             let part = lines.clamp(-30, 30);
@@ -191,12 +242,14 @@ impl Runtime {
     }
 
     /// Reads again until the page has moved and come to rest. `None` when it did not move.
-    fn rest(&self, id: u64, turn: &mut Turn, before: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<Value>> {
+    /// `passing` takes the first read full of new rows: more screens follow and overlap it.
+    fn rest(&self, id: u64, turn: &mut Turn, before: &Value, passing: bool, cancelled: &dyn Fn() -> bool) -> Result<Option<Value>> {
         let started = Instant::now();
         let mut last = Value::Null;
         while !cancelled() && started.elapsed() < Duration::from_millis(900) {
             let view = self.page(id, turn)?;
             let gone = moved(before, &view);
+            if passing && drift(before, &view).1 >= 3 { return Ok(Some(view)); }
             if gone && !last.is_null() && !moved(&last, &view) { return Ok(Some(view)); }
             last = view;
             wait_for_feedback(Instant::now() + Duration::from_millis(if gone { 16 } else { 30 }), cancelled);
@@ -247,12 +300,13 @@ impl Runtime {
             let span = heights.last().unwrap_or(&600) - heights.first().unwrap_or(&0);
             let part = (span * 3 / 4 / 40).clamp(6, 24);
             self.roll(id, turn, -part)?;
-            let mut next = self.rest(id, turn, &view, cancelled)?;
+            let passing = screens as f64 + 1. < count && !pictures;
+            let mut next = self.rest(id, turn, &view, passing, cancelled)?;
             // Its frame is there before its content is. Nothing moves until that arrives.
-            while next.is_none() && screens == 1 && turn.opened && started.elapsed() < APPEARS && !cancelled() {
+            while next.is_none() && screens == 1 && turn.opened && started.elapsed() < LOADS && !cancelled() {
                 view = self.page(id, turn)?;
                 self.roll(id, turn, -part)?;
-                next = self.rest(id, turn, &view, cancelled)?;
+                next = self.rest(id, turn, &view, passing, cancelled)?;
             }
             let Some(next) = next else { text += "\nThe page ends here."; break };
             lines += part;
@@ -264,6 +318,15 @@ impl Runtime {
         turn.verify_press = false;
         turn.gathered = text;
         Ok(format!("read {screens} screens, listed below"))
+    }
+
+    pub(super) fn press_control(&self, id: u64, control: &Value, cancelled: &dyn Fn() -> bool) -> Result<()> {
+        self.grab(id)?;
+        let result = if cancelled() { Err("Stopped".into()) } else {
+            self.host.native(json!({"cmd":"press","key":control["key"]})).map(|_| ())
+        };
+        self.free(id);
+        result
     }
 
     /// Finds a named control when it runs, waits for it, scrolls back to it, presses it, and
@@ -284,7 +347,7 @@ impl Runtime {
                 let back = turn.trail.iter().find(|s| s.rows.iter().any(|r| there(r))).map(|s| s.lines);
                 if let (Some(back), Some(now)) = (back, turn.trail.last().map(|s| s.lines)) {
                     self.roll(id, turn, now - back)?;
-                    if let Some(next) = self.rest(id, turn, &view, cancelled)? { view = next; }
+                    if let Some(next) = self.rest(id, turn, &view, false, cancelled)? { view = next; }
                     // The next search starts from here.
                     let rows = rows(&view).into_iter().map(|r| r.1.to_owned()).collect();
                     turn.trail.push(Screen { lines: back, rows });
@@ -292,38 +355,95 @@ impl Runtime {
             }
         }
         let (mut nudges, mut still) = (0, None::<(Value, Instant)>);
+        // Down the page for what is not in view yet, as anyone would. Comments load only when reached.
+        let (mut down, mut ended, mut more) = (0, false, 0);
+        let mut retries = 0;
         let control = loop {
+            if started.elapsed() > LOADS { return Err(format!("Could not locate {want} on a stable page")); }
             if cancelled() { return Err("Stopped".into()); }
             match find(&view, &want, near.as_deref(), kind) {
-                Found::Control(n) => break view["controls"][n].clone(),
+                Found::Control(n) => {
+                    let control = &view["controls"][n];
+                    let name = control["label"].as_str().unwrap_or_default();
+                    if turn.dead.iter().any(|d| d == name) { return Err(format!("{name} did nothing last time, so it was not pressed again. Take another way")); }
+                    match self.press_control(id, control, cancelled) {
+                        Err(e) if e == STALE && retries < 2 => {
+                            retries += 1;
+                            view = self.page(id, turn)?;
+                            continue;
+                        }
+                        result => result?,
+                    }
+                    break control.clone();
+                }
+                // A button that is still loading may follow, so words are only used on a page at rest.
+                Found::Words(x, y) if still.as_ref().is_some_and(|(then, since): &(Value, Instant)| !moved(then, &view) && since.elapsed() > Duration::from_millis(150)) => {
+                    self.grab(id)?;
+                    let sent = self.host.native(json!({"cmd":"act","verb":"click","at":[x, y],"text":"","expected":turn.window}));
+                    self.free(id);
+                    sent?;
+                    turn.presses += 1;
+                    turn.focused = false;
+                    turn.proofs.push(Proof::Never);
+                    return Ok("clicked".into());
+                }
+                Found::Words(..) => {
+                    if still.as_ref().is_none_or(|(then, _)| moved(then, &view)) { still = Some((view.clone(), Instant::now())); }
+                    wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
+                    view = self.page(id, turn)?;
+                    continue;
+                }
                 Found::Already(label) => { turn.proofs.push(Proof::Sure); return Ok(format!("already \"{label}\", nothing pressed")); }
-                Found::Several => return Err("several controls match, name it exactly or add near and words beside it".into()),
+                Found::Several => {
+                    let names: Vec<String> = view["controls"].as_array().into_iter().flatten().filter_map(|c| c["label"].as_str().map(|l| (l, c))).filter(|(l, _)| named(l, &want).is_some()).take(8)
+                        .map(|(l, c)| format!("{:?} at {} {}", l.chars().take(70).collect::<String>(), c["x"], c["y"])).collect();
+                    return Err(format!("several match: {}. Use one whole name, add near and words beside it, or click X Y of the right one", names.join(", ")));
+                }
                 Found::Nothing => {}
             }
             // Its words are here but its buttons are just below the edge.
-            if near.is_some() && nudges < 3 && !turn.trail.is_empty() {
+            if near.as_ref().is_some_and(|anchor| rows(&view).iter().any(|r| plain(r.1).contains(anchor))) && nudges < 3 {
                 nudges += 1;
                 self.roll(id, turn, -6)?;
                 if let Some(last) = turn.trail.last_mut() { last.lines += 6; }
-                if let Some(next) = self.rest(id, turn, &view, cancelled)? { view = next; continue; }
+                if let Some(next) = self.rest(id, turn, &view, false, cancelled)? { view = next; continue; }
             }
             // The page is there and still, and this is not on it: waiting longer finds nothing.
             match &still {
                 Some((then, since)) if !moved(then, &view) && !matches!(rows(&view).len(), 0..=2) => {
-                    if since.elapsed() > Duration::from_millis(if view["complete"] == true && !turn.opened { 120 } else { 900 }) {
+                    if since.elapsed() > Duration::from_millis(if view["complete"] == true && !turn.opened { 120 } else if ended { 900 } else { 900 }) || down > 0 && !ended {
+                        if !ended && down < 72 && view["menu"] != true {
+                            self.roll(id, turn, -12)?;
+                            if let Some(next) = self.rest(id, turn, &view, false, cancelled)? { view = next; down += 12; } else { ended = true; view = self.page(id, turn)?; }
+                            still = Some((view.clone(), Instant::now()));
+                            continue;
+                        }
+                        // Reaching the end made the page longer: comments, more posts.
+                        if ended && more < 3 && down > 0 {
+                            more += 1;
+                            self.roll(id, turn, -12)?;
+                            if let Some(next) = self.rest(id, turn, &view, false, cancelled)? {
+                                view = next;
+                                down += 12;
+                                ended = false;
+                                still = Some((view.clone(), Instant::now()));
+                                continue;
+                            }
+                        }
+                        // Back to where it was, so the list below is the page they were on.
+                        if down > 0 { self.roll(id, turn, down)?; }
                         return Err(format!("nothing is called {want}. The screen is listed below, pick from it"));
                     }
                 }
                 _ => still = Some((view.clone(), Instant::now())),
             }
-            if started.elapsed() >= if turn.opened || !turn.ran.is_empty() { APPEARS } else { Duration::from_millis(400) } {
+            if down == 0 && !ended && started.elapsed() >= if turn.opened || !turn.ran.is_empty() { APPEARS } else { Duration::from_millis(400) } {
                 return Err(format!("no control called {want} is on screen"));
             }
             wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
             view = self.page(id, turn)?;
         };
-        if cancelled() { return Err("Stopped".into()); }
-        self.host.native(json!({"cmd":"press","key":control["key"]}))?;
+        turn.pressed = control["label"].as_str().map(String::from);
         turn.presses += 1;
         turn.focused = control["field"] == true;
         if turn.focused {
@@ -336,6 +456,226 @@ impl Runtime {
         Ok("pressed".into())
     }
 
+    /// `fill FIELD | TEXT | BUTTON`: finds the box, types, sends, and sees it go. One line for what
+    /// used to be four replies, with the last one often forgotten.
+    pub(super) fn fill(self: &Arc<Self>, id: u64, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let mut parts = text.splitn(3, '|').map(str::trim);
+        let (field, words) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let button = parts.next().unwrap_or_default().trim_matches('"');
+        if words.is_empty() { return Err("write fill FIELD | TEXT | BUTTON".into()); }
+        let step = |verb: &'static str, text: &str| Step { verb, at: vec![], text: text.into() };
+        let typing = || self.host.native(json!({"cmd":"spot","at":[]})).is_ok_and(|s| matches!(s["role"].as_str(), Some("AXTextField" | "AXTextArea" | "AXSearchField" | "AXComboBox")));
+        if !field.is_empty() && !field.eq_ignore_ascii_case("focused") {
+            // A box called Search and a button called Search: words go into the box.
+            let (name, near) = target(field);
+            let boxed = |v: &Value| matches!(find(v, &name, near.as_deref(), "field"), Found::Control(_));
+            let mut view = self.page(id, turn)?;
+            let since = Instant::now();
+            while turn.opened && !boxed(&view) && rows(&view).len() < 12 && since.elapsed() < Duration::from_millis(1200) && !cancelled() {
+                wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
+                view = self.page(id, turn)?;
+            }
+            self.press_named(id, if boxed(&view) { "field" } else { "" }, field, turn, cancelled)?;
+            // A box like "Add a comment" only becomes a field once it is pressed.
+            let since = Instant::now();
+            while !turn.focused && !typing() {
+                if cancelled() { return Err("Stopped".into()); }
+                if since.elapsed() > Duration::from_millis(2500) { return Err(format!("{field} opened, but there is no field to type in yet")); }
+                wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
+            }
+        }
+        turn.verify_press = false;
+        turn.tick = None;
+        let view = self.page(id, turn)?;
+        let want = target(field).0;
+        if !turn.focused && !typing() { return Err("The field lost focus before typing".into()); }
+        let full = !want.is_empty() && rows(&view).iter().any(|r| r.0 == "field" && plain(r.1).starts_with(&want) && !r.1.ends_with("= "));
+        if full { self.step(id, &step("key", "cmd+a"), turn, cancelled)?; }
+        self.step(id, &step("type", words), turn, cancelled)?;
+        turn.unseen = false;
+        if button.is_empty() { turn.proofs.push(Proof::Never); turn.look = true; return Ok("typed, not sent".into()); }
+        let before = self.page(id, turn)?;
+        if matches!(button.to_lowercase().as_str(), "return" | "enter") {
+            self.step(id, &step("key", "return"), turn, cancelled)?;
+        } else {
+            let want = target(button).0;
+            let since = Instant::now();
+            // It only lights up once there are words. Of several with that name, the one beside the box.
+            let mut retries = 0;
+            loop {
+                if cancelled() { return Err("Stopped".into()); }
+                let view = self.page(id, turn)?;
+                let head: String = plain(words).chars().take(30).collect();
+                let place = rows(&view).iter().find(|r| r.0 == "field" && plain(r.1).contains(head.trim())).map(|r| (r.2, r.3));
+                let best = view["controls"].as_array().into_iter().flatten().filter(|c| c["field"] != true)
+                    .filter_map(|c| named(c["label"].as_str()?, &want).map(|exact| (c, exact)))
+                    .min_by_key(|(c, exact)| (!exact, place.map_or(0, |(x, y)| (c["x"].as_i64().unwrap_or(0) - x).abs() + 2 * (c["y"].as_i64().unwrap_or(0) - y).abs())));
+                if let Some((control, _)) = best {
+                    match self.press_control(id, control, cancelled) {
+                        Err(e) if e == STALE && retries < 2 => { retries += 1; continue; }
+                        result => result?,
+                    }
+                    break;
+                }
+                if since.elapsed() > Duration::from_millis(2500) { return Err(format!("typed, NOT sent: there is no button called {button} that can be pressed. Send it another way")); }
+                wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
+            };
+            turn.presses += 1;
+        }
+        turn.unseen = false;
+        turn.verify_press = false;
+        let since = Instant::now();
+        while !cancelled() && since.elapsed() < Duration::from_millis(4000) {
+            wait_for_feedback(Instant::now() + Duration::from_millis(60), cancelled);
+            let Ok(now) = self.page(id, turn) else { continue };
+            let head: String = plain(words).chars().take(40).collect();
+            // A search leaves the box or the page. A message stays on the page as words.
+            let there = |v: &Value| rows(v).iter().filter(|r| r.0 == "text" && plain(r.1).contains(head.trim())).count();
+            if now["title"] == before["title"] && rows(&now).len() > 2 && there(&now) > there(&before)
+                && !rows(&now).iter().any(|r| r.0 == "field" && plain(r.1).contains(head.trim())) {
+                turn.ran.push("Flash checked: it was sent, the box is clear again".into());
+                turn.proofs.clear();
+                turn.proofs.push(Proof::Sure);
+                return Ok("sent".into());
+            }
+            if now["title"] != before["title"] || since.elapsed() > Duration::from_millis(700)
+                && !rows(&now).iter().any(|r| r.0 == "field" && plain(r.1).contains(head.trim())) {
+                turn.proofs.push(Proof::Never);
+                turn.look = true;
+                return Ok("submitted once. Verify the result below. Do not resend".into());
+            }
+        }
+        turn.proofs.push(Proof::Never);
+        turn.look = true;
+        Err("submission unconfirmed. Inspect the field and destination before any further action".into())
+    }
+
+    /// `split A | B | C | D`: each in a window of its own, side by side, all in view.
+    pub(super) fn split_view(&self, id: u64, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let mut names: Vec<String> = text.split('|').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect();
+        // Tabs that are already open move into windows of their own, the page as it is.
+        let open = if names.len() == 1 && names[0] == "tabs" || names.len() > 1 { self.tabs(cancelled).unwrap_or_default() } else { vec![] };
+        let mut moving: Vec<Option<Tab>> = vec![];
+        if names.len() == 1 && names[0] == "tabs" {
+            let front: Vec<Tab> = open.iter().filter(|t| t.window == 1).cloned().collect();
+            let app = front.first().map(|t| t.app.clone()).unwrap_or_default();
+            moving = front.into_iter().filter(|t| t.app == app).take(6).map(Some).collect();
+            names = moving.iter().flatten().map(|t| t.url.clone()).collect();
+        } else {
+            for name in names.iter_mut() {
+                let tab = place(&open, name).filter(|t| moving.iter().flatten().all(|m| m != *t)).cloned();
+                if let Some(t) = &tab { *name = t.url.clone(); }
+                moving.push(tab);
+            }
+        }
+        if !(2..=6).contains(&names.len()) { return Err("split takes 2 to 6 pages, apps or open tabs, with | between them, or split tabs for the front window's tabs".into()); }
+        let mut homes: Vec<(i64, u64)> = vec![];
+        let mut missing = vec![];
+        let mut moved = vec![];
+        for (i, name) in names.iter().enumerate() {
+            if cancelled() { return Err("Stopped".into()); }
+            self.grab(id)?;
+            let opened = self.host.native(json!({"cmd":"act","verb":"open","at":[],"text":name,"fresh":true}));
+            self.free(id);
+            match opened.ok().and_then(|o| o["pid"].as_i64().zip(o["window"].as_u64())).filter(|h| h.1 > 0 && !homes.contains(h)) {
+                Some(home) => { homes.push(home); moved.extend(moving.get(i).cloned().flatten()); }
+                None => missing.push(name.as_str()),
+            }
+        }
+        if homes.len() < 2 { return Err(format!("the windows did not open: {}. A site needs its web address", missing.join(", "))); }
+        self.grab(id)?;
+        let laid = self.host.native(json!({"cmd":"tile","windows":homes.iter().map(|h| json!([h.0, h.1])).collect::<Vec<_>>()}));
+        self.free(id);
+        laid?;
+        // New windows reorder browser indices. Close originals only by verified identity after tiling.
+        if missing.is_empty() {
+            moved.sort_by_key(|t: &Tab| std::cmp::Reverse((t.window, t.tab)));
+            for tab in &moved { self.tab_do(tab, "close", cancelled)?; }
+        }
+        self.follow(id, turn, &json!({"pid":homes[0].0,"window":homes[0].1}));
+        if missing.is_empty() { turn.proofs.push(Proof::Sure); return Ok(format!("finished and checked: all {} are open side by side in view, each in its own window. The list below shows only the front one, that is normal", homes.len())); }
+        turn.proofs.push(Proof::Never);
+        turn.look = true;
+        Ok(format!("{} windows side by side, but these did not open: {}", homes.len(), missing.join(", ")))
+    }
+
+    /// A picture of the work window, the whole screen (`screen`) or X Y W H, kept on the Desktop and
+    /// on the clipboard, so `attach` or cmd+v puts it in any message.
+    pub(super) fn shot(&self, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let path = desktop("Screenshot", "png");
+        let area = area(text);
+        let how = match (area, turn.window) {
+            (Some(r), _) => format!("-R{r}"),
+            (None, Some((_, window))) if text != "screen" && window > 0 => format!("-o -l{window}"),
+            _ => String::new(),
+        };
+        self.shell(&format!("screencapture -x {how} '{path}' && test -s '{path}'"), cancelled)?;
+        clip(self, &path, cancelled)?;
+        *LAST.lock().unwrap() = path.clone();
+        turn.proofs.push(Proof::Sure);
+        Ok(format!("saved {path} and put it on the clipboard. attach {path} puts it in a message"))
+    }
+
+    /// A screen recording of N seconds (and X Y W H for part of the screen), on the Desktop.
+    pub(super) fn film(&self, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let mut words = text.split_whitespace();
+        let seconds = words.next().and_then(|n| n.trim_end_matches('s').parse::<f64>().ok()).filter(|n| (1. ..=120.).contains(n))
+            .ok_or("film takes the seconds first, 1 to 120")?.ceil() as u64;
+        let rest: Vec<&str> = words.collect();
+        let how = area(&rest.join(" ")).map(|r| format!("-R{r}")).unwrap_or_default();
+        let path = desktop("Screen Recording", "mov");
+        self.shell(&format!("screencapture -x -v -V{seconds} {how} '{path}' && test -s '{path}'"), cancelled)?;
+        *LAST.lock().unwrap() = path.clone();
+        turn.proofs.push(Proof::Sure);
+        Ok(format!("recorded {seconds} s into {path}. attach {path} puts it in a message"))
+    }
+
+    /// Puts a file into the message or field with the cursor: on the clipboard, then pasted.
+    pub(super) fn attach(self: &Arc<Self>, id: u64, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let made = LAST.lock().unwrap().clone();
+        let path = text.trim().trim_matches(|c| c == '"' || c == '\'');
+        let path = if path.is_empty() { made.as_str() } else { path };
+        if path.is_empty() { return Err("attach needs a file, or a shot or film first".into()); }
+        let path = path.strip_prefix("~/").map(|p| format!("{home}/{p}")).unwrap_or(path.to_string());
+        if path.contains('\'') || path.contains('"') { return Err("that file name can't be attached this way".into()); }
+        clip(self, &path, cancelled)?;
+        self.step(id, &Step { verb: "key", at: vec![], text: "cmd+v".into() }, turn, cancelled)?;
+        // Sending may follow in the same reply; the planner sees the result before done counts.
+        turn.proofs.push(Proof::Never);
+        thread::sleep(Duration::from_millis(800));
+        Ok(format!("pasted {path} where the cursor is. If no attachment shows: press the attach button, then key cmd+shift+g, type {path}, key return, key return"))
+    }
+
+    /// Every tab open in the Mac's browsers, read in one go.
+    pub(super) fn tabs(&self, cancelled: &dyn Fn() -> bool) -> Result<Vec<Tab>> {
+        let out = self.shell(&format!("osascript -l JavaScript -e '{TABS}'"), cancelled)?;
+        Ok(out.lines().filter_map(Tab::parse).collect())
+    }
+
+    /// Brings one tab to the front of its window and the window to the front, or closes it.
+    pub(super) fn tab_do(&self, tab: &Tab, how: &str, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+        self.shell(&format!("osascript -l JavaScript -e '{TABS}' {} {} {} {how} {} {}", quote(&tab.app), tab.window, tab.tab, quote(&tab.window_id), quote(&tab.url)), cancelled)
+    }
+
+    pub(super) fn tab_list(&self, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let open = self.tabs(cancelled)?;
+        if open.is_empty() { return Ok("no browser tabs are open".into()); }
+        Ok(list(&open))
+    }
+
+    pub(super) fn tab_show(&self, text: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let open = self.tabs(cancelled)?;
+        let Some(tab) = place(&open, text) else {
+            turn.look = true;
+            return Err(format!("there is no {text}. Write tab APP WINDOW TAB from this list:\n{}", list(&open)));
+        };
+        self.tab_do(tab, "show", cancelled)?;
+        turn.proofs.push(Proof::Sure);
+        Ok(format!("{} is the tab in front now: {}", tab.title, tab.url))
+    }
+
     /// Checks on the live screen what the steps were for, so a finished request needs no second
     /// model call just to be told that it worked. Anything it cannot prove goes to the planner.
     pub(super) fn prove(&self, id: u64, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> bool {
@@ -344,12 +684,6 @@ impl Runtime {
         let proofs = std::mem::take(&mut turn.proofs);
         let Some(last) = proofs.last() else { return false };
         let never = proofs.iter().any(|p| matches!(p, Proof::Never));
-        // Native code saw the keyboard arrive in that field. Putting it there was the request.
-        if !never && turn.focused && matches!(last, Proof::Neutral) && !proofs.iter().any(|p| matches!(p, Proof::Typed(_))) {
-            turn.confirmed = true;
-            turn.unseen = false;
-            return true;
-        }
         if never || matches!(last, Proof::Neutral) {
             turn.proofs.push(Proof::Never);
             return false;
@@ -390,14 +724,20 @@ impl Runtime {
             let seen = match last {
                 Proof::Open(target) => arrived(target, &now).then(|| format!("{} shows it", now["app"].as_str().unwrap_or("the Mac"))),
                 Proof::Pressed(control, before) => receipt(control, before, &now),
-                _ => Some("the words are in place".into()),
+                _ => Some("the words are in place, not sent".into()),
             };
             if let (Some(seen), true) = (seen, typed().all(|words| shown(words, &now))) {
-                turn.confirmed = true;
-                turn.unseen = false;
                 turn.verify_press = false;
+                // Opened is not used, and typed is not sent. Only a control that changed its own name is a result.
+                let result = seen.starts_with(TURNED) && typed().next().is_none() && proofs.len() == 1;
                 turn.ran.push(format!("Flash checked: {seen}"));
-                return true;
+                if result {
+                    turn.confirmed = true;
+                    turn.unseen = false;
+                } else {
+                    turn.proofs.push(Proof::Never);
+                }
+                return result;
             }
             // Nothing is moving any more and it is not there: the planner has to look.
             match &still {
@@ -490,7 +830,7 @@ fn receipt(control: &Value, before: &Value, now: &Value) -> Option<String> {
         let label = c["label"].as_str().unwrap_or_default();
         let (slid, new) = drift(before, now);
         if plain(label).split(' ').any(|w| w != last && w.len() > 2 && !last.is_empty() && w.starts_with(last)) || slid == 0 && new <= 1 {
-            return Some(format!("it now says \"{label}\""));
+            return Some(format!("{TURNED} \"{label}\""));
         }
     }
     let shows = |v: &Value| pressed.len() >= 8 && {
@@ -548,6 +888,11 @@ mod tests {
         assert_eq!(find(&view, "bookmark", Some("coffee again"), ""), Found::Control(2));
         assert_eq!(find(&view, "bookmark", None, ""), Found::Several);
         assert_eq!(find(&view, "reply", None, ""), Found::Control(3));
+        // YouTube's comment box is plain words until it is pressed. Two links of one video are one video.
+        let video = json!({"complete":false,"items":["text \"Add a comment…\" 95 470"],"controls":[
+            {"key":"a","role":"AXLink","label":"Black holes explained 12 minutes","x":1,"y":10},{"key":"b","role":"AXLink","label":"Black holes explained","x":1,"y":90}]});
+        assert_eq!(find(&video, "add a comment", None, ""), Found::Words(95, 470));
+        assert_eq!(find(&video, "black holes explained", None, ""), Found::Control(1));
         assert_eq!(find(&view, "bookmark", Some("nothing like it"), ""), Found::Nothing);
         // Done already: the next post's button is never pressed instead.
         assert_eq!(find(&feed("Bookmarked"), "bookmark", Some("storm over the sea"), ""), Found::Already("Bookmarked".into()));
@@ -555,4 +900,80 @@ mod tests {
         assert_eq!(target("Fill near Fill = \"#3366FF\""), ("fill".into(), Some("fill 3366ff".into())));
         assert_eq!(target("Bookmark near Storm, over the Sea"), ("bookmark".into(), Some("storm over the sea".into())));
     }
+}
+
+/// Lists every browser tab, or with app, window, tab and how, shows or closes one. JavaScript for
+/// Automation, so a browser that is not installed is skipped instead of asked for.
+const TABS: &str = r#"function run(a){var o=[];for(var n of ["Google Chrome","Brave Browser","Microsoft Edge","Arc","Safari"]){var p;try{p=Application(n);if(!p.running())continue}catch(e){continue}var s=n=="Safari",w=p.windows();for(var i=0;i<w.length;i++){var t;try{t=w[i].tabs()}catch(e){continue}for(var j=0;j<t.length;j++){if(a.length){if(a[0]==n&&a[4]==String(w[i].id())&&a[2]==j+1){if(a[5]!=t[j].url())throw "the tab changed";if(a[3]=="close"){t[j].close();return "closed"}if(s){w[i].currentTab=t[j]}else{w[i].activeTabIndex=j+1}w[i].index=1;p.activate();return "shown"}continue}o.push([n,i+1,j+1,String(s?t[j].name():t[j].title()).replace(/[\t\n]/g," "),t[j].url(),w[i].id()].join("\t"))}}}if(a.length)throw "that tab is gone";return o.join("\n")}"#;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Tab { pub app: String, pub window: usize, pub tab: usize, pub title: String, pub url: String, window_id: String }
+
+impl Tab {
+    fn parse(line: &str) -> Option<Tab> {
+        let mut part = line.split('\t');
+        Some(Tab { app: part.next()?.into(), window: part.next()?.parse().ok()?, tab: part.next()?.parse().ok()?, title: part.next()?.into(), url: part.next()?.into(), window_id: part.next().unwrap_or_default().into() })
+    }
+}
+
+/// The planner names a tab by its place, `tab APP WINDOW TAB`, as `tabs` listed it. Nothing is guessed.
+fn place<'a>(open: &'a [Tab], text: &str) -> Option<&'a Tab> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let [.., window, tab] = words.as_slice() else { return None };
+    let app = words[..words.len() - 2].join(" ");
+    let app = app.strip_prefix("tab ").unwrap_or(&app);
+    let (window, tab) = (window.parse::<usize>().ok()?, tab.parse::<usize>().ok()?);
+    open.iter().find(|t| t.app == app && t.window == window && t.tab == tab)
+}
+
+fn list(open: &[Tab]) -> String {
+    open.iter().map(|t| format!("tab {} {} {}: {} — {}", t.app, t.window, t.tab, t.title, t.url)).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+    #[test]
+    fn the_lists_own_marks_are_not_part_of_a_name() {
+        assert_eq!(target("Bookmark (unchecked)").0, "bookmark");
+        assert_eq!(target("Bookmark (unchecked) (off) near the pelican"), ("bookmark".into(), Some("the pelican".into())));
+        assert_eq!(target("Reply (3)").0, "reply 3");
+    }
+    #[test]
+    fn a_tab_is_named_only_by_its_place() {
+        let open: Vec<Tab> = ["Google Chrome\t1\t1\tInbox (3) - Gmail\thttps://mail.google.com/", "Google Chrome\t1\t2\tYouTube\thttps://www.youtube.com/", "Safari\t2\t1\tPull requests\thttps://github.com/pulls", "broken"]
+            .iter().filter_map(|l| Tab::parse(l)).collect();
+        assert_eq!(open.len(), 3);
+        assert_eq!(place(&open, "Google Chrome 1 2").unwrap().title, "YouTube");
+        assert_eq!(place(&open, "tab Safari 2 1").unwrap().app, "Safari");
+        // Words are never matched against titles: the place is exact or nothing.
+        assert!(place(&open, "youtube").is_none());
+        assert!(place(&open, "Google Chrome 1 9").is_none());
+        assert!(place(&open, "Safari 1 1").is_none());
+        assert!(list(&open).starts_with("tab Google Chrome 1 1: Inbox (3) - Gmail"));
+    }
+}
+
+/// The file the last shot or film made, for a bare attach in the same reply.
+static LAST: Mutex<String> = Mutex::new(String::new());
+
+/// A new file on the Desktop, named like macOS names its own.
+fn desktop(kind: &str, extension: &str) -> String {
+    // The same home the shell works in, which test runs point at a throwaway folder.
+    let home = std::env::var("FLASH_SHELL_HOME").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    let now = std::process::Command::new("/bin/date").arg("+%Y-%m-%d at %H.%M.%S").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    format!("{home}/Desktop/{kind} {now}.{extension}")
+}
+
+/// X Y W H from the planner's line, as screencapture wants it.
+fn area(text: &str) -> Option<String> {
+    let n: Vec<i64> = text.split(|c: char| c.is_whitespace() || c == ',').filter_map(|w| w.parse::<f64>().ok()).map(|v| v.round() as i64).collect();
+    (n.len() == 4 && n[2] > 0 && n[3] > 0).then(|| format!("{},{},{},{}", n[0], n[1], n[2], n[3]))
+}
+
+/// The file on the clipboard: a picture as a picture, anything else as the file itself.
+fn clip(rt: &Runtime, path: &str, cancelled: &dyn Fn() -> bool) -> Result<String> {
+    let picture = [".png", ".jpg", ".jpeg"].iter().any(|e| path.to_lowercase().ends_with(e));
+    let set = if picture { format!("set the clipboard to (read (POSIX file \"{path}\") as «class PNGf»)") } else { format!("set the clipboard to (POSIX file \"{path}\")") };
+    rt.shell(&format!("test -e '{path}' && osascript -e '{set}'"), cancelled).map_err(|e| if e == "the command failed" { format!("there is no file {path}") } else { e })
 }

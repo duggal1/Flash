@@ -16,6 +16,9 @@ pub struct Detector {
     off: u32,
     active: bool,
     duration: u32,
+    /// The quietest and the loudest it has been during this sentence.
+    low: f32,
+    peak: f32,
 }
 impl Default for Detector {
     fn default() -> Self {
@@ -29,10 +32,17 @@ impl Default for Detector {
             off: 0,
             active: false,
             duration: 0,
+            low: f32::MAX,
+            peak: 0.,
         }
     }
 }
 impl Detector {
+    /// The words stopped while the sound went on, so that sound is the room. It becomes the floor.
+    pub fn settle(&mut self) {
+        if self.low < f32::MAX { self.floor = self.floor.max(self.low * 1.25); }
+        (self.on, self.off, self.duration, self.active, self.low, self.peak) = (0, 0, 0, false, f32::MAX, 0.);
+    }
     pub fn feed(&mut self, x: &[f32], rate: u32, sensitivity: f32) -> (Edge, f32) {
         if rate == 0 || x.is_empty() {
             return (Edge::Quiet, 0.);
@@ -76,7 +86,10 @@ impl Detector {
             self.broadband_samples = 0;
         }
         let factor = 3.8 - 2.25 * sensitivity.clamp(0., 1.);
-        let threshold = self.floor.max(0.00018) * if self.active { 1.3 } else { factor };
+        // Automatic gain lifts the room between words, so quiet is also judged against their own voice.
+        if self.active { self.peak = rms.max(self.peak * 0.1f32.powf(x.len() as f32 / (rate as f32 * 8.))); }
+        let threshold = (self.floor.max(0.00018) * if self.active { 1.3 } else { factor })
+            .max(if self.active { self.peak * 0.12 } else { 0. });
         // Keep uncorrelated noise in the pre-roll. It cannot interrupt
         // playback on its own. A correlated onset still includes that audio.
         let voiced = rms > threshold && (self.active || self.broadband_samples == 0);
@@ -95,13 +108,15 @@ impl Detector {
             return (Edge::Start, level);
         }
         self.duration += n;
+        self.low = self.low.min(rms);
         self.off = if voiced { 0 } else { self.off + n };
-        let wait = rate / 5;
+        let wait = rate * 35 / 100;
         if self.off >= wait || self.duration > rate * 45 {
             self.on = 0;
             self.off = 0;
             self.duration = 0;
             self.active = false;
+            (self.low, self.peak) = (f32::MAX, 0.);
             return (Edge::End, level);
         }
         (Edge::Speech, level)

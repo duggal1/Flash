@@ -10,7 +10,7 @@ All of these run headless unless noted.
 | Portable engine | `cargo test --manifest-path engine/Cargo.toml --locked` |
 | Agent loop, memory, sound filter, simulated desktop | `FLASH_SDK=$PWD/.sdk/stream cargo test --manifest-path engine/Cargo.toml --features native` |
 | Real planner, pretend desktop | `FLASH_SDK=$PWD/.sdk/stream cargo run --release --manifest-path engine/Cargo.toml --features native --example ask -- SCREEN.jpg 1280 800 < requests.txt` |
-| Drawing | `swiftc -O -parse-as-library native/Sketch.swift tests/SketchShots.swift -o /tmp/SketchShots && /tmp/SketchShots LINES.txt OUT/ 1` |
+| Whole jobs in a hidden Chrome | `cargo build --examples --manifest-path engine/Cargo.toml --features native && tests/web/run.sh NEW_FOLDER [lanes] [name part]` |
 | Input ring | `clang++ -std=c++20 -O2 tests/input_queue.cpp -o /tmp/iq && /tmp/iq` |
 | Native input delivery, no hardware | `bash tests/native_input.sh` |
 | Bundled Nemotron, clean and mixed | `python3 tests/streaming_asr.py` with eight WAVs and ref.txt in .sdk/test-speech. Set `FLASH_MIX_DB=-30,-20,-10` to include the louder stress case. |
@@ -18,8 +18,7 @@ All of these run headless unless noted.
 | Conversation controls | `cargo test --manifest-path engine/Cargo.toml --features native --test linked conversation_does -- --ignored --nocapture` with the isolated models below. |
 | Recorded interruptions and pause | `ROUNDS=30 cargo test --release --manifest-path engine/Cargo.toml --features native --test stop_latency -- --ignored --nocapture --test-threads=1` with the exports below |
 
-`ask` prints each step with its time. `FLASH_SKETCH=FILE` writes the drawing lines it sends, so
-`SketchShots` can render them. `FLASH_SHOW_REPLIES=1` prints the planner's raw replies.
+`ask` prints each step with its time. `FLASH_TRACE=FOLDER` records everything, read with `python3 scripts/trace.py FOLDER`.
 
 Real-model tests are ignored by default. They need `FLASH_MODELS` pointing at the model folder, and
 `live_input` also needs `FLASH_STOP_PCM`, a mono float32 16 kHz recording of the word "stop":
@@ -107,3 +106,5 @@ cargo test --locked --manifest-path engine/Cargo.toml --features native --test c
 Run `npm run site:build`, then `python3 tests/landing.py` with Python Playwright and its Chromium headless shell and WebKit installed. The test serves only the production site on loopback. It checks the white page in light and dark mode, keyboard controls, the looping Mail, Calendar and Notes video and reduced-motion playback, platform availability, voice selection and muted playback, navigation, disclosure and copy controls at five widths. WebKit covers touch targets, safe navigation and scroll effects at four portrait sizes and one landscape size. The two WAV files use the project's Phonon voice worker. They load on demand and the page never opens the microphone.
 
 The four silent loops are React illustrations. With the preview server running, open `/scene.html` for the 15-second meeting workflow or use `?example=finder`, `?example=sketch` or `?example=dictation` for the 12-second feature scenes. Add a `frame` query parameter in seconds to inspect a pose. The site plays the exported 60 FPS videos with native video elements at 2× speed, giving 7.5-second and 6-second loops. Check playback, manual pause, reduced motion and the alternating layout in the production build.
+
+Sounds: `cargo test --features native --lib sounds` (synthetic snaps, claps, knocks, speech, music, and the Mac's own recorded alert sounds) and `--test sounds` (the runtime from microphone blocks to the `(sound snap)` token; links the installed recogniser models into a throwaway folder). `tests/web` job `snap to send` plays snaps into the microphone and checks the real planner sends the open email.

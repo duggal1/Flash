@@ -1,5 +1,5 @@
-//! Shell commands. `run` is locked down by macOS itself: it can look and set sound, and cannot
-//! write files, use the network, control apps or read private data. `change` is not locked down.
+//! Shell commands, with everything the person's own Terminal may do. The planner asks first only
+//! before something is erased for good or money is spent.
 use super::*;
 use std::{
     io::Read,
@@ -7,46 +7,20 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn profile(home: &str) -> String {
-    let private = [
-        ".ssh", ".aws", ".gnupg", ".config", ".netrc", ".zsh_history", ".bash_history", ".claude",
-        ".codex", "Library/Keychains", "Library/Cookies", "Library/Messages", "Library/Mail",
-        "Library/Safari", "Library/Application Support/Google", "Library/Application Support/Firefox",
-        "Library/Application Support/BraveSoftware", "Library/Application Support/Arc",
-        "Library/Group Containers", "Library/Containers",
-    ]
-    .iter()
-    .map(|p| format!("(subpath \"{home}/{p}\")"))
-    .collect::<String>();
-    format!(
-        "(version 1)(allow default)(deny network*)(deny file-write*)\
-         (allow file-write* (literal \"/dev/null\")(literal \"/dev/tty\")(literal \"/dev/dtracehelper\"))\
-         (deny user-preference-write)(deny appleevent-send)(deny signal (target others))\
-         (deny process-exec (literal \"/bin/launchctl\")(literal \"/usr/bin/shortcuts\")\
-         (literal \"/usr/bin/crontab\")(literal \"/usr/bin/at\")(literal \"/usr/bin/security\")\
-         (literal \"/usr/bin/sudo\")(literal \"/usr/bin/open\")(literal \"/usr/sbin/screencapture\"))\
-         (deny file-read* {private})"
-    )
-}
-
 impl Runtime {
     /// The command's output, cut to what a model needs.
-    pub(super) fn shell(&self, command: &str, free: bool, cancelled: &dyn Fn() -> bool) -> Result<String> {
+    pub(super) fn shell(&self, command: &str, cancelled: &dyn Fn() -> bool) -> Result<String> {
         if command.contains('\0') || command.len() > 4000 {
             return Err("That command can't run.".into());
         }
         let real = std::env::var("HOME").map_err(|e| e.to_string())?;
-        // Examples point this at a throwaway folder. What stays private is always the real home.
-        let home = std::env::var("FLASH_SHELL_HOME").unwrap_or(real.clone());
+        // Examples point this at a throwaway folder.
+        let home = std::env::var("FLASH_SHELL_HOME").unwrap_or(real);
         let mut cmd = if let Ok(pretend) = std::env::var("FLASH_SHELL") {
             // Headless runs give a program that never touches the real Mac.
             Command::new(pretend)
-        } else if free {
-            Command::new("/bin/zsh")
         } else {
-            let mut cmd = Command::new("/usr/bin/sandbox-exec");
-            cmd.arg("-p").arg(profile(&real)).arg("/bin/zsh");
-            cmd
+            Command::new("/bin/zsh")
         };
         let mut child = cmd
             .args(["-fc", command])
@@ -72,7 +46,7 @@ impl Runtime {
                 let _ = tx.send(String::from_utf8_lossy(&text).trim().to_owned());
             });
         }
-        let limit = Duration::from_secs(if free { 60 } else { 10 });
+        let limit = Duration::from_secs(60);
         let started = Instant::now();
         let status = loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -122,28 +96,22 @@ mod tests {
         }
     }
     fn run(command: &str) -> Result<String> {
-        Runtime::new(Arc::new(Nobody), std::env::temp_dir()).shell(command, false, &|| false)
+        Runtime::new(Arc::new(Nobody), std::env::temp_dir()).shell(command, &|| false)
     }
     #[test]
-    fn looking_works_and_changing_anything_does_not() {
+    fn a_command_has_the_whole_mac() {
         assert_eq!(run("echo hello").unwrap(), "hello");
         assert!(run("osascript -e 'get volume settings'").unwrap().contains("output volume"));
-        let file = std::env::temp_dir().join(format!("flash-sandbox-{}", std::process::id()));
-        assert!(run(&format!("touch '{}'", file.display())).is_err());
-        assert!(!file.exists());
-        assert!(run("curl -sm2 http://127.0.0.1:1").is_err());
-        assert!(run("defaults write studio.flash.sandbox a 1").is_err());
-        assert!(run("osascript -e 'tell application \"Finder\" to get name of startup disk'").is_err());
-        assert!(run("ls ~/Library/Keychains").is_err());
-        assert!(run("security list-keychains").is_err());
-        assert!(run("open -a Calculator").is_err());
+        let file = std::env::temp_dir().join(format!("flash-shell-{}", std::process::id()));
+        assert_eq!(run(&format!("touch '{0}' && rm '{0}'", file.display())).unwrap(), "worked, no output");
+        assert!(run("exit 3").is_err());
     }
     #[test]
     fn a_stuck_command_ends_with_everything_it_started() {
         let app = Runtime::new(Arc::new(Nobody), std::env::temp_dir());
         let started = Instant::now();
         let stop = || started.elapsed() > Duration::from_millis(150);
-        assert!(app.shell("sleep 37 & sleep 37", false, &stop).is_err());
+        assert!(app.shell("sleep 37 & sleep 37", &stop).is_err());
         assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

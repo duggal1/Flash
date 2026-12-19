@@ -35,6 +35,15 @@ enum Permissions {
     }
 
     /// Asks for everything not yet allowed, one prompt after another, off the main thread.
+    static var files: Bool { FileManager.default.isReadableFile(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist").path) }
+    /// What is still missing is asked for at launch, once for each build, after the first setup.
+    static func askMissing(done: @escaping () -> Void) {
+        let build = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.executablePath ?? "")[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        guard AXIsProcessTrusted(), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, !rest || !files,
+              UserDefaults.standard.double(forKey: "askedBuild") != build else { return }
+        UserDefaults.standard.set(build, forKey: "askedBuild")
+        askAll(done: done)
+    }
     static func askAll(done: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let wait = DispatchSemaphore(value: 0)

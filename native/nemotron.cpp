@@ -31,23 +31,8 @@ static bool reset(Ear *ear, unsigned lane) {
 static bool open(Ear *ear, unsigned lane, int rate) {
   auto options = nemo_speech_asr_recognition_options_default();
   options.language_code = "en-US";
-  // Other S-initial hints delay the first complete "stop" by one encoder step.
-  // Bias individual words only on the command channel. Keep spoken digits intact.
-  static const char *const control[] = {"stop"};
-  static const char *const actions[] = {"Open", "Close", "Type", "Enter", "Write", "Click", "Approve", "Cancel", "Read", "Paste", "Copy"};
-  static const char *const digits[] = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"};
-  static const char *const greetings[] = {"hello", "hi", "hey", "thanks", "please", "goodbye"};
-  static const nemo_speech_asr_speech_context commands[] = {
-      {sizeof(commands[0]), control, std::size(control), 2.f},
-      {sizeof(commands[0]), actions, std::size(actions), 1.f},
-      {sizeof(commands[0]), digits, std::size(digits), 1.f},
-      {sizeof(commands[0]), greetings, std::size(greetings), 1.f}};
-  if (lane != 1) {
-    options.speech_contexts = commands;
-    // A pending approval may only bias stop. Never favor a positive answer.
-    options.speech_context_count = lane == 2 ? 1 : std::size(commands);
-    options.verbatim_transcripts = true;
-  }
+  // No favoured words. A list with "hello" in it once turned "hundred percent" into "hello percent".
+  if (lane != 1) options.verbatim_transcripts = true;
   options.interim_results = true;
   options.enable_automatic_punctuation = true;
   if (nemo_speech_asr_streaming_recognize(ear->model, &options, &ear->streams[lane]) != NEMO_SPEECH_ASR_OK)

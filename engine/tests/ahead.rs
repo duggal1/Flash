@@ -18,6 +18,11 @@ for raw in sys.stdin:
         # It thinks for a while. The page must already be on its way.
         if "New request" in head: time.sleep(0.2); reply = "open https://x.com/home\ngather 7\npress Wrong"
         else: reply = "press Bookmark near Storm over the sea\nsay I saved the storm.\ndone"
+    elif "wander" in head:
+        # A scroll in the middle of the work. It used to end the whole request there.
+        if "New request" in head: reply = "say Having a look.\ngather 1"
+        elif "wheel: scrolled" in said: reply = "press Bookmark near Post 2\nsay I saved it.\ndone"
+        else: reply = "wheel -8"
     elif "lazy" in head: reply = "gather 2" if "New request" in head else "say Should I save that one?\ndone"
     elif "liar" in head: reply = "say I saved it.\ndone"
     elif "stubborn" in head: reply = "press Bookmark near Post 1\nsay I saved it.\ndone"
@@ -124,6 +129,10 @@ fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
     println!("open, read seven screens, choose, go back and save: {whole:?}, two model replies");
 
     let ready = || Feed { open: true, ..Feed::default() };
+    // Words come first, and a scroll halfway does not end the request.
+    let (did, said, end, saved, ..) = run("wander down and save the second one", ready());
+    assert_eq!((did, end.as_str(), saved), (vec!["press Bookmark 2".to_owned()], "end Done", vec![2]));
+    assert!(said.starts_with("Having a look.") && said.ends_with("I saved it."), "{said}");
     // The button did nothing. No words about success, and it is not pressed again.
     let (did, said, end, ..) = run("find the stubborn one and save it", Feed { dead: true, ..ready() });
     assert_eq!((did.len(), said.as_str()), (1, ""), "{did:?}");
@@ -131,8 +140,9 @@ fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
     // Already saved: nothing is pressed, which would undo it.
     let (did, said, end, ..) = run("find the stubborn one and save it", Feed { saved: vec![1], ..ready() });
     assert_eq!((did.len(), said.as_str(), end.as_str()), (0, "I saved it.", "end Done"));
-    // A description is not a name. That is found out at once, not after a long wait.
+    // A description is not a name. It looks down the page for it, presses nothing, and goes back up.
     let (did, .., took) = run("read the vague one", ready());
-    assert!(did.is_empty() && took < Duration::from_millis(1500), "{did:?} {took:?}");
+    assert!(did.is_empty() && took < Duration::from_millis(4000), "{did:?} {took:?}");
+    assert_eq!(desk.0.lock().unwrap().top, 0, "left where they were reading");
     fs::remove_dir_all(home).unwrap();
 }

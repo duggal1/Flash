@@ -5,12 +5,20 @@ use super::*;
 const OWN_VOICE: Duration = Duration::from_millis(350);
 /// Answers buffer 250 ms at 24 kHz. Short task announcements start at 100 ms.
 const CUSHION_SAMPLES: usize = 6_000;
+/// Seconds without a new word that end a sentence when the room is not quiet. Words arrive every 320 ms.
+const SETTLED: f64 = 1.1;
+/// Going on within this long of a pause continues the same sentence.
+const BREATH: Duration = Duration::from_secs(5);
+/// Seconds of sound without a single word before it counts as the room.
+const WORDLESS: f64 = 2.5;
 
-/// While Flash talks, the microphone hears both voices. A closing "stop" quiets the speech only.
-fn heard_stop(text: &str) -> bool {
-    text.split_whitespace()
-        .last()
-        .is_some_and(|w| w.trim_matches(|c: char| !c.is_alphabetic()).eq_ignore_ascii_case("stop"))
+/// True when a word arrived that Flash is not saying itself, so the person is talking.
+fn another_voice(heard: &str, uttered: &str) -> bool {
+    let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let own = words(uttered);
+    let all = words(heard);
+    // Two words in an order of their own are theirs too. One shared word may be an echo.
+    all.iter().any(|w| !own.contains(w)) || all.len() >= 2 && !repeats_phrase(heard, uttered)
 }
 /// True when most of the words cannot be Flash's own, so somebody is talking over it.
 fn someone_else(heard: &str, uttered: &str) -> bool {
@@ -36,6 +44,35 @@ fn repeats_phrase(heard: &str, spoken: &str) -> bool {
     !phrase.is_empty() && tokens(spoken).windows(phrase.len()).any(|w| w == phrase)
 }
 
+/// Quiet between two tasks that both have something to say.
+const TURN: Duration = Duration::from_millis(250);
+
+/// One voice for every task. Whoever is speaking finishes, then the next one in line starts.
+#[derive(Default)]
+struct Floor {
+    line: VecDeque<Phrase>,
+    holder: Option<u64>,
+}
+impl Floor {
+    /// `sounding` is true while the last words are still heard. `None` when nobody can speak any more.
+    fn next(&mut self, rx: &Receiver<Phrase>, sounding: impl Fn() -> bool) -> Option<Phrase> {
+        loop {
+            self.line.extend(rx.try_iter());
+            if let Some(n) = self.line.iter().position(|p| Some(p.task) == self.holder) { return self.line.remove(n); }
+            if self.line.is_empty() {
+                self.line.push_back(rx.recv().ok()?);
+            } else if sounding() {
+                // More of the same answer may still arrive, and it goes first.
+                thread::sleep(Duration::from_millis(15));
+            } else {
+                let next = self.line.pop_front()?;
+                self.holder = Some(next.task);
+                return Some(next);
+            }
+        }
+    }
+}
+
 impl Runtime {
     /// Says `text` after whatever is already queued.
     pub fn speak(&self, task: u64, text: &str) {
@@ -45,6 +82,13 @@ impl Runtime {
         let words = speech::spoken(text);
         if words.is_empty() || !self.spoken.load(Ordering::Acquire) {
             return;
+        }
+        if !progress && task != 0 {
+            let mut told = self.told.lock().unwrap();
+            // Two tasks that end with the same sentence sound like one of them stuttering.
+            if told.iter().any(|t| t.0 != task && t.1 == words && t.2.elapsed() < Duration::from_secs(8)) { return; }
+            told.push_back((task, words.clone(), Instant::now()));
+            while told.len() > 6 { told.pop_front(); }
         }
         let epoch = self.epoch.load(Ordering::Acquire);
         if let Some(tx) = self.speaker.lock().unwrap().as_ref() {
@@ -108,7 +152,8 @@ impl Runtime {
         // previews, a cancelled stream, or another voice's rendition under the same key.
         let mut announcements: VecDeque<(usize, String, Vec<f32>)> = VecDeque::new();
         self.emit(0, "speak", json!({"ready":true}));
-        for phrase in rx {
+        let mut line = Floor::default();
+        while let Some(phrase) = line.next(&rx, || self.speaking(TURN)) {
             if phrase.progress && phrase.queued.elapsed() > Duration::from_millis(1200) { continue; }
             let valid = || self.epoch.load(Ordering::Acquire) == phrase.epoch
                 && !phrase.cancelled.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
@@ -302,7 +347,13 @@ impl Runtime {
             } else {
                 data
             };
-            let end = edge == Edge::End;
+            // A noisy room never goes quiet. A sentence also ends when its words have stopped, and
+            // a sound without any words is let go, so nobody ever waits for silence.
+            utterance.still += input.len();
+            let limit = if utterance.words.is_empty() { WORDLESS } else { SETTLED };
+            let settled = utterance.still as f64 / rate as f64 >= limit;
+            let end = edge == Edge::End || settled;
+            if settled { detector.settle(); }
             let flush = Instant::now();
             let text = ear.push(self, input, rate, end)?;
             ring.clear();
@@ -311,6 +362,10 @@ impl Runtime {
             }
             if !end {
                 if let Some(t) = text {
+                    if t != utterance.words {
+                        utterance.words.clone_from(&t);
+                        utterance.still = 0;
+                    }
                     self.partial(&t, &mut utterance, speaking);
                 }
                 continue;
@@ -318,42 +373,37 @@ impl Runtime {
             self.emit(0, "timing", json!({"asr_flush_ms":flush.elapsed().as_millis(),
                 "endpoint_queue_ms":flush.saturating_duration_since(frame.at).as_millis()}));
             self.finish(text, &mut utterance);
+            *self.partial_at.lock().unwrap() = None;
             utterance = Utterance::default();
         }
         Ok(())
     }
 
-    /// Words still arriving. A stop acts now, never after the sentence ends.
+    /// Words still arriving. The first one silences Flash, whatever it is.
     fn partial(self: &Arc<Self>, t: &str, utterance: &mut Utterance, speaking: bool) {
         utterance.heard |= !t.trim().is_empty();
         if utterance.echo && someone_else(t, &self.uttered.lock().unwrap()) {
             utterance.echo = false;
         }
         if utterance.stops != self.stops.load(Ordering::Acquire) { return; }
-        let busy = speaking || !self.jobs.lock().unwrap().is_empty();
-        // Said over Flash's own voice, the word arrives at the end of what Flash was saying.
-        let over = utterance.echo && heard_stop(t) && !repeats_phrase(t, &self.uttered.lock().unwrap());
-        if !utterance.acted && self.hearing() && busy && control::stop(t) {
-            utterance.acted = true;
-            self.stop(None);
-            self.emit(0, "notice", "Stopped");
-            // If the sentence goes on, as in "stop the music", the rest is a new request.
-            utterance.stops = self.stops.load(Ordering::Acquire);
-        }
-        if over && !utterance.barged && !utterance.acted {
-            self.hush();
-            utterance.barged = true;
-        }
         if utterance.echo || (utterance.processed && repeats_phrase(t, &self.uttered.lock().unwrap())) {
             return;
         }
-        // They are talking over Flash: let them. Two words rule out a cough or a breath.
-        if speaking && !utterance.barged && t.split_whitespace().count() >= 2 {
+        if utterance.heard && !self.dictating.load(Ordering::Acquire) {
+            *self.partial_at.lock().unwrap() = Some(Instant::now());
+        }
+        // They only paused. The part that was sent comes back, and runs once with the rest.
+        if !utterance.joined {
+            utterance.joined = true;
+            utterance.before = self.take_back(utterance.started);
+        }
+        // They are talking over Flash: it goes quiet at once and listens. Work goes on.
+        if speaking && !utterance.barged && another_voice(t, &self.uttered.lock().unwrap()) {
             utterance.barged = true;
-            self.hush();
+            self.interrupt();
         }
         // Planner sessions open while the rest of the sentence arrives. Nothing acts on a partial.
-        if utterance.prepared == 0 && utterance.heard && !utterance.acted && self.hearing() {
+        if utterance.prepared == 0 && utterance.heard && self.hearing() {
             // The live screen stream starts now too, so its first frame is here before the sentence ends.
             let host = self.host.clone();
             let app = Arc::downgrade(self);
@@ -364,7 +414,7 @@ impl Runtime {
                     let _ = host.native(json!({"cmd":"observe","busy":working}));
                 }
             });
-            utterance.prepared = if busy { self.workers } else { 2 };
+            utterance.prepared = 2;
             self.prepare(utterance.prepared);
         }
         // A long sentence may hold several tasks. Only its length counts here, never its words.
@@ -373,12 +423,34 @@ impl Runtime {
             utterance.prepared = room;
             self.prepare(room);
         }
-        self.emit(0, "partial", t);
+        self.emit(0, "partial", format!("{} {t}", utterance.before).trim());
+    }
+
+    /// The last request, if they went on talking before anything was done about it.
+    fn take_back(&self, started: Instant) -> String {
+        let live = self.live.lock().unwrap();
+        let mut last = self.last_said.lock().unwrap();
+        let Some(said) = last.as_ref() else { return String::new() };
+        // A room that never stops talking must not grow one endless request.
+        if said.words.split_whitespace().count() > 80 { return String::new(); }
+        if said.worked || started.saturating_duration_since(said.at) > BREATH || said.spoke.is_some_and(|at| at < started) { return String::new(); }
+        let words = last.take().unwrap().words;
+        if let Some(task) = live.iter().find(|t| t.asked(&words)) {
+            if let Some(flag) = self.jobs.lock().unwrap().get(&task.id()) { flag.store(true, Ordering::Release); }
+        }
+        drop((live, last));
+        self.wake_tasks();
+        words
     }
 
     /// The sentence ended. It runs, or the card says why it did not. Never silence.
     fn finish(self: &Arc<Self>, text: Option<String>, utterance: &mut Utterance) {
+        let before = std::mem::take(&mut utterance.before);
         let Some(t) = text.filter(|t| !t.trim().is_empty()) else {
+            if !before.is_empty() {
+                let _ = self.heard(&before, utterance.started, utterance.stops);
+                return;
+            }
             if utterance.heard {
                 self.emit(0, "missed", "Speech ended without a transcript.");
             }
@@ -394,23 +466,19 @@ impl Runtime {
         if utterance.echo && someone_else(&t, &self.uttered.lock().unwrap()) {
             utterance.echo = false;
         }
-        let stop = control::stop(&t);
         let leak = utterance.processed && repeats_phrase(&t, &self.uttered.lock().unwrap());
-        if (utterance.echo || leak) && !stop {
+        if utterance.echo || leak {
             self.emit(0, "partial", "");
             self.emit(0, "ignored", json!({"text": t, "why": "Flash's own voice"}));
             return;
         }
+        let t = format!("{before} {t}").trim().to_owned();
         self.emit(0, "transcript", &t);
-        if utterance.damaged && !stop {
+        if utterance.damaged {
             self.emit(0, "missed", "Incomplete command. Please repeat.");
             return;
         }
         if !self.hearing() {
-            return;
-        }
-        // A stop that already acted on a partial does not act twice.
-        if utterance.acted && stop {
             return;
         }
         if let Err(e) = self.heard(&t, utterance.started, utterance.stops) {
@@ -428,23 +496,43 @@ struct Utterance {
     echo: bool,
     /// Overlapped playback with voice processing enabled.
     processed: bool,
-    /// A partial "stop" already acted.
-    acted: bool,
     /// They talked over Flash, which went quiet.
     barged: bool,
     heard: bool,
     damaged: bool,
+    /// The words so far, and the samples since they last changed.
+    words: String,
+    still: usize,
+    /// What they said just before a short pause, taken back to run with this.
+    before: String,
+    joined: bool,
     /// How many tasks there are sessions for.
     prepared: usize,
 }
 impl Default for Utterance {
     fn default() -> Self {
-        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, acted: false, barged: false, heard: false, damaged: false, prepared: 0 }
+        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, before: String::new(), joined: false, prepared: 0 }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn one_task_finishes_talking_before_the_next_begins() {
+        let (tx, rx) = mpsc::channel();
+        let say = |task, words: &str| tx.send(Phrase { cancelled: None, queued: Instant::now(), progress: false, task, epoch: 0, words: words.into(), preview: None }).unwrap();
+        let (mut line, sounding) = (Floor::default(), std::cell::Cell::new(0));
+        say(1, "a1"); say(2, "b1"); say(1, "a2"); say(2, "b2");
+        let mut order = vec![];
+        for n in 0..5 {
+            // The last sentence of task 1 arrives while its first ones are still heard.
+            if n == 2 { sounding.set(3); }
+            let next = line.next(&rx, || { if sounding.get() == 2 { say(1, "a3"); } sounding.set(sounding.get() - 1); sounding.get() > 0 }).unwrap();
+            order.push(next.words);
+        }
+        assert_eq!(order, ["a1", "a2", "a3", "b1", "b2"]);
+    }
     #[test]
     #[ignore = "requires pinned Phonon and Nemotron models"]
     fn residual_playback_is_not_a_command() {
@@ -555,7 +643,6 @@ mod tests {
         assert!(misses.is_empty(), "{misses:?}");
     }
 
-    use super::*;
     #[test]
     fn barge_in_hushes_once_and_an_empty_final_is_visible() {
         struct Desk(mpsc::Sender<Value>);
@@ -571,8 +658,12 @@ mod tests {
         let home = std::env::temp_dir().join(format!("flash-barge-{}", std::process::id()));
         let app = Runtime::new(Arc::new(Desk(tx)), home);
         let mut utterance = Utterance::default();
-        app.partial("actually", &mut utterance, true);
+        // Its own words leaking back never silence it. The first word of theirs does, whatever it is.
+        app.uttered.lock().unwrap().push_str("The top post is new");
+        app.partial("the top", &mut utterance, true);
         assert!(!utterance.barged);
+        app.partial("actually", &mut utterance, true);
+        assert!(utterance.barged);
         app.partial("actually open", &mut utterance, true);
         app.partial("actually open Notes", &mut utterance, true);
         app.finish(None, &mut utterance);
@@ -581,17 +672,26 @@ mod tests {
         assert_eq!(events.iter().filter(|e| e["kind"] == "missed").count(), 1);
         assert!(!events.iter().any(|e| e["kind"] == "begin"));
 
+        // Three fragments with two long pauses preserve the whole request until it acts.
+        let mut words = String::from("could you");
+        for next in ["open", "Notes"] {
+            *app.last_said.lock().unwrap() = Some(LastSaid {
+                words: words.clone(), at: Instant::now() - Duration::from_secs(4), spoke: None, worked: false,
+            });
+            let first = app.take_back(Instant::now());
+            assert_eq!(first, words);
+            assert!(app.take_back(Instant::now()).is_empty());
+            words = format!("{first} {next}");
+        }
+        assert_eq!(words, "could you open Notes");
         app.mic.store(true, Ordering::Release);
-        // Stop while Flash speaks: voice and work end on the partial, before the sentence does.
+        // "Stop" is a word like any other: the voice ends on the partial, running work does not.
         let mut utterance = Utterance { stops: app.stops.load(Ordering::Acquire), ..Utterance::default() };
         let before = utterance.stops;
         app.partial("stop", &mut utterance, true);
-        assert_eq!(app.stops.load(Ordering::Acquire), before + 1);
-        // The same word arriving as the final transcript does not stop twice.
-        app.finish(Some("Stop.".into()), &mut utterance);
-        assert_eq!(app.stops.load(Ordering::Acquire), before + 1);
+        assert_eq!(app.stops.load(Ordering::Acquire), before);
         let events: Vec<_> = rx.try_iter().collect();
-        assert!(events.iter().any(|e| e["cmd"] == "silence") && events.iter().any(|e| e["cmd"] == "halt"));
+        assert!(events.iter().any(|e| e["cmd"] == "silence") && !events.iter().any(|e| e["cmd"] == "halt"));
         let utterance = Utterance::default();
         // A revised transcript after a stop must never run on the next task.
         app.stop(None);
@@ -619,8 +719,9 @@ mod tests {
         assert!(!someone_else("yes", own), "One word is never enough");
     }
     #[test]
-    fn a_closing_stop_quiets_speech() {
-        assert!(heard_stop("the top post is stop."));
-        assert!(!heard_stop("stop the music"));
+    fn the_first_word_of_theirs_counts_and_an_echo_never_does() {
+        let own = "I opened Chrome. The top post is about a new launch.";
+        for said in ["wait", "stop", "no", "hey", "open Chrome"] { assert!(another_voice(said, own), "{said}"); }
+        for echo in ["", "the", "The top post", "a new launch"] { assert!(!another_voice(echo, own), "{echo}"); }
     }
 }

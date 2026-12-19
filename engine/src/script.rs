@@ -33,7 +33,16 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("window", 4, 4, true),
     ("appearance", 0, 0, true),
     ("point", 2, 2, true),
-    ("sketch", 0, 0, true),
+    ("fill", 0, 0, true),
+    ("menu", 0, 0, true),
+    ("stuck", 0, 0, true),
+    ("split", 0, 0, true),
+    ("tabs", 0, 0, false),
+    ("shot", 0, 0, true),
+    ("film", 0, 0, true),
+    ("attach", 0, 0, true),
+    ("sound", 0, 0, true),
+    ("tab", 0, 0, true),
     ("run", 0, 0, true),
     ("change", 0, 0, true),
     ("say", 0, 0, true),
@@ -61,14 +70,11 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
 impl Step {
     /// `None` is prose. An error names a command that cannot run as written.
     pub fn parse(line: &str) -> Option<Result<Step, String>> {
-        let line = line.trim();
+        // A stray colon, dash or number in front never throws a command away: one did, and a comment was never posted.
+        let line = line.trim().trim_start_matches(|c: char| matches!(c, ':' | '-' | '*' | '>' | '`' | ' '));
+        let line = line.split_once(". ").filter(|(n, _)| !n.is_empty() && n.len() < 3 && n.bytes().all(|b| b.is_ascii_digit())).map_or(line, |(_, rest)| rest).trim();
         let (word, mut rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let word = word.trim_end_matches(':').to_ascii_lowercase();
-        if matches!(word.as_str(), "box" | "circle" | "arrow" | "text" | "ball" | "pen" | "blob" | "fill" | "brush" | "spray" | "glow" | "pet")
-            && rest.split_whitespace().filter(|s| s.parse::<f64>().is_ok_and(f64::is_finite)).count() >= 2
-        {
-            return Some(Ok(Step { verb: "sketch", at: vec![], text: line.into() }));
-        }
         // A line copied from the screen list, like button "Save" 700 134, means that control.
         if matches!(word.as_str(), "button" | "field" | "press" | "link" | "checkbox" | "menu" | "tab" | "option" | "toggle" | "row" | "item" | "cell") && rest.trim().starts_with('"') {
             let mut parts = rest.trim().rsplitn(3, ' ');
@@ -97,7 +103,7 @@ impl Step {
         if at.len() < least && most > 0 || !wants_text && !rest.is_empty() {
             return if most == 0 { None } else { Some(Err(format!("{line}: wrong numbers"))) };
         }
-        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents") {
+        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents" | "shot" | "attach") {
             return Some(Err(format!("{line}: nothing to {verb}")));
         }
         if verb == "code" && at.is_empty() { at.push(1.); }
@@ -151,9 +157,11 @@ mod tests {
         Step::parse(line).unwrap().unwrap()
     }
     #[test]
-    fn bare_drawing_lines_need_coordinates() {
-        assert_eq!(ok("circle 50 60 10 red").verb, "sketch");
-        assert!(Step::parse("text me tomorrow").is_none());
+    fn a_stray_mark_loses_nothing() {
+        assert_eq!(ok(": click 843 507").at, [843., 507.]);
+        assert_eq!((ok("- press Send").text.as_str(), ok("2. open Notes").text.as_str()), ("Send", "Notes"));
+        assert_eq!(ok("fill Add a comment | Love it! | Comment").verb, "fill");
+        assert!(Step::parse("text me tomorrow").is_none() && Step::parse(": The menu is open.").is_none());
     }
 
     #[test]
@@ -176,6 +184,7 @@ mod tests {
         assert_eq!((steer.at[0], steer.text.as_str()), (4., "the second video instead"));
         assert_eq!(ok("stop 2").at, [2.]);
         assert_eq!((ok("agents").verb, ok("agents Flash").text.as_str()), ("agents", "Flash"));
+        assert_eq!((ok("shot").verb, ok("shot 10 20 300 200").text.as_str(), ok("attach").verb), ("shot", "10 20 300 200", "attach"));
         let copied = ok("button \"Freeze 2 rows\" 700 134");
         assert_eq!((copied.verb, copied.at), ("click", vec![700., 134.]));
         assert_eq!((ok("press \"Save\"").verb, ok("press \"Save\"").text.as_str()), ("press", "Save"));

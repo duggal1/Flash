@@ -72,7 +72,7 @@ Setup then shows each privacy list it needs. Flash moves beside System Settings,
 | --- | --- |
 | [site](site) | Flash landing page. Run `npm run site` to preview, or `npm run site:build` to build into `site/dist`. |
 | [engine](engine) | Rust task loop, voice routing, planning and memory |
-| [native](native) | macOS controls, floating pill, drawing and audio |
+| [native](native) | macOS controls, floating pill and audio |
 | [speech-worker](speech-worker) | Local voice synthesis |
 | [src-tauri](src-tauri) | Desktop shell and Swift bridge |
 | [ui](ui) | React setup and settings |

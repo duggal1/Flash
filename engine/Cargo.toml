@@ -43,3 +43,7 @@ opt-level = 3
 [[example]]
 name = "cases"
 required-features = ["native"]
+
+[[example]]
+name = "web"
+required-features = ["native"]

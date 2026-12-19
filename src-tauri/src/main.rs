@@ -231,6 +231,7 @@ fn boot() -> Result<Value> {
             }
         }
         allow_capture();
+        let _ = call(json!({"cmd":"missing"}));
     }
     call(json!({"cmd":"permissions"}))
 }
@@ -282,6 +283,11 @@ async fn settings(
         .map_err(|e| e.to_string())?;
     heard
 }
+/// The flight recorder. Without a value it only says whether it is on.
+#[tauri::command]
+async fn recording(on: Option<bool>) -> Result<bool> {
+    state()?.recording(on)
+}
 fn allow_capture() {
     *CAPTURE.lock().unwrap() = true;
     BOOT.notify_all();
@@ -321,6 +327,11 @@ async fn setup_action(name: String) -> Result<Value> {
             Ok(Value::Null)
         }
         "history" => Ok(json!(state()?.recent_history()?)),
+        "recordings" => {
+            let folder = root().ok_or("No home folder")?.join("recordings");
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            call(json!({"cmd":"folder","path":folder}))
+        }
         "memory" => {
             let [facts, journal] = state()?.memory_files();
             std::process::Command::new("/usr/bin/open").arg("-t").args([facts, journal]).spawn().map_err(|e| e.to_string())?;
@@ -386,7 +397,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(tauri::generate_handler![recording, 
             boot,
             microphone,
             settings,
@@ -420,7 +431,10 @@ fn main() {
     desktop.run(|_, event| {
         match &event {
             tauri::RunEvent::ExitRequested { code, .. } => diagnostics::record(0, "exit_requested", &json!({"code":code})),
-            tauri::RunEvent::Exit => diagnostics::record(0, "exit", &Value::Null),
+            tauri::RunEvent::Exit => {
+                diagnostics::record(0, "exit", &Value::Null);
+                flash_engine::trace::stop();
+            }
             _ => {}
         }
         // Opening Flash again shows its window.

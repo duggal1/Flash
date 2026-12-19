@@ -76,6 +76,18 @@ import CoreGraphics
         let drained = monitor.frame(for: window, waitMS: 0)!
         precondition(drained.captured == newest && drained.sequence - next.sequence < 10)
         print("PASS 101 updates coalesced to", drained.sequence - next.sequence, "encoded frames")
+        // With nobody reading, changes cost no encoding. The next read still gets the newest one.
+        Thread.sleep(forTimeInterval: ScreenChanges.ahead + 0.1)
+        for _ in 0..<30 {
+            monitor.inject(pixels, at: ScreenChanges.now, window: window)
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let last = ScreenChanges.now
+        monitor.inject(pixels, at: last, window: window)
+        let asked = ScreenChanges.now
+        let woken = monitor.frame(for: window, waitMS: 1000)!
+        precondition(woken.captured == last && woken.sequence == drained.sequence + 1, "Encoded while idle")
+        print("PASS idle encodes nothing, first picture after ms", Int((ScreenChanges.now - asked) * 1000))
         monitor.watch(nil)
         precondition(monitor.frame(for: window, waitMS: 0) == nil)
         print("PASS window identity, deadline, action barrier, revision and shutdown")

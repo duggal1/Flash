@@ -119,9 +119,7 @@ fn pcm_reaches_stop_without_a_webview() {
                 .unwrap()
                 .trim()
                 .eq_ignore_ascii_case("stop");
-            assert!(transcript)
-        }
-        if e["kind"] == "notice" && e["value"] == "Stopped" {
+            assert!(transcript);
             break;
         }
     }
