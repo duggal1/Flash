@@ -33,7 +33,7 @@ fn moved(before: &Value, after: &Value) -> bool {
     slid >= 1 || new >= 3
 }
 
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
@@ -44,7 +44,7 @@ fn row(item: &str) -> Option<(&str, &str, i64, i64)> {
     let (kind, words) = rest.split_once(' ')?;
     Some((kind, words.trim_matches('"'), x.parse().ok()?, y.parse().ok()?))
 }
-fn rows(view: &Value) -> Vec<(&str, &str, i64, i64)> {
+pub(super) fn rows(view: &Value) -> Vec<(&str, &str, i64, i64)> {
     let mut rows: Vec<_> = view["items"].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(row).collect();
     rows.sort_by_key(|r| (r.3, r.2));
     rows
@@ -169,7 +169,7 @@ impl Runtime {
     }
 
     /// A window that is just being resized or is loading reads fine a moment later.
-    fn page(&self, id: u64, turn: &mut Turn) -> Result<Value> {
+    pub(super) fn page(&self, id: u64, turn: &mut Turn) -> Result<Value> {
         let started = Instant::now();
         loop {
             match self.page_once(id, turn) {
@@ -463,7 +463,6 @@ impl Runtime {
         let (field, words) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
         let button = parts.next().unwrap_or_default().trim_matches('"');
         if words.is_empty() { return Err("write fill FIELD | TEXT | BUTTON".into()); }
-        if turn.posted.iter().any(|p| p == words) { return Err("these exact words were already sent once, so nothing was typed. Look for them on the page, or finish".into()); }
         let step = |verb: &'static str, text: &str| Step { verb, at: vec![], text: text.into() };
         let typing = || self.host.native(json!({"cmd":"spot","at":[]})).is_ok_and(|s| matches!(s["role"].as_str(), Some("AXTextField" | "AXTextArea" | "AXSearchField" | "AXComboBox")));
         if !field.is_empty() && !field.eq_ignore_ascii_case("focused") {
@@ -543,8 +542,6 @@ impl Runtime {
                 && !rows(&now).iter().any(|r| r.0 == "field" && plain(r.1).contains(head.trim())) {
                 turn.proofs.push(Proof::Never);
                 turn.look = true;
-                // A new page is an answered search, which may be asked again elsewhere.
-                if now["title"] == before["title"] { turn.posted.push(words.to_owned()); }
                 return Ok("submitted once. Verify the result below. Do not resend".into());
             }
         }
@@ -962,7 +959,8 @@ static LAST: Mutex<String> = Mutex::new(String::new());
 
 /// A new file on the Desktop, named like macOS names its own.
 fn desktop(kind: &str, extension: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
+    // The same home the shell works in, which test runs point at a throwaway folder.
+    let home = std::env::var("FLASH_SHELL_HOME").or_else(|_| std::env::var("HOME")).unwrap_or_default();
     let now = std::process::Command::new("/bin/date").arg("+%Y-%m-%d at %H.%M.%S").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     format!("{home}/Desktop/{kind} {now}.{extension}")
 }

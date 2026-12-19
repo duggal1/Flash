@@ -903,10 +903,11 @@ impl Runtime {
                     else if (!turn.acted || turn.confirmed) && !turn.look && !turn.blocked { self.say_held(id, &words, &mut turn, &cancelled); }
                     else if turn.done { turn.ran.push(format!("not told them yet, because it was not seen: {words}")); }
                 }
-                // An answer written without `say` is still the answer, as long as no step came with it.
+                // An answer written without `say` is still the answer, as long as no step came with it
+                // and it was called finished. Bare words alone, like "I'll open the chat", are a plan.
                 let told = turn.done || turn.refused > refused;
                 let alone = turn.ran.is_empty() || turn.refused > refused && turn.ran.len() == 1;
-                if (looks == 1 || told) && alone && turn.said.is_empty() && !turn.prose.is_empty() && !turn.ignored {
+                if told && alone && turn.said.is_empty() && !turn.prose.is_empty() && !turn.ignored {
                     let answer = format!("say {}", turn.prose);
                     turn.ran.clear();
                     turn.look = false;
@@ -1357,6 +1358,20 @@ impl Runtime {
         };
         if !matches!(step.verb, "done" | "look" | "ignore" | "say") {
             self.emit(id, "status", status);
+        }
+        // Words this request typed that are no longer in any box were sent. They never go twice.
+        if step.verb == "type" && text.trim().chars().count() > 3 {
+            let words = text.trim();
+            if turn.posted.iter().any(|p| p == words) {
+                let head: String = plan::plain(words).chars().take(30).collect();
+                let view = self.page(id, turn)?;
+                if !plan::rows(&view).iter().any(|r| r.0 == "field" && plan::plain(r.1).contains(head.trim())) {
+                    turn.look = true;
+                    return Err("not typed: these exact words were typed before and are in no box now, so they were already sent. A sent comment or reply often shows further down the page. Never send it again: finish".into());
+                }
+            } else {
+                turn.posted.push(words.to_owned());
+            }
         }
         match step.verb {
             "done" => {

@@ -29,7 +29,8 @@ if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launc
     # A picture or a recording is a small file where it was asked for.
     if "screencapture" in low:
         for w in words:
-            if w.startswith(home) or w.startswith("/"):
+            if w.startswith(home):
+                os.makedirs(os.path.dirname(w), exist_ok=True)
                 if w.endswith((".png", ".mov", ".jpg")): open(w, "wb").write(b"picture" if w.endswith((".png", ".jpg")) else b"film")
     if "set the clipboard" in low and (m := re.search(r'POSIX file \\?"([^"\\]+)', cmd)):
         open(os.path.join(home, ".clipboard"), "w").write(m[1])
