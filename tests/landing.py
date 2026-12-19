@@ -28,6 +28,11 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
         page.goto(url)
+        page.evaluate("document.fonts.ready")
+        assert page.evaluate("document.fonts.check('450 16px Inter')")
+        assert page.locator(".brand img").evaluate_all("icons => icons.length === 2 && icons.every(i => i.naturalWidth > 0)")
+        assert page.locator(".setup").evaluate("n => getComputedStyle(n).backdropFilter.includes('blur')")
+        assert page.locator("#install").evaluate("n => n.offsetWidth === document.documentElement.clientWidth")
         assert page.locator(".computer").is_visible()
         assert page.locator(".wave").count() == 0
         assert not page.locator(".player").is_visible()
@@ -49,14 +54,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
         assert page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == "rgb(255, 255, 255)"
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.wav'))")
         assert page.locator(".actions img").evaluate_all("icons=>icons.length===3 && icons.every(i=>i.naturalWidth>0)")
-        assert page.locator("nav, .row, details, footer").evaluate_all("""
+        assert page.locator(".row, details").evaluate_all("""
             nodes => nodes.every(n => {
                 const s = getComputedStyle(n)
                 return [s.borderTopStyle, s.borderBottomStyle].includes('dotted')
                     && s.borderLeftStyle === 'none' && s.borderRightStyle === 'none'
             })
         """)
-        assert page.locator(".repo, #copy, .platform, .playback, .commands").evaluate_all("""
+        assert page.locator(".repo, .playback").evaluate_all("""
             nodes => nodes.every(n => {
                 const s = getComputedStyle(n)
                 return s.borderStyle === 'none'

@@ -142,7 +142,6 @@
 }
 .paper h2 {
   font: 650 2.85cqw/1.25 system-ui;
-  letter-spacing: -0.04em;
   margin: 2.5cqw 0 1.35cqw;
 }
 .paper ul {
@@ -225,7 +224,7 @@ li:not(:last-child):after {
   gap: 1.8cqw;
   padding: 0.85cqw 1.65cqw 0.85cqw 1.25cqw;
   border-radius: 1.15cqw;
-  font: 500 1.86cqw/1.2 Instrument;
+  font: 500 1.86cqw/1.2 Inter;
 }
 .command img {
   width: 3cqw;
@@ -286,8 +285,8 @@ video {
 #control h2 {
   margin: 12px auto 40px;
   text-align: center;
-  font-family: Instrument, sans-serif;
-  font-weight: 470;
+  font-family: Inter, sans-serif;
+  font-weight: 450;
 }
 .commands-nav {
   display: flex;
@@ -324,9 +323,8 @@ video {
 .feature > div:last-child { padding: clamp(24px, 3vw, 44px); }
 .feature h3 {
   font-size: clamp(23px, 2vw, 30px);
-  font-weight: 510;
+  font-weight: 450;
   line-height: 1.18;
-  letter-spacing: -.04em;
   margin: 0 0 10px;
 }
 .feature:target h3 { color: #ac1654; }
@@ -366,5 +364,5 @@ video {
     border-left: none;
     border-top: var(--divider);
   }
-  .commands-nav a { padding-inline: 12px; font-size: 15px; }
+  .commands-nav a { padding-inline: 10px; font-size: 15px; }
 }

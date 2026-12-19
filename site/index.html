@@ -7,7 +7,7 @@
   <meta name="description" content="Control your Mac by voice. Flash reads the screen, clicks controls and types in your apps.">
   <title>Flash — Control your Mac by voice</title>
   <link rel="icon" href="./flash.svg">
-  <link rel="preload" href="./instrument.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./flash.css">
   <link rel="stylesheet" href="./computer.css">
   <script type="module" src="./flash.js"></script>
@@ -16,12 +16,16 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <nav aria-label="Main">
-      <a class="brand" href="#top">Flash</a>
-      <a href="#examples" aria-label="Watch demo"><span class="wide">Watch demo</span><span class="narrow">Demo</span></a>
-      <a class="desktop" href="#control">How it works</a>
-      <a href="#faq">FAQ</a>
-      <a class="repo" href="https://github.com/duggal1/Flash">GitHub <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
-      <a class="install-link" href="#install">Get Flash</a>
+      <a class="brand" href="#top"><img src="./flash.svg" width="32" height="32" alt="">Flash</a>
+      <div class="links">
+        <a href="#examples" aria-label="Watch demo"><span class="wide">Watch demo</span><span class="narrow">Demo</span></a>
+        <a class="desktop" href="#control">How it works</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <div class="nav-actions">
+        <a class="repo" href="https://github.com/duggal1/Flash">GitHub <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+        <a class="install-link" href="#install">Get Flash</a>
+      </div>
     </nav>
   </header>
   <main id="main">
@@ -114,30 +118,32 @@
         <details><summary>Does it always ask before acting?</summary><p>No. Flash can run commands and send messages. It asks before detected purchases and permanent deletion, but its checks can miss actions. Supervise sensitive work.</p></details>
       </div>
     </section>
-    <section class="row" id="install">
-      <div>
-        <h2>Get Flash for Mac</h2>
-        <p>Build the preview from source on your Mac.</p>
-        <div class="actions platforms">
-          <a class="guide" href="https://github.com/duggal1/Flash#get-started">Setup guide <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
-          <button class="platform" aria-label="Windows availability" aria-pressed="false"><img src="./windows.svg" width="17" height="17" alt="Windows"></button>
-          <button class="platform" aria-label="Linux availability" aria-pressed="false"><img src="./linux.svg" width="21" height="21" alt="Linux"></button>
+    <section id="install" aria-labelledby="setup-title">
+      <div class="setup">
+        <div>
+          <h2 id="setup-title">Get Flash for Mac</h2>
+          <p>Build the open-source preview on your Mac.</p>
+          <div class="actions platforms">
+            <a class="guide" href="https://github.com/duggal1/Flash#get-started">Setup guide <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+            <button class="platform" aria-label="Windows availability" aria-pressed="false"><img src="./windows.svg" width="17" height="17" alt="Windows"></button>
+            <button class="platform" aria-label="Linux availability" aria-pressed="false"><img src="./linux.svg" width="21" height="21" alt="Linux"></button>
+          </div>
+          <p class="note" id="caption" role="status">Apple silicon · macOS 14.2+</p>
         </div>
-        <p class="note" id="caption" role="status">Open source · Apple silicon · macOS 14.2+</p>
-      </div>
-      <div>
-        <p>Install Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code or Codex.</p>
-        <div class="commands">
-          <pre><code>git clone https://github.com/duggal1/Flash.git
+        <div>
+          <p>Install Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code or Codex.</p>
+          <div class="commands">
+            <pre><code>git clone https://github.com/duggal1/Flash.git
 cd Flash
 bash scripts/mac.sh
 open Flash.app</code></pre>
-          <button class="pill" id="copy" aria-live="polite">Copy</button>
+            <button class="pill" id="copy" aria-live="polite">Copy</button>
+          </div>
+          <p class="note">First launch downloads about 807 MB of speech models. This development build isn’t notarized.</p>
         </div>
-        <p class="note">First launch downloads about 807 MB of speech models. This development build isn’t notarized.</p>
       </div>
     </section>
   </main>
-  <footer><a class="brand" href="#top">Flash</a><a href="https://github.com/duggal1/Flash/issues">Report an issue ↗</a></footer>
+  <footer><a class="brand" href="#top"><img src="./flash.svg" width="32" height="32" alt="">Flash</a><a href="https://github.com/duggal1/Flash/issues">Report an issue ↗</a></footer>
 </body>
 </html>
