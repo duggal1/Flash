@@ -11,7 +11,7 @@
   --lo: #c71f68;
   --shade: #481027;
   --muted: #626166;
-  --divider: 1px dotted #d8cdd1;
+  --divider: none;
   --neutral: #f3f3f3;
   --hover: #e9e9e9;
   color: var(--ink);
@@ -143,9 +143,6 @@ nav::before {
 }
 .floating nav::before {
   opacity: 1;
-  box-shadow:
-    inset 0 1px 1px #fffe,
-    inset 0 -1px 1px #59132d12;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .floating nav::before {
@@ -207,6 +204,11 @@ nav .repo:hover,
   width: 16px;
   height: 16px;
 }
+.intro, #install {
+  width: 100%;
+  max-width: none;
+  background-size: cover;
+}
 .intro {
   position: relative;
   isolation: isolate;
@@ -218,10 +220,10 @@ nav .repo:hover,
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 12% 0 0;
+  inset: 0;
   background:
     linear-gradient(#fff, #ffeff7aa 28%, #ffd4e866 60%, transparent 78%),
-    url('./coast.webp') center 66% / cover no-repeat;
+    url('./coast.webp') center 64% / cover no-repeat;
   mask-image: linear-gradient(transparent, black 54%, black 85%, transparent);
 }
 .sound {
@@ -236,19 +238,6 @@ nav .repo:hover,
   position: relative;
   border-radius: 15px;
   background: linear-gradient(175deg, #fffe 5%, #fff7fbd9 95%);
-  box-shadow:
-    inset 0 1px 0 #fff9,
-    0 3px 12px -5px #ce216b21;
-}
-.glass:before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 70% 7% -12%;
-  z-index: -1;
-  background: linear-gradient(102deg, #f437840a, #ed458e44 62%, #fe8aba14);
-  filter: blur(0.8em);
-  border-radius: inherit;
 }
 h1,
 h2 {
@@ -304,26 +293,25 @@ nav .install-link:hover {
 }
 #listen {
   margin-top: 38px;
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(26px) saturate(145%);
   padding: 12px 36px 12px 14px;
   text-align: left;
   gap: 14px;
   border-radius: 99px;
-  background: #ffffffd9;
+  background: linear-gradient(125deg, #ffffffbd, #fff8fb75 56%, #ffffff99);
   color: #981346;
-  box-shadow: 0 1px 2px #62173422, 0 9px 26px -8px #7f214b38, 0 0 0 1px #7413380d;
   transition: transform .2s ease;
 }
 #listen[hidden] { display: none; }
-#listen:hover { transform: translateY(-2px); }
+#listen:hover { background-color: #ffffff36; transform: translateY(-1px); }
 #listen:active { transform: scale(.98); }
 #listen strong, #listen small {
   display: block;
   line-height: 1.32;
 }
 #listen strong { font-weight: 450; }
-#listen small { color: #70646b; font-size: 14px; }
+#listen small { color: #61434e; font-size: 14px; }
 .signal {
   display: flex;
   align-items: center;
@@ -373,12 +361,9 @@ nav .install-link:hover {
   gap: clamp(32px, 5vw, 80px);
   padding: clamp(32px, 4vw, 64px);
   background: linear-gradient(135deg, #ffffffd4, #fff8fbb3);
-  border: 1px solid #ffffffdb;
   border-radius: 32px;
   -webkit-backdrop-filter: blur(24px) saturate(125%);
   backdrop-filter: blur(24px) saturate(125%);
-  box-shadow: inset 0 1px 2px #fff, inset 0 -1px 2px #ffffff90,
-    0 20px 64px -24px #76203f50;
 }
 .setup > div { min-width: 0; }
 .setup p { color: #55424a; font-size: 16px; }
@@ -386,7 +371,6 @@ nav .install-link:hover {
 .setup .guide { color: #981346; }
 .setup .platform, .setup #copy {
   background: #ffffffbf;
-  box-shadow: inset 0 1px 0 white, 0 1px 4px #4c1a2a18;
 }
 .setup .platform:hover, .setup #copy:hover { background: white; }
 .setup .platform[aria-pressed="true"] { background: #ffd2e5; }
@@ -558,7 +542,6 @@ details:first-child {
   gap: 16px;
   border-radius: 20px;
   background: #ffffff75;
-  box-shadow: inset 0 1px 4px #57203a0f, 0 1px 0 #fffe;
   flex-wrap: wrap;
 }
 pre {
