@@ -64,7 +64,11 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
                     && s.backgroundColor !== 'rgb(255, 255, 255)'
             })
         """)
-        assert page.locator("nav a").evaluate_all("links=>links.every(a=>a.scrollHeight<=44)")
+        assert page.locator("nav a:visible").evaluate_all("links=>links.every(a=>a.scrollHeight<=44)")
+        page.locator("#listen").click()
+        page.wait_for_selector("#listen.speaking")
+        page.locator("#listen").click()
+        page.wait_for_selector("#listen:not(.speaking)")
         for system in ("Windows", "Linux"):
             button = page.get_by_role("button", name=system + " availability")
             button.press("Enter")
@@ -85,8 +89,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
             page.wait_for_function("i=>!document.querySelectorAll('#control video')[i].paused", arg=index)
             control.press("Space")
             assert clip.evaluate("v=>v.paused")
-            if width >= 1024:
-                assert feature.evaluate("(n)=>n.querySelector('video').getBoundingClientRect().left < n.querySelector('h3').getBoundingClientRect().left") == (index != 1)
+            if width >= 1024 and index == 2:
+                assert feature.evaluate("(n)=>n.querySelector('video').getBoundingClientRect().left < n.querySelector('h3').getBoundingClientRect().left")
             else:
                 assert feature.evaluate("n=>n.querySelector('video').getBoundingClientRect().bottom <= n.querySelector('h3').getBoundingClientRect().top")
         page.get_by_text("Can Flash speak back?").click()
@@ -129,7 +133,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
         nav = page.locator("nav")
         assert nav.evaluate("n => getComputedStyle(n,'::before').opacity === '0'")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
-        assert page.locator("nav a").evaluate_all("""links=>links.every((a,i)=>{
+        assert page.locator("nav a:visible").evaluate_all("""links=>links.every((a,i)=>{
             const box=a.getBoundingClientRect()
             return box.width >= 44 && box.height >= 44 && box.right <= innerWidth && (!i || box.left >= links[i-1].getBoundingClientRect().right)
         })"""), width

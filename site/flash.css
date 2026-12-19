@@ -102,7 +102,7 @@ header {
 nav,
 footer,
 .row {
-  width: min(100% - 96px, 1040px);
+  width: min(100% - 96px, 1160px);
   margin: auto;
 }
 nav,
@@ -174,7 +174,7 @@ footer a {
 }
 .brand {
   margin-right: auto;
-  font: italic bold 31px/1 Georgia, serif;
+  font: bold 31px/1 Georgia, serif;
   letter-spacing: -0.06em;
 }
 nav a:hover,
@@ -206,7 +206,7 @@ nav .repo:hover,
 .intro {
   position: relative;
   isolation: isolate;
-  padding: clamp(44px, 4vw, 72px) 16px clamp(154px, 16vw, 246px);
+  padding: clamp(44px, 4vw, 76px) 16px clamp(130px, 12vw, 196px);
   text-align: center;
 }
 
@@ -214,12 +214,14 @@ nav .repo:hover,
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 10% 0 0;
+  inset: 17% 0 0;
   margin: auto;
-  max-width: 1460px;
-  background: url('./coast.webp') 68% 65% / cover no-repeat;
-  mask-image: linear-gradient(transparent, black 57%, black 82%, transparent),
-    linear-gradient(90deg, transparent, black 18% 82%, transparent);
+  max-width: 1300px;
+  background:
+    linear-gradient(#fff8fc 0%, #ffbadd 39%, #ffcae366 66%, transparent 78%),
+    url('./coast.webp') 68% 65% / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 39%, black 78%, transparent),
+    linear-gradient(90deg, transparent, black 23% 77%, transparent);
   mask-composite: intersect;
 }
 .sound {
@@ -256,24 +258,20 @@ h2 {
 }
 h1 {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(60px, 5.6vw, 86px);
-  letter-spacing: -.055em;
+  font-size: clamp(54px, 5vw, 76px);
+  letter-spacing: -.045em;
   line-height: .99;
-}
-em {
-  font-style: italic;
-  color: #ae2059;
 }
 p {
   color: var(--muted);
   max-width: 52ch;
 }
 .lead {
-  margin: 20px auto 0;
+  margin: 30px auto 0;
   font-size: clamp(18px, 1.6vw, 21px);
   letter-spacing: -0.027em;
   line-height: 1.43;
-  max-width: 460px;
+  max-width: 500px;
   color: #503741;
   text-wrap: balance;
 }
@@ -294,38 +292,85 @@ p {
   line-height: 1;
   background: white;
 }
-.ink {
-  position: relative;
-  padding: 0 22px;
-  min-height: 54px;
-  margin-right: 54px;
+nav .repo {
+  margin-left: auto;
+}
+nav .install-link {
+  margin-left: -22px;
+  padding: 0 19px;
+  background: #b81b60;
   color: white;
-  background: #301523;
-  box-shadow: inset 0 1px 2px #ffffff42, 0 5px 14px #56152a1c;
+  border-radius: 99px;
 }
-.ink span {
-  position: absolute;
-  left: 100%;
-  width: 54px;
-  height: 54px;
-  background: #ff85b1;
-  color: #39101f;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  box-shadow: inset 0 1px 2px #ffdfeb, inset 0 -2px 3px #a3134826;
-  transition: transform .25s ease;
+nav .install-link:hover {
+  color: white;
+  background: #96164c;
 }
-.ink:hover span, .ink:focus-visible span {
-  transform: translateX(4px) rotate(90deg);
+#listen {
+  margin-top: 38px;
+  padding: 12px 36px 12px 14px;
+  text-align: left;
+  gap: 14px;
+  border-radius: 99px;
+  background: white;
+  color: #ab154f;
+  box-shadow: 0 1px 2px #62173422, 0 9px 26px -8px #7f214b38, 0 0 0 1px #7413380d;
+  transition: transform .2s ease;
 }
-.ink img {
-  filter: invert(1);
+#listen[hidden] { display: none; }
+#listen:hover { transform: translateY(-2px); }
+#listen:active { transform: scale(.98); }
+#listen strong, #listen small {
+  display: block;
+  line-height: 1.32;
 }
-.intro .note {
+#listen strong { font-weight: 600; }
+#listen small { color: #70646b; font-size: 14px; }
+.signal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 49px;
+  height: 44px;
+}
+.signal i {
+  width: 3px;
+  height: var(--h);
+  background: #dc276d;
+  border-radius: 3px;
+  transition: transform .23s ease;
+}
+#listen-status { margin: auto; }
+.intro .actions { margin: 8px auto 0; }
+.mac {
+  min-height: 44px;
+  color: #50142c;
+  font-weight: 520;
+  font-size: 16px;
+}
+.mac span { transition: transform .2s ease; }
+.mac:hover span { transform: translateX(4px); }
+.label {
   margin: auto;
-  color: #563340;
-  font-weight: 500;
+  text-align: center;
+  color: #79646c;
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+#install {
+  position: relative;
+  isolation: isolate;
+}
+#install::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#fff 24%, #fff8fcdd 55%, #fff7), url('./coast.webp') center bottom / cover;
+  mask-image: radial-gradient(ellipse 65% 52% at 50% 58%, black 45%, transparent);
 }
 .platforms {
   justify-content: start;
@@ -353,10 +398,6 @@ p {
 .platform[aria-pressed='true'] img {
   opacity: 1;
 }
-.ink:hover {
-  background: #302b2e;
-}
-.ink:active,
 .player button:active {
   transform: scale(0.98);
 }
@@ -385,11 +426,6 @@ p {
   gap: 12px;
   padding-left: 24px;
   border-radius: 15px 0 0 15px;
-}
-#play img {
-  width: 36px;
-  height: 36px;
-  margin-right: auto;
 }
 #play span {
   min-width: 6em;
@@ -533,6 +569,8 @@ footer .brand {
   font-size: 21px;
 }
 @media (max-width: 830px) {
+  nav .desktop, nav .install-link { display: none; }
+  nav .repo { margin-left: 0; }
   nav,
   footer,
   .row {
@@ -572,16 +610,11 @@ footer .brand {
   }
   .intro {
     padding-top: 40px;
-    padding-bottom: 164px;
+    padding-bottom: 138px;
   }
   .intro::before {
-    background-position: 75% center;
-    mask-image: linear-gradient(transparent 8%, black 56%, black 85%, transparent);
-  }
-  .actions .ink {
-    min-height: 54px;
-    padding-inline: 19px;
-    gap: 8px;
+    background-position: 73% center;
+    mask-image: linear-gradient(transparent 8%, black 42%, black 83%, transparent);
   }
   .lead {
     max-width: 340px;
@@ -607,10 +640,6 @@ footer .brand {
   #play {
     gap: 5px;
     padding-left: 14px;
-  }
-  #play img {
-    width: 38px;
-    height: 38px;
   }
   #play span {
     min-width: 5.7em;

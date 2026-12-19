@@ -10,6 +10,9 @@ updateHeader()
 window.addEventListener('scroll', updateHeader, { passive: true })
 
 const play = select('#play')
+const listen = select('#listen')
+const status = select('#listen-status')
+listen.hidden = false
 const voices = select('#voices')
 const choices = select('#choices')
 const caption = select('#caption')
@@ -35,8 +38,20 @@ function selectPlatform(button) {
 }
 for (const button of platforms) button.onclick = () => selectPlatform(button)
 
+const bars = listen.querySelectorAll('i')
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+audio.ontimeupdate = () => {
+  bars.forEach((bar, i) => {
+    bar.style.transform = audio.paused || reducedMotion.matches ? '' :
+      'scaleY(' + (0.75 + 0.36 * Math.sin(audio.currentTime * 11 + i * 2)) + ')'
+  })
+}
+
 const speech = select('#speech')
 function update() {
+  listen.classList.toggle('speaking', !audio.paused)
+  listen.querySelector('strong').textContent = audio.paused ? 'Hear Flash' : 'Pause Flash'
+  listen.querySelector('small').textContent = audio.paused ? 'Play a voice sample' : voice + ' is speaking'
   play.classList.toggle('playing', !audio.paused)
   select('#play span').textContent = (audio.paused ? 'Hear ' : 'Pause ') + voice
   speech.textContent = audio.paused
@@ -47,18 +62,19 @@ play.closest('details').ontoggle = (event) => {
   if (!event.target.open) audio.pause()
 }
 async function start() {
+  status.textContent = ''
   try {
     await audio.play()
   } catch (error) {
     if (error.name !== 'AbortError') {
       update()
-      speech.textContent = 'Couldn’t play this sample. Try again.'
+      status.textContent = speech.textContent = 'Couldn’t play this sample. Try again.'
     }
   }
 }
 audio.onplaying = audio.onpause = audio.onended = update
 
-play.onclick = () => (audio.paused ? start() : audio.pause())
+listen.onclick = play.onclick = () => (audio.paused ? start() : audio.pause())
 
 function showChoices(open) {
   choices.hidden = !open
@@ -98,7 +114,6 @@ exclusive('#choices button', (button) => {
   if (resume) start()
 })
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const mainControl = select('.demo .playback')
 
 function attachDemo(video) {
