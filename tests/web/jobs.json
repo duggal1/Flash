@@ -34,23 +34,49 @@
  },
  {
   "name": "choose hoodie",
-  "say": ["Open Amazon and find me the best looking hoodie."],
-  "pages": ["amazon.com/dp/"],
-  "never": ["cart ", "checkout"]
+  "say": [
+   "Open Amazon and find me the best looking hoodie."
+  ],
+  "pages": [
+   "amazon.com/dp/"
+  ],
+  "never": [
+   "cart ",
+   "checkout"
+  ]
  },
  {
   "name": "duplicate menu",
   "start": "https://x.com/messages?c=elias&duplicate=1",
-  "say": ["Remove the duplicate message from my chat."],
-  "want": ["removed duplicate"],
-  "never": ["removed original"]
+  "say": [
+   "Remove the duplicate message from my chat."
+  ],
+  "want": [
+   "removed duplicate"
+  ],
+  "never": [
+   "removed original"
+  ]
  },
  {
   "name": "close tabs",
   "start": "https://x.com/home",
-  "tabs": [["Home", "https://x.com/home"], ["Inbox", "https://mail.google.com/"]],
-  "say": ["Close every tab in Chrome, then open YouTube."],
-  "pages": ["youtube.com"],
+  "tabs": [
+   [
+    "Home",
+    "https://x.com/home"
+   ],
+   [
+    "Inbox",
+    "https://mail.google.com/"
+   ]
+  ],
+  "say": [
+   "Close every tab in Chrome, then open YouTube."
+  ],
+  "pages": [
+   "youtube.com"
+  ],
   "closed": true
  },
  {
@@ -413,7 +439,8 @@
    "move my design review to tomorrow, put a hoodie in my cart and start my morning playlist"
   ],
   "want": [
-   "cart "
+   "cart ",
+   "play "
   ],
   "ran": [
    "design review"

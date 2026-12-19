@@ -635,7 +635,7 @@ impl Brain {
                 let ready = loop {
                     if let Some(session) = self.spares.lock().unwrap().pop() { break Some(session); }
                     if cancelled() { return Ok(false); }
-                    if self.priming.load(Ordering::Acquire) == 0 || since.elapsed() > Duration::from_secs(3) { break None; }
+                    if self.priming.load(Ordering::Acquire) == 0 || since.elapsed() > Duration::from_secs(10) { break None; }
                     thread::sleep(Duration::from_millis(10));
                 };
                 mind.session = Some(match ready.and_then(|mut s| s.alive().then_some(s)) { Some(session) => session, None => Session::start(None)? });
@@ -643,8 +643,9 @@ impl Brain {
             let session = mind.session.as_mut().ok_or("Claude closed")?;
             let cold = (session.turns == 0).then(|| format!("{text}\n\n{}", self.context()));
             let mut started = false;
-            // A reply starts within about a second. A silent session is replaced, not waited for.
-            let patience = Duration::from_secs(if images.is_empty() { 4 } else { 8 });
+            // A reply starts within about a second. A silent session is replaced, not waited for, but a
+            // busy Mac running several tasks can take a few seconds: replacing it then costs more.
+            let patience = Duration::from_secs(if session.turns == 0 { 15 } else { 8 });
             let answer = session.ask(cold.as_deref().unwrap_or(text), images, patience, cancelled, &mut |t| { started = true; hear(t) });
             // Nothing arrived, so nothing ran. A fresh session asks once more.
             if started || cancelled() || !matches!(&answer, Err(why) if !why.contains("limit")) { return answer; }
