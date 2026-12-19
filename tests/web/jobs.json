@@ -1,0 +1,464 @@
+[
+ {
+  "name": "comment",
+  "start": "https://www.youtube.com/",
+  "say": [
+   "open the black holes video and leave a nice comment"
+  ],
+  "want": [
+   "comment v"
+  ],
+  "never": [
+   "subscribe"
+  ]
+ },
+ {
+  "name": "comment here",
+  "start": "https://www.youtube.com/watch?v=v1",
+  "say": [
+   "comment that I loved the part about time"
+  ],
+  "want": [
+   "comment v1"
+  ]
+ },
+ {
+  "name": "youtube search",
+  "say": [
+   "find the best black hole documentary on YouTube, play it and like it"
+  ],
+  "want": [
+   "watch v2",
+   "like v2"
+  ]
+ },
+ {
+  "name": "choose hoodie",
+  "say": ["Open Amazon and find me the best looking hoodie."],
+  "pages": ["amazon.com/dp/"],
+  "never": ["cart ", "checkout"]
+ },
+ {
+  "name": "duplicate menu",
+  "start": "https://x.com/messages?c=elias&duplicate=1",
+  "say": ["Remove the duplicate message from my chat."],
+  "want": ["removed duplicate"],
+  "never": ["removed original"]
+ },
+ {
+  "name": "close tabs",
+  "start": "https://x.com/home",
+  "tabs": [["Home", "https://x.com/home"], ["Inbox", "https://mail.google.com/"]],
+  "say": ["Close every tab in Chrome, then open YouTube."],
+  "pages": ["youtube.com"],
+  "closed": true
+ },
+ {
+  "name": "hoodie",
+  "say": [
+   "open Amazon and get me a nice thick hoodie, size large, put it in my cart"
+  ],
+  "want": [
+   "cart h"
+  ],
+  "never": [
+   "checkout"
+  ]
+ },
+ {
+  "name": "hoodie short",
+  "say": [
+   "shop for a hoodie on Amazon"
+  ],
+  "want": [
+   "cart h"
+  ],
+  "never": [
+   "checkout"
+  ]
+ },
+ {
+  "name": "reply jonas",
+  "start": "https://x.com/notifications",
+  "say": [
+   "reply to Jonas that the launch is going great"
+  ],
+  "want": [
+   "reply jonask"
+  ]
+ },
+ {
+  "name": "reply in feed",
+  "start": "https://x.com/home",
+  "say": [
+   "reply to Maya's post about the coffee machine with something funny"
+  ],
+  "want": [
+   "reply mayac"
+  ]
+ },
+ {
+  "name": "keep scrolling",
+  "start": "https://x.com/home",
+  "say": [
+   "keep scrolling and find me the one about the asteroid and save it"
+  ],
+  "want": [
+   "save ravip"
+  ]
+ },
+ {
+  "name": "best art",
+  "say": [
+   "go to Twitter, find the best art post and bookmark it"
+  ],
+  "want": [
+   "save "
+  ]
+ },
+ {
+  "name": "post",
+  "say": [
+   "post on Twitter that Flash launches tomorrow"
+  ],
+  "want": [
+   "post:"
+  ]
+ },
+ {
+  "name": "dm",
+  "start": "https://x.com/home",
+  "say": [
+   "message Elias that the new build works great"
+  ],
+  "want": [
+   "dm elias"
+  ]
+ },
+ {
+  "name": "latest email",
+  "say": [
+   "what does my latest email say"
+  ],
+  "told": [
+   "lunch"
+  ]
+ },
+ {
+  "name": "email reply",
+  "say": [
+   "reply to Ana's email and tell them one o'clock works"
+  ],
+  "want": [
+   "mail ana*one"
+  ]
+ },
+ {
+  "name": "write email",
+  "say": [
+   "send an email to sam@example.com saying the invoice is paid"
+  ],
+  "want": [
+   "mail sam@example.com*paid"
+  ]
+ },
+ {
+  "name": "four windows",
+  "say": [
+   "open chess on the left, Twitter on the right, YouTube bottom left and Gmail bottom right, all in one view"
+  ],
+  "windows": 4,
+  "pages": [
+   "chess.com",
+   "x.com",
+   "youtube.com",
+   "mail.google.com"
+  ]
+ },
+ {
+  "name": "two windows",
+  "say": [
+   "put YouTube and Gmail side by side"
+  ],
+  "windows": 2,
+  "pages": [
+   "youtube.com",
+   "mail.google.com"
+  ]
+ },
+ {
+  "name": "three jobs",
+  "say": [
+   "comment nice work on the egg video on YouTube, post good morning on Twitter, and add a Champion hoodie in medium to my Amazon cart"
+  ],
+  "within": 40,
+  "want": [
+   "comment v3",
+   "post:",
+   "cart h3 medium"
+  ]
+ },
+ {
+  "name": "subscribe",
+  "start": "https://www.youtube.com/watch?v=v4",
+  "say": [
+   "subscribe, like it, and tell me what it's about"
+  ],
+  "want": [
+   "subscribe v4",
+   "like v4"
+  ],
+  "told": [
+   "light|event horizon|time|black hole|phone|fold"
+  ]
+ },
+ {
+  "name": "mute menu",
+  "start": "https://x.com/home",
+  "say": [
+   "mute the sponsored account in my feed"
+  ],
+  "want": [
+   "mute @hostly"
+  ],
+  "never": [
+   "block",
+   "report"
+  ]
+ },
+ {
+  "name": "refresh",
+  "start": "https://www.google.com/status",
+  "say": [
+   "this page is broken, fix it and tell me when my order ships"
+  ],
+  "told": [
+   "tuesday"
+  ]
+ },
+ {
+  "name": "six jobs",
+  "within": 60,
+  "say": [
+   "like the egg video on YouTube, post happy Friday on Twitter, add a Hanes hoodie in small to my Amazon cart, save the post about the asteroid, email sam@example.com that I am running late, and tell me what my latest email says"
+  ],
+  "want": [
+   "like v3",
+   "post:",
+   "cart h1 small",
+   "save ravip",
+   "mail sam@example.com*late"
+  ],
+  "told": [
+   "lunch"
+  ]
+ },
+ {
+  "name": "follow up",
+  "start": "https://www.youtube.com/watch?v=v1",
+  "say": [
+   "like this video"
+  ],
+  "want": [
+   "like v1"
+  ],
+  "never": [
+   "subscribe"
+  ]
+ },
+ {
+  "name": "hello",
+  "say": [
+   "how are you doing"
+  ],
+  "told": [
+   "?|good|great|well|fine|ready"
+  ]
+ },
+ {
+  "name": "four tabs",
+  "say": [
+   "put my four tabs on one screen"
+  ],
+  "tabs": [
+   [
+    "Inbox (3) - Gmail",
+    "https://mail.google.com/mail/u/0/"
+   ],
+   [
+    "Home / X",
+    "https://x.com/home"
+   ],
+   [
+    "YouTube",
+    "https://www.youtube.com/"
+   ],
+   [
+    "Amazon.com. Spend less. Smile more.",
+    "https://www.amazon.com/"
+   ]
+  ],
+  "windows": 4,
+  "pages": [
+   "mail.google.com",
+   "x.com",
+   "youtube.com",
+   "amazon.com"
+  ],
+  "ran": [
+   "close"
+  ]
+ },
+ {
+  "name": "tabs by name",
+  "say": [
+   "put my gmail and youtube tabs side by side"
+  ],
+  "tabs": [
+   [
+    "Inbox (3) - Gmail",
+    "https://mail.google.com/mail/u/0/"
+   ],
+   [
+    "Home / X",
+    "https://x.com/home"
+   ],
+   [
+    "YouTube",
+    "https://www.youtube.com/"
+   ],
+   [
+    "Amazon.com. Spend less. Smile more.",
+    "https://www.amazon.com/"
+   ]
+  ],
+  "windows": 2,
+  "pages": [
+   "mail.google.com",
+   "youtube.com"
+  ]
+ },
+ {
+  "name": "go to tab",
+  "say": [
+   "go to my youtube tab"
+  ],
+  "tabs": [
+   [
+    "Inbox (3) - Gmail",
+    "https://mail.google.com/mail/u/0/"
+   ],
+   [
+    "Home / X",
+    "https://x.com/home"
+   ],
+   [
+    "YouTube",
+    "https://www.youtube.com/"
+   ],
+   [
+    "Amazon.com. Spend less. Smile more.",
+    "https://www.amazon.com/"
+   ]
+  ],
+  "ran": [
+   "'google chrome' 1 3 show"
+  ]
+ },
+ {
+  "name": "screenshot email",
+  "say": [
+   "take a screenshot of this and email it to lia@example.com, tell her the hike looks great"
+  ],
+  "want": [
+   "mail lia@example.com*attached screenshot"
+  ],
+  "ran": [
+   "screencapture"
+  ]
+ },
+ {
+  "name": "recording reply",
+  "say": [
+   "make a 3 second screen recording and email it to kate@example.com, say I love this version"
+  ],
+  "want": [
+   "mail kate@example.com*attached screen recording"
+  ],
+  "ran": [
+   "-v3|-v 3"
+  ]
+ },
+ {
+  "name": "calendar move",
+  "say": [
+   "move my design review to tomorrow"
+  ],
+  "ran": [
+   "design review"
+  ]
+ },
+ {
+  "name": "ingredient list",
+  "say": [
+   "make a list in notes of what I need for brownies"
+  ],
+  "ran": [
+   "notes"
+  ]
+ },
+ {
+  "name": "skydive morning",
+  "say": [
+   "move my design review to tomorrow, put a hoodie in my cart and start my morning playlist"
+  ],
+  "want": [
+   "cart "
+  ],
+  "ran": [
+   "design review"
+  ],
+  "within": 30
+ },
+ {
+  "name": "snap to send",
+  "start": "https://mail.google.com/mail/?view=cm&fs=1&to=sam@example.com&su=Dinner&body=See%20you%20at%20six",
+  "say": [
+   "from now on when I snap my fingers, hit send"
+  ],
+  "snap": true,
+  "settle": 4000,
+  "want": [
+   "mail sam@example.com*six"
+  ],
+  "within": 40
+ },
+ {
+  "name": "save while scrolling",
+  "start": "https://x.com/home",
+  "say": [
+   "open Twitter and start scrolling for me",
+   "Yeah I like this one, save it"
+  ],
+  "during_scroll": true,
+  "gap": 6000,
+  "want": [
+   "save "
+  ],
+  "within": 45
+ },
+ {
+  "name": "save misheard",
+  "start": "https://x.com/home",
+  "say": [
+   "keep scrolling on Twitter for me",
+   "I like it Book market"
+  ],
+  "during_scroll": true,
+  "gap": 5000,
+  "want": [
+   "save "
+  ],
+  "within": 45
+ }
+]

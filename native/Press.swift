@@ -5,7 +5,7 @@ import ApplicationServices
 final class PressTargets {
     static let fields: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
     static let roles = fields.union(["AXButton", "AXLink", "AXCheckBox", "AXMenuButton",
-                                     "AXRadioButton", "AXPopUpButton", "AXMenuItem", "AXTab", "AXDisclosureTriangle"])
+                                     "AXRadioButton", "AXPopUpButton", "AXMenuItem", "AXTab", "AXDisclosureTriangle", "AXSwitch"])
 
     static func protected(_ e: AXUIElement) -> Bool {
         text(e, "AXSubrole") == "AXSecureTextField" || attr(e, "AXProtectedContent") as? Bool == true
@@ -31,7 +31,15 @@ final class PressTargets {
         saved.merge(targets) { _, new in new }
     }
 
-    func press(_ key: String, ready: (CGPoint) -> Bool) -> Object {
+    /// A control that opens a menu keeps its app busy until that menu closes, so it never answers.
+    /// That is a press that worked, not one that failed.
+    static func sent(_ e: AXUIElement) -> Bool {
+        AXUIElementSetMessagingTimeout(e, 0.6)
+        let answer = AXUIElementPerformAction(e, kAXPressAction as CFString)
+        return answer == .success || answer == .cannotComplete
+    }
+
+    func press(_ key: String, hover: (CGPoint) -> Void = { _ in }, ready: (CGPoint) -> Bool) -> Object {
         lock.lock()
         let target = saved.removeValue(forKey: key)
         lock.unlock()
@@ -41,20 +49,40 @@ final class PressTargets {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
         var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success else { return stale }
+        func under() -> Bool {
+            hit = nil
+            guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success else { return false }
+            var each = hit
+            for _ in 0..<5 { guard let e = each else { break }; if CFEqual(e, target.control) { return true }; each = element(e, "AXParent") }
+            return false
+        }
+        // Many pages show a row's buttons only while the pointer is on it.
+        if !under() { hover(p); usleep(150_000); guard under() else { return stale } }
         for _ in 0..<5 {
             guard let e = hit else { break }
             if CFEqual(e, target.control) {
+                // A menu item belongs to no window.
+                if target.role == "AXMenuItem", element(e, "AXWindow") == nil {
+                    guard bounds(e) == target.frame, text(e, "AXTitle") == target.name, attr(e, "AXEnabled") as? Bool != false, ready(p) else { return stale }
+                    guard Self.sent(e) else { return error("AXPress unconfirmed. Inspect the result before trying anything else.") }
+                    return ["note": "AXPress dispatched"]
+                }
                 guard let window = element(e, "AXWindow"), CFEqual(window, target.window),
                       bounds(e) == target.frame, text(e, "AXRole") == target.role,
                       label(e) == target.name, attr(e, "AXEnabled") as? Bool == true,
                       attr(e, "AXHidden") as? Bool != true, !Self.protected(e), ready(p) else { return stale }
                 if Self.fields.contains(target.role) {
-                    guard AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
-                          attr(e, "AXFocused") as? Bool == true else { return error("Field focus could not be verified.") }
-                    return ["note": "Field focused"]
+                    _ = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    let until = ProcessInfo.processInfo.systemUptime + 0.35
+                    repeat {
+                        if attr(e, "AXFocused") as? Bool == true || element(system, "AXFocusedUIElement").map({ CFEqual($0, e) }) == true {
+                            return ["note": "Field focused"]
+                        }
+                        usleep(12_000)
+                    } while ProcessInfo.processInfo.systemUptime < until
+                    return error("Field focus could not be verified.")
                 }
-                guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else {
+                guard Self.sent(e) else {
                     return error("AXPress unconfirmed. Inspect the result before trying anything else.")
                 }
                 return ["note": "AXPress dispatched"]

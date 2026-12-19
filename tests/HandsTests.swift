@@ -63,9 +63,17 @@ func flash_open() {}
         delays.sort()
         print("Halt to glide return (ms), median", delays[10], "p95", delays[18], "max", delays[19])
         let hands = Hands(eyes: eyes) { _, _, _ in preconditionFailure("Unexpected cursor") }
+        // While the person keeps using the mouse nothing is sent. Once they let go, the step goes on by itself.
+        hands.patience = 0.2
         hands.userInput()
         let blocked = hands.act("test", [], "") { preconditionFailure("User input must win before validation") }
         precondition((blocked as? Object)?["failure"] != nil)
+        hands.patience = 4
+        hands.userInput()
+        var went = false
+        let waited = ProcessInfo.processInfo.systemUptime
+        _ = hands.act("test", [], "") { went = true; return false }
+        precondition(went && (0.2...2).contains(ProcessInfo.processInfo.systemUptime - waited), "It waits for them, then goes on")
         hands.halt()
         let halted = hands.act("test", [], "") as? Object
         precondition(halted?["failure"] as? String == "stopped")

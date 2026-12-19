@@ -21,6 +21,10 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private var sequence: UInt64 = 0
     private var boundary = 0.0
     private var lastEncode = 0.0
+    /// Pictures are made ahead of time only while something reads them. Otherwise the newest
+    /// frame waits untouched and is encoded when asked for, so an idle Flash costs almost nothing.
+    static let ahead = 2.0
+    private var wantedUntil = 0.0
     static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
     func actionStarted() {
@@ -36,6 +40,8 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
         defer { lock.unlock() }
         let deadline = Date(timeIntervalSinceNow: Double(waitMS) / 1000)
         let token = generation
+        wantedUntil = Self.now + Self.ahead
+        scheduleLocked()
         while visual && expected.count == 2 && expected == window && token == generation && display != nil {
             if let latest, latest.usable(after: boundary, now: Self.now, revision: major, idleThrough: latest.captured == lastComplete ? idleThrough : 0),
                lastComplete - latest.captured <= 0.05 { return latest }
@@ -46,7 +52,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // Keep a single mailbox instead of queuing every video buffer behind JPEG compression.
     private func scheduleLocked() {
-        guard !scheduled, pending != nil else { return }
+        guard !scheduled, pending != nil, Self.now < wantedUntil else { return }
         scheduled = true
         let delay = latest == nil || latest?.major != major ? 0 : max(0, lastEncode + Self.frameInterval.seconds - Self.now)
         encoder.asyncAfter(deadline: .now() + delay) { [weak self] in self?.encodeLatest() }
@@ -106,6 +112,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func watch(_ id: CGDirectDisplayID?, window next: [Int] = [], visual requested: Bool = false) {
         lock.lock()
+        if requested { wantedUntil = Self.now + Self.ahead }
         if next != window {
             window = next
             boundary = Self.now

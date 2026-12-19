@@ -69,8 +69,6 @@ fn capture_before_decoders_preserves_first_command() {
         if e["kind"] == "transcript" {
             assert!(e["value"].as_str().unwrap().eq_ignore_ascii_case("stop"));
             transcript = true;
-        }
-        if e["value"] == "Stopped" {
             break;
         }
         assert!(start.elapsed() < Duration::from_secs(12));

@@ -50,7 +50,6 @@ fn main() {
             "../native/Picture.swift",
             "../native/Press.swift",
             "../native/Chrome.swift",
-            "../native/Sketch.swift",
             "../native/Bridge.swift",
             "../native/Audio.swift",
             "../native/Room.swift",

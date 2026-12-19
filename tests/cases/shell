@@ -9,6 +9,30 @@ low = cmd.lower()
 def volume(): return open(state).read() if os.path.exists(state) else "40,false"
 if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launchctl|pmset|networksetup|curl|wget|\bsay\b|\bgh\b|\bclaude\b|npm|\bkill\b|pbcopy|pbpaste|brew|system_profiler|caffeinate|\bssh\b|mdfind|lsof|\bat\b", low):
     level, muted = volume().split(",")
+    import shlex
+    try: words = shlex.split(cmd)
+    except ValueError: words = []
+    # Browser tabs (JavaScript for Automation): the job's tabs are in ~/.tabs.
+    if "Application(" in cmd and len(words) >= 5:
+        tabs = os.path.join(home, ".tabs")
+        rows = [l.split("\t") for l in open(tabs).read().splitlines()] if os.path.exists(tabs) else []
+        if len(words) > 5:
+            app, win, tab, how = words[5:9]
+            window_id, url = words[9:11]
+            hit = [r for r in rows if r[0] == app and r[2] == tab and r[4:] == [url, window_id]]
+            if not hit: print("Error: that tab is gone", file=sys.stderr); sys.exit(1)
+            if how == "close": open(tabs, "w").write("".join("\t".join(r) + "\n" for r in rows if r != hit[0]))
+            print("closed" if how == "close" else "shown"); sys.exit(0)
+        print("\n".join("\t".join(r) for r in rows)); sys.exit(0)
+    if "osascript" in low and re.search(r"close (every|all|\(?(tabs|windows))", low) and os.path.exists(os.path.join(home, ".tabs")):
+        open(os.path.join(home, ".tabs"), "w").close()
+    # A picture or a recording is a small file where it was asked for.
+    if "screencapture" in low:
+        for w in words:
+            if w.startswith(home) or w.startswith("/"):
+                if w.endswith((".png", ".mov", ".jpg")): open(w, "wb").write(b"picture" if w.endswith((".png", ".jpg")) else b"film")
+    if "set the clipboard" in low and (m := re.search(r'POSIX file \\?"([^"\\]+)', cmd)):
+        open(os.path.join(home, ".clipboard"), "w").write(m[1])
     if "set volume" in low:
         if m := re.search(r"volume (?:output volume )?(\d+)", low): level = m[1]
         elif m := re.search(r"\)\s*([+-])\s*(-?\d+)", low): level = str(max(0, min(100, int(level) + int(m[1] + m[2].lstrip("-")) * (-1 if m[2].startswith("-") else 1))))
@@ -16,7 +40,14 @@ if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launc
         open(state, "w").write(level + "," + muted)
     elif "output volume" in low: print(level + "," + muted if "output muted of" in low else level)
     elif "get dark mode" in low: print("true")
-    elif "calendar" in low and re.search(r"summary|events|properties", low): print("Design review 10:00-10:30 today\nLunch with Ana 12:30 today\nTeam sync 15:00-15:30 today\nDentist tomorrow 09:00-09:45")
+    elif "calendar" in low and re.search(r"summary|events|properties|start date", low):
+        # A pretend calendar that remembers what was moved, so a check after a change sees it.
+        cal = os.path.join(home, ".calendar")
+        events = open(cal).read().splitlines() if os.path.exists(cal) else ["Design review 10:00-10:30 today", "Lunch with Ana 12:30 today", "Team sync 15:00-15:30 today", "Dentist tomorrow 09:00-09:45"]
+        if re.search(r"set (the )?start date|set date|\+ *\(?1 \* days|\+ *days", low):
+            events = [e.replace(" today", " tomorrow") if e.split(" ")[0].lower() in low and e.rsplit(" ", 2)[0].lower() in low else e for e in events]
+            open(cal, "w").write("\n".join(events))
+        print("\n".join(events))
     elif "reminder" in low and "make" not in low: print("Call the bank\nRenew passport")
     elif "pbpaste" in low: print("Selected words on the clipboard")
     elif "mdfind" in low:

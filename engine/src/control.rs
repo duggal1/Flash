@@ -1,5 +1,5 @@
-//! The only words that never reach the model. Stop ends the voice and the work together, at once,
-//! even with no network. Everything else a person says is the model's to understand.
+//! Dictation types every word they say, so one word has to end it. Nothing else is matched here:
+//! outside dictation "stop" is a request like any other, and any word at all silences Flash.
 
 /// The whole utterance, never the start of a longer request.
 pub fn stop(text: &str) -> bool {

@@ -83,6 +83,14 @@ struct Frame {
     gap: bool,
 }
 
+/// Their newest request, and whether anything came of it yet.
+struct LastSaid {
+    words: String,
+    at: Instant,
+    spoke: Option<Instant>,
+    worked: bool,
+}
+
 pub struct Runtime {
     host: Arc<dyn Host>,
     root: PathBuf,
@@ -90,6 +98,8 @@ pub struct Runtime {
     serial: AtomicU64,
 
     inbox: Sender<Inbox>,
+    /// What each task said lately, so no other task says it again.
+    told: Mutex<VecDeque<(u64, String, Instant)>>,
     workers: usize,
     stops: AtomicU64,
     /// The requests being worked on now, oldest first.
@@ -101,6 +111,8 @@ pub struct Runtime {
     /// The task that used them last. Another one brings its own window back first.
     last_hands: AtomicU64,
     question: Mutex<Option<Question>>,
+    last_said: Mutex<Option<LastSaid>>,
+    partial_at: Mutex<Option<Instant>>,
     jobs: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     project: Mutex<Option<PathBuf>>,
     /// Held while the saved reminders are read and written.
@@ -136,11 +148,43 @@ pub struct Runtime {
     uttered: Mutex<String>,
     /// What the Mac itself is playing.
     room: room::Room,
+    /// Sounds that are not words (`sounds.rs`): the streaming ear, what it knows, and a sound being learned.
+    ear: Mutex<crate::sounds::Ear>,
+    sounds: Mutex<Vec<(String, crate::sounds::Code)>>,
+    learning: Mutex<Option<mpsc::Sender<crate::sounds::Code>>>,
 }
 
 impl Runtime {
+    fn recorder(root: &std::path::Path) -> Result<()> {
+        let name = std::process::Command::new("/bin/date").arg("+%Y-%m-%d %H.%M.%S").output().map_err(|e| e.to_string())?;
+        crate::trace::start(root.join("recordings").join(String::from_utf8_lossy(&name.stdout).trim()), brain::about())
+    }
+    /// The flight recorder, on or off from now on and at every launch. `None` only asks.
+    pub fn recording(&self, on: Option<bool>) -> Result<bool> {
+        let switch = self.root.join("recordings/on");
+        match on {
+            Some(true) if !crate::trace::on() => {
+                Self::recorder(&self.root)?;
+                std::fs::write(&switch, "").map_err(|e| e.to_string())?;
+            }
+            Some(false) => {
+                let _ = std::fs::remove_file(&switch);
+                crate::trace::stop();
+            }
+            _ => {}
+        }
+        Ok(crate::trace::on())
+    }
     pub fn new(host: Arc<dyn Host>, root: PathBuf) -> Arc<Self> {
+        let known_sounds = crate::sounds::load(&std::fs::read_to_string(root.join("sounds.txt")).unwrap_or_default());
         let (inbox, rx) = mpsc::channel();
+        let host: Arc<dyn Host> = Arc::new(crate::trace::Traced(host));
+        // Test runs name a folder. The app follows the person's own switch.
+        if let Some(folder) = std::env::var_os("FLASH_TRACE") {
+            if let Err(why) = crate::trace::start(folder.into(), brain::about()) { eprintln!("{why}"); }
+        } else if root.join("recordings/on").is_file() {
+            let _ = Self::recorder(&root);
+        }
         let app = Arc::new(Self {
             host,
             root,
@@ -149,6 +193,7 @@ impl Runtime {
             inbox,
             // CLI requests mostly wait for I/O. Leave room for simultaneous speech
             // even on machines reporting very few available cores.
+            told: Mutex::default(),
             workers: thread::available_parallelism().map_or(6, usize::from).max(6),
             stops: AtomicU64::new(0),
             changed: Condvar::new(),
@@ -157,6 +202,8 @@ impl Runtime {
             handed: Condvar::new(),
             last_hands: AtomicU64::new(0),
             question: Mutex::default(),
+            last_said: Mutex::default(),
+            partial_at: Mutex::default(),
             jobs: Mutex::default(),
             project: Mutex::default(),
             dates: Mutex::default(),
@@ -181,6 +228,9 @@ impl Runtime {
             playback: Mutex::default(),
             uttered: Mutex::default(),
             room: room::Room::default(),
+            ear: Mutex::default(),
+            sounds: Mutex::new(known_sounds),
+            learning: Mutex::default(),
         });
         let weak = Arc::downgrade(&app);
         thread::spawn(move || agent::work(weak, rx));
@@ -214,14 +264,13 @@ impl Runtime {
             return Ok(());
         }
         match () {
-            _ if control::stop(text) => {
-                self.stop(None);
-                self.emit(0, "notice", "Stopped");
-            }
+            // Everything they say is typed, so this is the only way out of dictation by voice.
+            _ if self.dictating.load(Ordering::Acquire) && control::stop(text) => self.dictate(false),
             _ if self.dictating.load(Ordering::Acquire) => {
                 self.host.native(json!({"cmd":"act","verb":"type","text":format!("{text} ")}))?;
             }
             _ => {
+                *self.last_said.lock().unwrap() = Some(LastSaid { words: text.into(), at: Instant::now(), spoke: None, worked: false });
                 let question = self.question.lock().unwrap().as_ref().filter(|q| q.asked < started).map(|q| q.grant);
                 self.inbox.send(Inbox::Request(Said { words: text.into(), stops, parent: None, queued: Instant::now(), question }))
                     .map_err(|_| "Task scheduler stopped".to_owned())?;
@@ -253,6 +302,13 @@ impl Runtime {
         }
         let _ = question.take().unwrap().reply.try_send(allow);
         Ok(())
+    }
+    /// They spoke over Flash. Its voice ends, and so does an answer that is only talk. Work goes on.
+    fn interrupt(&self) {
+        self.hush();
+        let talk: Vec<u64> = self.live.lock().unwrap().iter().filter(|t| t.talks()).map(|t| t.id()).collect();
+        for id in talk { self.cancel_group(id); }
+        self.wake_tasks();
     }
     /// Ends speech only.
     pub fn hush(&self) {
@@ -437,7 +493,9 @@ impl Runtime {
         }
         self.emit(0, "mic", self.hearing());
     }
-    pub fn audio(&self, x: &[f32], rate: i32) {
+    pub fn audio(self: &Arc<Self>, x: &[f32], rate: i32) {
+        if !x.is_empty() { crate::trace::sound(x, rate); }
+        if !x.is_empty() && self.hearing() { self.sounds_in(x, rate); }
         let generation = self.mic_gen.load(Ordering::Acquire);
         if x.is_empty() {
             // Attach the gap to the first subsequent frame, after the queued prefix.
@@ -470,6 +528,56 @@ impl Runtime {
                 self.gap.store(true, Ordering::Release);
             }
         }
+    }
+    /// A sharp sound from the microphone: the one being learned, or a learned one, which reaches the
+    /// planner as their words `(sound NAME)`. Never while Flash speaks or while they dictate.
+    fn sounds_in(self: &Arc<Self>, x: &[f32], rate: i32) {
+        let Ok(mut ear) = self.ear.try_lock() else { return };
+        let found = ear.hear(x, rate);
+        drop(ear);
+        if found.is_empty() || self.speaking(Duration::from_millis(150)) || self.dictating.load(Ordering::Acquire) { return; }
+        for code in found {
+            if let Some(tx) = self.learning.lock().unwrap().take() { let _ = tx.send(code); continue; }
+            let known = self.sounds.lock().unwrap();
+            let Some(name) = crate::sounds::which(&known, &code).map(str::to_owned) else {
+                if !known.is_empty() { self.emit(0, "sound", json!({"heard": code.hex()})); }
+                continue;
+            };
+            drop(known);
+            self.emit(0, "sound", json!({"name": name, "heard": code.hex()}));
+            let app = self.clone();
+            thread::spawn(move || { let _ = app.hear(&format!("(sound {name})")); });
+        }
+    }
+    /// Waits up to `wait` for the next sharp sound and keeps it as NAME. Its code is returned.
+    pub fn learn_sound(&self, name: &str, wait: Duration, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        let name = name.trim().trim_start_matches('(').trim_end_matches(')').trim();
+        if name.is_empty() || name.len() > 40 { return Err("a sound needs a short name".into()); }
+        let (tx, rx) = mpsc::channel();
+        *self.learning.lock().unwrap() = Some(tx);
+        let began = Instant::now();
+        let code = loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(code) => break code,
+                Err(_) if cancelled() || began.elapsed() > wait => {
+                    self.learning.lock().unwrap().take();
+                    return Err(format!("heard no sharp sound in {} s", wait.as_secs()));
+                }
+                Err(_) => {}
+            }
+        };
+        let mut known = self.sounds.lock().unwrap();
+        known.push((name.to_string(), code));
+        std::fs::write(self.root.join("sounds.txt"), crate::sounds::save(&known)).map_err(|e| e.to_string())?;
+        Ok(code.hex())
+    }
+    pub fn forget_sound(&self, name: &str) -> Result<String> {
+        let mut known = self.sounds.lock().unwrap();
+        let before = known.len();
+        known.retain(|(n, _)| n != name.trim());
+        if known.len() == before { return Err(format!("no sound is called {name}")); }
+        std::fs::write(self.root.join("sounds.txt"), crate::sounds::save(&known)).map_err(|e| e.to_string())?;
+        Ok(format!("forgot the sound {name}"))
     }
     pub fn start_voice(self: &Arc<Self>, role: String) {
         let app = self.clone();

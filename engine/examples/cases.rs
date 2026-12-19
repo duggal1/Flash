@@ -340,7 +340,6 @@ impl Host for Desk {
             "press" => { let (kind, name) = mac.keys.remove(c["key"].as_str().unwrap_or_default()).ok_or("Control expired")?; mac.press_kind(&kind, &name); json!({"note":""}) }
             "speed" if c["value"].is_null() => json!(100),
             "settings" | "speed" | "close" | "mic" | "silence" => { let what = format!("native {c}"); mac.did(what); json!(true) }
-            "sketch" => { mac.did(format!("sketch {text}")); json!(true) }
             "act" => {
                 let verb = c["verb"].as_str().unwrap().to_owned();
                 if !c["expected"].is_null() && c["expected"][1] != mac.window { return Err("The screen changed. Read again.".into()); }

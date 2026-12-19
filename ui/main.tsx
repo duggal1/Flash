@@ -129,6 +129,9 @@ function App() {
     native ? (read('flash.ready') ? null : stageOf(read('flash.step')) ?? 'hello') : preview.has('step') ? stages[Number(preview.get('step'))] ?? 'hello' : null)
   // Opened from Settings for one permission: back to Settings once it is on.
   const [guided, setGuided] = useState(false)
+  const [recording, setRecording] = useState(false)
+  useEffect(() => { invoke<boolean>('recording', { on: null }).then(setRecording, () => {}) }, [])
+  const record = (on: boolean) => invoke<boolean>('recording', { on }).then(setRecording, () => {})
   const [brain, setBrain] = useState<Brain | null>(native ? null : { ready: true })
   const [hearing, setHearing] = useState<Model>(preview.has('loading') ? { downloading: true, done: 43, total: 100 } : { ready: !native })
   const [speech, setSpeech] = useState<Model>(preview.has('loading') ? { downloading: true, done: 72, total: 100 } : { ready: !native })
@@ -166,6 +169,7 @@ function App() {
           else if (kind === 'echo') setEcho(!!value)
           else if (kind === 'voice_setting' && value && typeof value === 'object') {
             if ('autostart' in value && typeof value.autostart === 'boolean') set({ autostart: value.autostart })
+            if ('recording' in value && typeof value.recording === 'boolean') setRecording(value.recording)
             if ('macSound' in value && typeof value.macSound === 'boolean') set({ macSound: value.macSound })
             if ('theme' in value) set({ theme: theme(value.theme) })
             if ('mood' in value) set({ mood: mood(value.mood) })
@@ -449,6 +453,13 @@ function App() {
         </div>
       </div>
       {toggle('Hear the Mac', prefs.macSound, () => set({ macSound: !prefs.macSound }), 'Enable system audio for captions and playback detection.')}
+      {toggle('Record everything', recording, () => record(!recording), 'Voice, screen, every plan and failure, kept only on this Mac, for fixing Flash.')}
+      {recording && (
+        <div className="row">
+          <span className="label">Recordings</span>
+          <button className="btn" onClick={() => action('recordings')}>Open folder</button>
+        </div>
+      )}
       <p className={`state ${echo === false ? 'bad' : echo ? 'ok' : 'wait'}`} role="status">
         <i aria-hidden="true" />
         {echo === null ? 'Microphone starting' : echo ? 'Echo cancellation and noise suppression on' : 'Echo cancellation unavailable on this device'}
