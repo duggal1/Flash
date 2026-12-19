@@ -16,7 +16,7 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <nav aria-label="Main">
-      <a class="brand" href="#top"><img src="./flash.svg" alt="" width="34" height="34">Flash</a>
+      <a class="brand" href="#top">Flash</a>
       <a href="#examples" aria-label="Watch demo"><span class="wide">Watch demo</span><span class="narrow">Demo</span></a>
       <a href="#faq">FAQ</a>
       <a class="repo" href="https://github.com/duggal1/Flash">GitHub <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
@@ -24,16 +24,15 @@
   </header>
   <main id="main">
     <section class="intro" aria-labelledby="title">
-      <h1 id="title">Meet Flash</h1>
-      <p class="lead">Control your Mac by voice. Flash clicks, types and moves between apps while you watch.</p>
+      <h1 id="title">Control your Mac<br><em>by voice.</em></h1>
+      <p class="lead">Flash clicks, types and switches apps for you. Tell it what you want to do.</p>
       <div class="actions">
-        <a class="pill ink" href="#install"><img src="./apple.svg" width="19" height="19" alt="">Get Flash for Mac</a>
-        <button class="platform" aria-label="Windows availability" aria-pressed="false"><img src="./windows.svg" width="17" height="17" alt="Windows"></button>
-        <button class="platform" aria-label="Linux availability" aria-pressed="false"><img src="./linux.svg" width="21" height="21" alt="Linux"></button>
+        <a class="pill ink" href="#install"><img src="./apple.svg" width="19" height="19" alt="">Get Flash for Mac<span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a>
       </div>
-      <p class="note" id="caption" role="status">Open source · Apple silicon · macOS 14.2+</p>
+      <p class="note">Open source · Apple silicon · macOS 14.2+</p>
     </section>
     <section class="demo" id="examples" aria-label="Computer control example">
+      <p class="demo-title">“Add the meeting to my calendar and draft a reply.”</p>
       <div class="computer">
         <div class="screen">
           <video aria-label="Animated example of Flash reading a meeting request in Mail, adding a Calendar event, and preparing a Notes agenda and a reply draft in parallel." muted loop playsinline preload="metadata" src="./design-review.mp4"></video>
@@ -46,14 +45,14 @@
       </button>
     </section>
     <section id="control" aria-labelledby="how-title">
-      <h2 id="how-title"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 14v4M10 8v16M16 3v26M22 10v12M28 14v4" stroke-width="3.5"/></svg>How Flash works</h2>
+      <h2 id="how-title">How Flash works</h2>
       <div class="feature">
         <div class="clip">
           <video muted loop playsinline preload="none" aria-label="Flash numbers three folders and opens Coast, revealing three pictures." src="./finder.mp4"></video>
         </div>
         <div>
-          <h3 id="finder-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l15 7-7 2-2 7Z M14 15l5 5"/></svg>Pick a control</h3>
-          <p>Say “Show numbers” to label the controls on screen. Then say “Press two” to open the Coast folder without touching the mouse.</p>
+          <h3 id="finder-title">Open a folder</h3>
+          <p>Say “Show numbers” to label what’s on screen. Then say “Press two” to open the Coast folder.</p>
         </div>
       </div>
       <div class="feature reverse">
@@ -61,7 +60,7 @@
           <video muted loop playsinline preload="none" aria-label="Flash circles a sailboat in a photograph and draws an arrow pointing to it." src="./sketch.mp4"></video>
         </div>
         <div>
-          <h3 id="sketch-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17 16 5a2.8 2.8 0 0 1 4 4L8 21H3Z M14 7l4 4 M4 17l4 4"/></svg>Draw on screen</h3>
+          <h3 id="sketch-title">Draw on screen</h3>
           <p>Say “Circle the boat,” then “Add an arrow.” Flash draws over the photo without changing the original.</p>
         </div>
       </div>
@@ -70,7 +69,7 @@
           <video muted loop playsinline preload="none" aria-label="Flash transcribes a message to Maya about meeting at the marina." src="./dictation.mp4"></video>
         </div>
         <div>
-          <h3 id="dictation-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3"/></svg>Write by voice</h3>
+          <h3 id="dictation-title">Write by voice</h3>
           <p>In a message or document, say “Start dictation.” Speak your draft, then say “Stop dictation” to go back to giving commands.</p>
         </div>
       </div>
@@ -107,7 +106,12 @@
       <div>
         <h2>Get Flash for Mac</h2>
         <p>Build the open-source preview on an Apple silicon Mac with macOS 14.2 or later.</p>
-        <a class="guide" href="https://github.com/duggal1/Flash#get-started">Setup guide <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+        <div class="actions platforms">
+          <a class="guide" href="https://github.com/duggal1/Flash#get-started">Setup guide <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
+          <button class="platform" aria-label="Windows availability" aria-pressed="false"><img src="./windows.svg" width="17" height="17" alt="Windows"></button>
+          <button class="platform" aria-label="Linux availability" aria-pressed="false"><img src="./linux.svg" width="21" height="21" alt="Linux"></button>
+        </div>
+        <p class="note" id="caption" role="status">Available for Apple silicon Macs.</p>
       </div>
       <div>
         <p>Install Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code or Codex.</p>
@@ -118,10 +122,10 @@ bash scripts/mac.sh
 open Flash.app</code></pre>
           <button class="pill" id="copy" aria-live="polite">Copy</button>
         </div>
-        <p class="note">First launch downloads about 335 MB of speech models. This development build isn’t notarized.</p>
+        <p class="note">First launch downloads about 807 MB of speech models. This development build isn’t notarized.</p>
       </div>
     </section>
   </main>
-  <footer><a class="brand" href="#top"><img src="./flash.svg" width="28" height="28" alt="">Flash</a><a href="https://github.com/duggal1/Flash/issues">Report an issue ↗</a></footer>
+  <footer><a class="brand" href="#top">Flash</a><a href="https://github.com/duggal1/Flash/issues">Report an issue ↗</a></footer>
 </body>
 </html>

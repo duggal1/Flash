@@ -1,3 +1,9 @@
+.demo-title {
+  margin: 28px auto 32px;
+  font-size: clamp(18px, 1.6vw, 22px);
+  color: var(--ink);
+  text-wrap: balance;
+}
 .demo {
   text-align: center;
   padding: 0 18px 88px;
@@ -277,38 +283,25 @@ video {
   padding: 96px 0 112px;
   border-top: var(--divider);
 }
-#control h2,
-#control h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.42em;
-}
 #control h2 {
-  justify-content: center;
-}
-#control h2 svg {
-  height: 0.96em;
-  width: 0.96em;
-  stroke-width: 1.75;
-  color: var(--live);
+  text-align: center;
 }
 #control h3 {
   font-size: clamp(26px, 2.6vw, 34px);
-  font-weight: 470;
+  margin: 0;
+  font-weight: 500;
   line-height: 1.14;
   letter-spacing: -0.045em;
 }
-#control h3 svg {
-  width: 0.87em;
-  height: 0.87em;
-  color: var(--lo);
-}
+
 .feature {
   display: grid;
   grid-template-columns: 1.36fr 1fr;
   gap: 9%;
   align-items: center;
-  margin-top: 92px;
+  padding-top: 56px;
+  margin-top: 56px;
+  border-top: var(--divider);
 }
 .feature.reverse {
   grid-template-columns: 1fr 1.36fr;
@@ -358,7 +351,8 @@ video {
   .feature.reverse {
     grid-template-columns: 1fr;
     gap: 24px;
-    margin: 56px auto 0;
+    margin: 36px auto 0;
+    padding-top: 36px;
     max-width: 540px;
   }
   .feature.reverse .clip {
