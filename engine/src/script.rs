@@ -50,6 +50,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("attach", 0, 0, true),
     ("sound", 0, 0, true),
     ("tab", 0, 0, true),
+    ("pane", 0, 0, true),
     ("run", 0, 0, true),
     ("change", 0, 0, true),
     ("say", 0, 0, true),

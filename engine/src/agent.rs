@@ -22,6 +22,8 @@ mod tracking;
 mod plan;
 #[path = "chess.rs"]
 mod chess;
+#[path = "panes.rs"]
+mod panes;
 
 /// A request this long is stuck somewhere.
 const STEPS: usize = 300;
@@ -370,6 +372,10 @@ impl Runtime {
         } else {
             format!("\nOn screen:\n{}", items.join("\n"))
         };
+        // A terminal is one big field to the accessibility read: Rex says what runs in each pane.
+        if get(&read, "app") == "Rex" {
+            if let Some(found) = panes::panes(&title) { line += &panes::listing(&found); }
+        }
         if read["complete"] == false {
             line += "\nThe accessibility read was partial. More controls may exist: press finds them by name.";
         }
@@ -1509,7 +1515,7 @@ impl Runtime {
                 "point" => Some(Sure),
                 "quit" if note == "closed" => Some(Sure),
                 // These push their own proof, or only explain.
-                "press" | "button" | "field" | "click" | "gather" | "fill" | "split" | "tab" | "tabs" | "close" | "tap" | "grid" | "chess" | "sudoku" | "python" | "shot" | "film" | "attach" | "sound" | "flash" | "later" | "task" | "steer" | "stop" | "answer" | "code" | "confirm"
+                "press" | "button" | "field" | "click" | "gather" | "fill" | "split" | "tab" | "tabs" | "close" | "tap" | "grid" | "chess" | "pane" | "sudoku" | "python" | "shot" | "film" | "attach" | "sound" | "flash" | "later" | "task" | "steer" | "stop" | "answer" | "code" | "confirm"
                     | "handoff" | "hear" | "captions" | "agents" | "remember" | "forget" | "recall" => None,
                 _ => Some(Never),
             };
@@ -1655,6 +1661,7 @@ impl Runtime {
                 return self.taps(id, &fills, turn, cancelled).map(Some);
             }
             "chess" => return self.chess(id, text, turn, cancelled).map(Some),
+            "pane" => return self.pane(text, turn, cancelled).map(Some),
             "python" => {
                 let output = self.shell(&format!("python3 -c '{}'", text.replace('\'', "'\\''")), cancelled)?;
                 turn.look = true;
