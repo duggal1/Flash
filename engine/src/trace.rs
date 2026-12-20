@@ -1,7 +1,9 @@
 //! The flight recorder. One folder per session holds everything on one clock: what was heard, the
 //! exact message and pictures the planner got, its thinking and reply, every line it wrote with
-//! what became of it, every call to the Mac with its answer, what was spoken, both sounds and the
-//! screen. Off unless the person turns it on, and it never leaves this Mac. `scripts/trace.py` reads it.
+//! what became of it, every call to the Mac with its answer, when they fell silent and when Flash was
+//! heard, every sentence that was never said and why, every setting and button, the load on the Mac,
+//! the sounds and the screen. Off unless the person turns it on, and it never leaves this Mac.
+//! `scripts/trace.py` reads it.
 use crate::{runtime::Host, Result};
 use serde_json::{json, Value};
 use std::{
@@ -21,9 +23,17 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// Old sessions go when all of them together pass this. Recording stops when the disk is this full.
+/// All recordings together stay under this, and under whatever leaves the disk `SPARE` free, but
+/// never shrink below `LEAST`. Recording stops when the disk is down to `DISK_FLOOR`.
 const KEEP_BYTES: u64 = 2 << 30;
-const DISK_FLOOR_KB: u64 = 300_000;
+const SPARE: u64 = 1 << 30;
+const LEAST: u64 = 200 << 20;
+const DISK_FLOOR: u64 = 300 << 20;
+/// Quieter than this for longer than `HUSH` seconds is an empty room. Its place in time stays, its samples do not.
+const QUIET: f32 = 0.003;
+const HUSH: u64 = 2;
+/// How often the load on the Mac is written down.
+const LOAD: Duration = Duration::from_secs(5);
 
 static ON: AtomicBool = AtomicBool::new(false);
 static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -55,6 +65,10 @@ pub fn think(text: &str) { if on() { THOUGHT.with_borrow_mut(|t| t.push_str(text
 pub fn thought() -> String { THOUGHT.with_borrow_mut(std::mem::take) }
 
 pub fn note(kind: &str, body: Value) { note_as(AT.get().0, kind, body); }
+/// For the voice and hearing threads, which serve every task.
+pub fn note_for(task: u64, kind: &str, body: Value) { note_as(task, kind, body); }
+/// A moment on the recording's clock, in ms.
+pub fn clock(at: Instant) -> Option<u64> { tape().map(|t| at.saturating_duration_since(t.began).as_millis() as u64) }
 fn note_as(task: u64, kind: &str, mut body: Value) -> u64 {
     let Some(tape) = tape() else { return 0 };
     let n = COUNT.fetch_add(1, Ordering::AcqRel) + 1;
@@ -75,10 +89,13 @@ pub fn picture(data: &str) -> Option<String> {
     private(&tape.folder.join(&name)).ok()?.write_all(&crate::brain::decode(data)?).ok()?;
     Some(name)
 }
-pub fn sound(data: &[f32], rate: i32) {
+pub fn sound(data: &[f32], rate: i32) { hear(0, data, rate) }
+/// What the Mac itself plays, when they let Flash hear it.
+pub fn played(data: &[f32], rate: i32) { hear(2, data, rate) }
+fn hear(lane: usize, data: &[f32], rate: i32) {
     if let Some(tape) = tape() {
         let at = tape.began.elapsed().as_secs_f64() - data.len() as f64 / rate.max(1) as f64;
-        let _ = tape.send.send(Note::Sound { lane: 0, at, rate, data: data.to_vec() });
+        let _ = tape.send.send(Note::Sound { lane, at, rate, data: data.to_vec() });
     }
 }
 pub fn secret(task: u64) { if let Some(tape) = tape() { let _ = tape.send.send(Note::Private(task)); } }
@@ -87,11 +104,12 @@ pub fn errors() -> Option<File> { private(&folder()?.join("planner-errors.txt"))
 
 fn private(path: &Path) -> std::io::Result<File> { OpenOptions::new().create(true).append(true).mode(0o600).open(path) }
 
-fn room_left(at: &Path) -> bool {
-    let free = Command::new("/bin/df").arg("-k").arg(at).output().ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().nth(1).and_then(|l| l.split_whitespace().nth(3)?.parse::<u64>().ok()));
-    free.is_none_or(|kb| kb > DISK_FLOOR_KB)
+fn free(at: &Path) -> u64 {
+    Command::new("/bin/df").arg("-k").arg(at).output().ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().nth(1).and_then(|l| l.split_whitespace().nth(3)?.parse::<u64>().ok()))
+        .map_or(u64::MAX, |kb| kb.saturating_mul(1024))
 }
+fn room_left(at: &Path) -> bool { free(at) > DISK_FLOOR }
 fn size(folder: &Path) -> u64 {
     use std::os::unix::fs::MetadataExt;
     fs::read_dir(folder).into_iter().flatten().flatten().map(|e| match e.metadata() {
@@ -100,38 +118,103 @@ fn size(folder: &Path) -> u64 {
         _ => 0,
     }).sum()
 }
-/// The oldest sessions leave first. Only folders this recorder made are ever touched.
-fn prune(parent: &Path) {
+/// Frees space, oldest first: sounds and pictures of old sessions, then the early sound of this
+/// one, then whole old sessions. What happened outlives how it sounded. Only folders this recorder
+/// made are ever touched.
+fn prune(parent: &Path, now: &Path, lanes: &mut [Option<Wav>]) {
     let mut all: Vec<PathBuf> = fs::read_dir(parent).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join("events.jsonl").is_file()).collect();
     all.sort();
     let mut total: u64 = all.iter().map(|p| size(p)).sum();
-    for old in all.iter().take(all.len().saturating_sub(1)) {
-        if total <= KEEP_BYTES { break; }
+    let budget = KEEP_BYTES.min(total.saturating_add(free(parent)).saturating_sub(SPARE)).max(LEAST);
+    all.retain(|p| p != now);
+    for old in &all {
+        if total <= budget { return; }
+        let before = size(old);
+        for name in LANES { let _ = fs::remove_file(old.join(name)); }
+        let _ = fs::remove_dir_all(old.join("pictures"));
+        total = total.saturating_sub(before.saturating_sub(size(old)));
+    }
+    if total > budget {
+        let before = size(now);
+        lanes.iter_mut().flatten().for_each(Wav::forget);
+        total = total.saturating_sub(before.saturating_sub(size(now)));
+    }
+    for old in &all {
+        if total <= budget { return; }
         total = total.saturating_sub(size(old));
         let _ = fs::remove_dir_all(old);
     }
+}
+/// A crash inside Flash leaves its reason beside the events.
+fn catch_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let before = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |why| {
+            // The panicking thread may hold the tape.
+            if let Some(tape) = TAPE.try_lock().ok().and_then(|t| t.clone()) {
+                if let Ok(mut file) = private(&tape.folder.join("panic.txt")) {
+                    let _ = writeln!(file, "{} ms, thread {:?}: {why}\n{}\n", tape.began.elapsed().as_millis(), thread::current().name(), std::backtrace::Backtrace::force_capture());
+                }
+            }
+            before(why);
+        }));
+    });
+}
+/// What Flash and its helpers cost, and what else keeps the Mac busy.
+fn load() -> Option<Value> {
+    let run = |tool: &str, args: &[&str]| Some(String::from_utf8_lossy(&Command::new(tool).args(args).output().ok()?.stdout).into_owned());
+    let mut all: Vec<(u32, u32, f64, u64, String)> = run("/bin/ps", &["-Aceo", "pid=,ppid=,pcpu=,rss=,comm="])?.lines().filter_map(|l| {
+        let mut w = l.split_whitespace();
+        Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?, w.next()?.parse().ok()?, w.next()?.parse().ok()?, w.collect::<Vec<_>>().join(" ")))
+    }).collect();
+    let mut family = HashSet::from([std::process::id()]);
+    while all.iter().any(|p| family.contains(&p.1) && family.insert(p.0)) {}
+    all.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let line = |p: &(u32, u32, f64, u64, String)| json!({"name":p.4,"pid":p.0,"cpu":p.2,"mb":p.3 / 1024});
+    let (own, rest): (Vec<_>, Vec<_>) = all.iter().filter(|p| p.4 != "ps").partition(|p| family.contains(&p.0));
+    let system = run("/usr/sbin/sysctl", &["-n", "vm.loadavg", "kern.memorystatus_vm_pressure_level", "vm.swapusage"])?;
+    let mut system = system.lines().map(str::trim);
+    Some(json!({"cpu":own.iter().map(|p| p.2).sum::<f64>().round(),"mb":own.iter().map(|p| p.3 / 1024).sum::<u64>(),"mac_cpu":all.iter().map(|p| p.2).sum::<f64>().round(),
+        "flash":own.into_iter().map(line).collect::<Vec<_>>(),"busiest":rest.into_iter().take(3).map(line).collect::<Vec<_>>(),
+        "average":system.next(),"memory_pressure":system.next(),"swap":system.next()}))
 }
 
 /// Record only pictures already requested by the planner.
 pub fn start(folder: PathBuf, about: Value) -> Result<()> {
     stop();
-    if let Some(parent) = folder.parent() { prune(parent); }
+    catch_panics();
+    if let Some(parent) = folder.parent() { prune(parent, &folder, &mut []); }
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder.join("pictures")).map_err(|e| e.to_string())?;
     if !room_left(&folder) { return Err("The disk is almost full, so nothing is recorded.".into()); }
     let events = private(&folder.join("events.jsonl")).map_err(|e| e.to_string())?;
     let (send, notes) = mpsc::channel();
     let here = folder.clone();
     thread::spawn(move || write(here, events, notes));
+    let here = folder.clone();
+    thread::spawn(move || loop {
+        let since = Instant::now();
+        while since.elapsed() < LOAD {
+            thread::sleep(Duration::from_millis(250));
+            if self::folder().as_ref() != Some(&here) { return; }
+        }
+        if let Some(load) = load() { note_as(0, "load", load); }
+    });
     COUNT.store(0, Ordering::Release);
     *TAPE.lock().unwrap() = Some(Tape { folder: folder.clone(), began: Instant::now(), send });
     ON.store(true, Ordering::Release);
     let mut about = about;
     about["started"] = json!(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64);
     about["version"] = json!(env!("CARGO_PKG_VERSION"));
+    // Two builds share a version while Flash is being made. This tells them apart.
+    about["built"] = json!(std::env::current_exe().and_then(fs::metadata).and_then(|m| m.modified()).ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|t| t.as_millis() as u64));
     note_as(0, "session", about);
     Ok(())
 }
 pub fn stop() {
+    // A recording without this line ended in a crash, or is still running.
+    note_as(0, "closed", json!({}));
     ON.store(false, Ordering::Release);
     let Some(tape) = TAPE.lock().unwrap().take() else { return };
     let (done, wait) = mpsc::channel();
@@ -139,17 +222,19 @@ pub fn stop() {
     let _ = wait.recv_timeout(Duration::from_secs(3));
 }
 
-/// Mono 16 bit WAV whose second 0 is the start of the session. Gaps take no disk space.
-struct Wav { file: File, rate: i32, next: u64, end: u64, headed: Instant }
+const LANES: [&str; 3] = ["person.wav", "flash.wav", "mac.wav"];
+/// Mono 16 bit WAV whose second 0 is the start of the session. Gaps and an empty room take no disk space.
+struct Wav { file: File, rate: i32, next: u64, end: u64, headed: Instant, quiet: u64, kept: u64 }
 impl Wav {
     fn open(path: &Path, rate: i32) -> Option<Self> {
         let file = OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(path).ok()?;
-        let mut wav = Self { file, rate, next: 0, end: 0, headed: Instant::now() };
+        let mut wav = Self { file, rate, next: 0, end: 0, headed: Instant::now(), quiet: 0, kept: 4096 };
         wav.head();
         Some(wav)
     }
     fn head(&mut self) {
-        let (bytes, rate) = ((self.end * 2) as u32, self.rate as u32);
+        // Past 4 GB of time the header says as much as it can. The sound itself goes on.
+        let (bytes, rate) = ((self.end * 2).min(u32::MAX as u64 - 37) as u32, self.rate as u32);
         let mut h = b"RIFF".to_vec();
         h.extend((36 + bytes).to_le_bytes());
         h.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
@@ -165,6 +250,8 @@ impl Wav {
         // Blocks arrive a little early or late. Only a real gap moves them.
         if place.abs_diff(self.next) > self.rate as u64 / 4 { self.next = place; }
         let count = (data.len() as i64 * self.rate as i64 / rate.max(1) as i64) as usize;
+        self.quiet = if data.iter().any(|s| s.abs() > QUIET) { 0 } else { self.quiet + count as u64 };
+        if self.quiet > HUSH * self.rate as u64 { self.next += count as u64; return; }
         let bytes: Vec<u8> = (0..count).flat_map(|i| {
             let x = data[(i * data.len() / count.max(1)).min(data.len() - 1)];
             ((x.clamp(-1., 1.) * 32767.) as i16).to_le_bytes()
@@ -173,6 +260,17 @@ impl Wav {
         self.next += count as u64;
         self.end = self.end.max(self.next);
         if self.headed.elapsed() > Duration::from_secs(2) { self.head(); }
+    }
+    /// Gives the older half of the sound back to the disk. Every later moment stays where it was.
+    fn forget(&mut self) {
+        #[repr(C)]
+        struct Hole { flags: u32, reserved: u32, offset: i64, length: i64 }
+        extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
+        const F_PUNCHHOLE: i32 = 99;
+        let length = (self.end * 2).saturating_sub(self.kept) / 2 / 4096 * 4096;
+        if length == 0 { return; }
+        let hole = Hole { flags: 0, reserved: 0, offset: self.kept as i64, length: length as i64 };
+        if unsafe { fcntl(std::os::fd::AsRawFd::as_raw_fd(&self.file), F_PUNCHHOLE, &hole) } == 0 { self.kept += length; }
     }
     fn cut(&mut self, at: f64) {
         let place = (at.max(0.) * self.rate as f64) as u64;
@@ -185,14 +283,17 @@ impl Wav {
 }
 
 fn write(folder: PathBuf, events: File, notes: Receiver<Note>) {
-    let mut checked = Instant::now();
+    let (mut checked, mut flushed) = (Instant::now(), Instant::now());
     let mut out = BufWriter::new(events);
-    let mut lanes: [Option<Wav>; 2] = [None, None];
+    let mut lanes: [Option<Wav>; 3] = [None, None, None];
     let (mut begun, mut hidden) = (HashMap::<u64, u64>::new(), HashSet::<u64>::new());
     loop {
         if checked.elapsed() >= Duration::from_secs(30) {
             checked = Instant::now();
+            if let Some(parent) = folder.parent() { prune(parent, &folder, &mut lanes); }
             if !room_left(&folder) {
+                let _ = writeln!(out, "{}", json!({"kind":"recorder","task":0,"why":"The disk is almost full, so recording stopped."}));
+                let _ = out.flush();
                 let mut active = TAPE.lock().unwrap();
                 if active.as_ref().is_some_and(|t| t.folder == folder) {
                     ON.store(false, Ordering::Release);
@@ -202,6 +303,8 @@ fn write(folder: PathBuf, events: File, notes: Receiver<Note>) {
                 return;
             }
         }
+        // Sound never stops arriving, so the clock decides when events reach the disk, not a pause.
+        if flushed.elapsed() >= Duration::from_millis(300) { flushed = Instant::now(); let _ = out.flush(); }
         match notes.recv_timeout(Duration::from_millis(300)) {
             Ok(Note::Line(mut v)) => {
                 let task = v["task"].as_u64().unwrap_or(0);
@@ -210,7 +313,7 @@ fn write(folder: PathBuf, events: File, notes: Receiver<Note>) {
                 let _ = writeln!(out, "{v}");
             }
             Ok(Note::Sound { lane, at, rate, data }) if !data.is_empty() => {
-                if lanes[lane].is_none() { lanes[lane] = Wav::open(&folder.join(["person.wav", "flash.wav"][lane]), rate); }
+                if lanes[lane].is_none() { lanes[lane] = Wav::open(&folder.join(LANES[lane]), rate); }
                 if let Some(wav) = &mut lanes[lane] { wav.put(at, rate, &data); }
             }
             Ok(Note::Sound { .. }) => {}
@@ -222,7 +325,7 @@ fn write(folder: PathBuf, events: File, notes: Receiver<Note>) {
                 let from = begun.get(&task).copied().unwrap_or(0).saturating_sub(10_000);
                 let path = folder.join("events.jsonl");
                 let kept: String = fs::read_to_string(&path).unwrap_or_default().lines().filter_map(|l| serde_json::from_str::<Value>(l).ok())
-                    .map(|v| if v["ms"].as_u64() >= Some(from) && (v["task"] == task || v["task"] == 0) { veil(&folder, &v) } else { v })
+                    .map(|v| if v["ms"].as_u64() >= Some(from) && (v["task"] == task || v["task"] == 0 && v["kind"] != "session" && v["kind"] != "load") { veil(&folder, &v) } else { v })
                     .map(|v| format!("{v}\n")).collect();
                 if fs::write(&path, kept).is_err() { let _ = fs::remove_file(&path); }
                 for wav in lanes.iter_mut().flatten() { wav.wipe(from as f64 / 1000.); }
@@ -233,7 +336,7 @@ fn write(folder: PathBuf, events: File, notes: Receiver<Note>) {
                 let _ = done.send(());
                 return;
             }
-            Err(RecvTimeoutError::Timeout) => { let _ = out.flush(); }
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => { let _ = out.flush(); return; }
         }
     }
@@ -323,9 +426,34 @@ mod tests {
             assert_eq!((&wav[..4], u32::from_le_bytes(wav[24..28].try_into().unwrap())), (&b"RIFF"[..], rate));
             assert_eq!(wav.len() - 44, u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize);
         }
+        assert!(of("closed").len() == 1 && of("session")[0]["built"].as_u64() > Some(0));
         // Off means nothing is written.
         host.emit(json!({"id":3,"kind":"begin","value":{}}));
         assert_eq!(fs::read_to_string(folder.join("events.jsonl")).unwrap(), text);
         fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn an_empty_room_costs_nothing_and_old_sound_goes_first() {
+        use std::os::unix::fs::MetadataExt;
+        let path = std::env::temp_dir().join(format!("flash-quiet-{}.wav", std::process::id()));
+        let mut wav = Wav::open(&path, 48_000).unwrap();
+        let (voice, room) = (vec![0.5; 4800], vec![0.001; 4800]);
+        let mut at = 0.;
+        let mut play = |wav: &mut Wav, block: &[f32], seconds: usize| for _ in 0..seconds * 10 { wav.put(at, 48_000, block); at += 0.1; };
+        play(&mut wav, &voice, 10);
+        play(&mut wav, &room, 600);
+        play(&mut wav, &voice, 10);
+        wav.head();
+        let blocks = |p: &Path| fs::metadata(p).unwrap().blocks() * 512;
+        let sound = File::open(&path).unwrap();
+        let sample = |second: u64| { let mut b = [0; 2]; sound.read_exact_at(&mut b, 44 + second * 96_000).map(|_| i16::from_le_bytes(b)).unwrap_or(-1) };
+        let full = blocks(&path);
+        assert!(full < 4_000_000, "ten empty minutes took {full} bytes");
+        // What was said after them is still at its own second.
+        assert!(sample(5) > 16_000 && sample(300) == 0 && sample(615) > 16_000);
+        wav.forget();
+        assert!(wav.kept > 4096);
+        assert!(sample(5) == 0 && sample(615) > 16_000 && blocks(&path) < full);
+        fs::remove_file(path).unwrap();
     }
 }

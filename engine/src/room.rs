@@ -58,6 +58,7 @@ impl Runtime {
         if !self.mac_sound.load(Ordering::Acquire) || x.is_empty() || !(8000..=96000).contains(&rate) {
             return;
         }
+        crate::trace::played(x, rate);
         let level = (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
         if level > FLOOR {
             *self.room.loud.lock().unwrap() = Some(Instant::now());
@@ -116,6 +117,7 @@ impl Runtime {
                         self.emit(0, "caption", json!({"text": text.trim(), "final": end}));
                     }
                     if end {
+                        crate::trace::note_for(0, "played", json!({"text": text.trim(), "began_ms": crate::trace::clock(start)}));
                         let mut lines = self.room.lines.lock().unwrap();
                         lines.push_back((now, text.trim().to_owned()));
                         while lines.front().is_some_and(|(at, _)| at.elapsed() > KEEP) {

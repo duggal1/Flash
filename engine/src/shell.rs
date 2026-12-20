@@ -10,7 +10,10 @@ use std::{
 impl Runtime {
     /// The command's output, cut to what a model needs.
     pub(super) fn shell(&self, command: &str, cancelled: &dyn Fn() -> bool) -> Result<String> {
-        if command.contains('\0') || command.len() > 4000 {
+        self.shell_up_to(command, 4000, cancelled)
+    }
+    pub(super) fn shell_up_to(&self, command: &str, most: usize, cancelled: &dyn Fn() -> bool) -> Result<String> {
+        if command.contains('\0') || command.len() > 16_000 {
             return Err("That command can't run.".into());
         }
         let real = std::env::var("HOME").map_err(|e| e.to_string())?;
@@ -60,14 +63,19 @@ impl Runtime {
             }
             thread::sleep(Duration::from_millis(4));
         };
-        let Some(status) = status else { return Err("The command was stopped.".into()) };
+        let Some(status) = status else {
+            crate::trace::note("shell", json!({"command":command,"took":started.elapsed().as_millis() as u64,"failed":"stopped"}));
+            return Err("The command was stopped.".into())
+        };
         let output = [rx.recv_timeout(Duration::from_secs(1)), rx.recv_timeout(Duration::from_secs(1))]
             .into_iter()
             .flatten()
             .filter(|t| !t.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
-        let mut text: String = output.chars().take(1500).collect();
+        // The planner reads the start of it. The recording keeps all of it.
+        crate::trace::note("shell", json!({"command":command,"took":started.elapsed().as_millis() as u64,"code":status.code(),"output":output}));
+        let mut text: String = output.chars().take(most).collect();
         if text.len() < output.len() {
             text += " ...";
         }

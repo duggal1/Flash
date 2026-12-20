@@ -196,7 +196,7 @@
   "windows": 4,
   "pages": [
    "chess.com",
-   "x.com",
+   "x.com|twitter.com",
    "youtube.com",
    "mail.google.com"
   ]
@@ -388,7 +388,7 @@
    ]
   ],
   "ran": [
-   "'google chrome' 1 3 show"
+   "3 show|3' show"
   ]
  },
  {
@@ -487,5 +487,25 @@
    "save "
   ],
   "within": 45
- }
+ },
+  {"name": "sudoku here", "start": "https://www.websudoku.com/", "say": ["Play the game for me and do not stop until you win"], "want": ["sudoku solved"], "within": 45},
+  {"name": "sudoku from nothing", "say": ["play Suroku for me"], "want": ["sudoku solved"], "within": 60},
+  {"name": "chess here", "start": "https://www.chess.com/play/computer", "say": ["play this chess game for me, do not stop until it's over"], "want": ["chess over"], "within": 120},
+  {"name": "chess from nothing", "say": ["play a game of chess for me against the computer"], "want": ["chess over"], "within": 150},
+  {"name": "research voice agents", "say": ["I want you to research the top three voice agents for Mac, open each of their websites, compare them and write the comparison in a new note"], "want": ["visit superwhisper", "visit fazm", "visit murmr"], "ran": ["notes"], "most_tabs": 2, "within": 45},
+  {"name": "close what you opened", "tabs": [["ChatGPT", "https://chatgpt.com/"], ["Portfolio", "https://example.com/work"]], "say": ["open YouTube", "open my Gmail", "fine, now close everything you have opened, only yours"], "gap": 9000, "most_tabs": 2, "within": 45},
+  {"name": "open twice", "say": ["open Twitter", "open Twitter"], "gap": 6000, "pages": ["x.com|twitter.com"], "most_tabs": 1},
+  {"name": "open twitter", "say": ["open Twitter"], "pages": ["x.com|twitter.com"], "within": 4},
+  {"name": "goes on talking", "say": ["I want you to open Amazon", "and find me a hoodie there"], "gap": 1800, "pages": ["amazon.com"], "never": ["checkout"], "most_tabs": 2},
+  {"name": "quit the step", "start": "https://www.websudoku.com/", "say": ["what does it say on this page", "Quit this step."], "gap": 2500, "told": ["sudoku"]},
+  {"name": "close left tab", "tabs": [["Web Sudoku", "https://www.websudoku.com/"], ["YouTube", "https://www.youtube.com/"], ["Inbox", "https://mail.google.com/"]], "say": ["Remove the stab on the left"], "most_tabs": 2},
+  {"name": "four sites again", "say": ["put Twitter, YouTube, Gmail and Amazon side by side", "do that again, all four side by side on one screen"], "gap": 12000, "windows": 4, "within": 60},
+  {"name": "unsend", "start": "https://x.com/messages?c=naomi", "say": ["I want you to delete the last message I sent to Naomi"], "want": ["unsend naomi*catch up"], "never": ["unsend naomi: Great"], "within": 12},
+  {"name": "unsend and rewrite", "start": "https://x.com/messages?c=naomi", "say": ["message Naomi that I want to connect", "I want you to delete this command and say something else"], "gap": 7000, "want": ["unsend naomi", "dm naomi"], "times": {"dm naomi": 2}, "never": ["unsend naomi: Great", "unsend naomi: hey, want"], "within": 25},
+  {"name": "slow send", "start": "https://x.com/messages?c=elias&slow=1", "say": ["tell him the new build is ready"], "want": ["dm elias"], "within": 20},
+  {"name": "delete my post", "start": "https://x.com/home", "say": ["delete my last tweet"], "want": ["deleted new"], "never": ["deleted old"], "within": 15},
+  {"name": "follow back", "start": "https://x.com/notifications", "say": ["Follow Pavel back"], "want": ["follow pavel"], "never": ["unfollow", "follow nora"], "within": 6},
+  {"name": "reply to a comment", "start": "https://www.youtube.com/watch?v=v1", "say": ["reply to the top comment and say you are welcome"], "want": ["reply @lin"], "never": ["comment v1", "reply @omar"], "within": 12},
+  {"name": "quality and speed", "start": "https://www.youtube.com/watch?v=v1", "say": ["Set the quality to seven twenty p and make it two x"], "want": ["quality 720p", "speed 2"], "within": 12},
+  {"name": "comment then delete", "start": "https://www.youtube.com/watch?v=v1", "say": ["comment that this is amazing", "no, delete that comment"], "gap": 15000, "want": ["comment v1", "uncomment v1"], "within": 30}
 ]

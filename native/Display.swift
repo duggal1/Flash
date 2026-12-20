@@ -307,7 +307,8 @@ final class FloatModel {
             said = nil
             var card = Card(id: id, title: data["goal"] as? String ?? "")
             if let n = data["agent"] as? Int, let all = data["count"] as? Int, all > 1 { card.title += " · \(n) of \(all)" }
-            move { cards.removeAll { $0.id == id }; cards.insert(card, at: 0) }
+            // A new request replaces what is finished. Only work still going on stays beside it.
+            move { cards.removeAll { $0.id == id || !($0.state == .working || $0.state == .waiting) }; cards.insert(card, at: 0) }
         case "title": edit(id) { $0.title = text }
         case "drop": move { cards.removeAll { $0.id == id } }
         case "waiting": edit(id) { $0.status = text }

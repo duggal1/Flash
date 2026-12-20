@@ -154,11 +154,16 @@ private final class Desktop: NSObject {
                   let key = obj["key"] as? String else { return error("Missing task window") }
             changes.actionStarted()
             return hands.navigate(pid, window, key)
+        case "seek":
+            guard let expected = obj["expected"] as? [Int], expected.count == 2 else { return ["found": false] }
+            changes.actionStarted()
+            return hands.seek(obj["name"] as? String ?? "", pid: expected[0], number: expected[1])
         case "press": changes.actionStarted(); return hands.press(obj["key"] as? String ?? "")
         case "spot": return eyes.spot(at)
         case "act":
             changes.actionStarted()
-            let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false) {
+            let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false,
+                                   mine: obj["mine"] as? String ?? "", add: obj["add"] as? Bool ?? false) {
                 if let revision = obj["major"] as? Int, self.changes.marker()["major"] != revision { return false }
                 if let expected = obj["expected"] as? [Int] {
                     guard let (pid, window) = self.eyes.front(), expected == [pid, window] else { return false }
@@ -166,11 +171,13 @@ private final class Desktop: NSObject {
                 return true
             }
             // Which window is in front after it, so the task knows where it works.
-            guard var done = result as? Object, done["failure"] == nil, let (pid, window) = eyes.front() else { return result }
+            // `open` already says which window it opened, also when that one is not in front yet.
+            guard var done = result as? Object, done["failure"] == nil, (done["window"] as? Int ?? 0) == 0, let (pid, window) = eyes.front() else { return result }
             done["pid"] = pid
             done["window"] = window
             return done
         case "front": return hands.front(pid_t(obj["pid"] as? Int ?? 0), CGWindowID(obj["window"] as? Int ?? 0))
+        case "close_windows": return hands.close((obj["windows"] as? [[Int]]) ?? [])
         case "tile": return hands.tile((obj["windows"] as? [[Int]]) ?? [])
         case "halt":
             hands.halt()

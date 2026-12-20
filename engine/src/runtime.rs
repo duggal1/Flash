@@ -100,6 +100,8 @@ pub struct Runtime {
     inbox: Sender<Inbox>,
     /// What each task said lately, so no other task says it again.
     told: Mutex<VecDeque<(u64, String, Instant)>>,
+    /// Tabs Flash opened, by the browser's own number, with the address each was opened for.
+    pages: Mutex<Vec<(String, String)>>,
     workers: usize,
     stops: AtomicU64,
     /// The requests being worked on now, oldest first.
@@ -194,6 +196,7 @@ impl Runtime {
             // CLI requests mostly wait for I/O. Leave room for simultaneous speech
             // even on machines reporting very few available cores.
             told: Mutex::default(),
+            pages: Mutex::default(),
             workers: thread::available_parallelism().map_or(6, usize::from).max(6),
             stops: AtomicU64::new(0),
             changed: Condvar::new(),
@@ -296,6 +299,7 @@ impl Runtime {
         self.emit(0, "dictating", on);
     }
     pub fn approve(&self, grant: u64, allow: bool) -> Result<()> {
+        crate::trace::note_for(0, "control", json!({"name":"answer","allow":allow,"grant":grant}));
         let mut question = self.question.lock().unwrap();
         if question.as_ref().is_none_or(|q| q.grant != grant) {
             return Err("That question has closed.".into());
@@ -330,6 +334,7 @@ impl Runtime {
     /// Ends the work, never the microphone.
     /// `None` ends everything, `Some` one task.
     pub fn stop(&self, task: Option<u64>) {
+        crate::trace::note_for(task.unwrap_or(0), "control", json!({"name":"stop","everything":task.is_none()}));
         if let Some(id) = task {
             self.cancel_group(id);
             self.wake_tasks();
@@ -423,6 +428,7 @@ impl Runtime {
     // MARK: Microphone
 
     pub fn microphone(&self, on: bool) -> Result<()> {
+        crate::trace::note_for(0, "control", json!({"name":"microphone","on":on}));
         let _guard = self.capture_lock.lock().unwrap();
         if !on { self.question.lock().unwrap().take(); }
         self.deaf.store(false, Ordering::Release);
@@ -432,6 +438,7 @@ impl Runtime {
     /// The pill's face. Stops hearing at once, and starts again at once, without closing the
     /// microphone. If the microphone was closed, it opens it.
     pub fn toggle(&self) {
+        crate::trace::note_for(0, "control", json!({"name":"pill","was_hearing":self.hearing()}));
         let _guard = self.capture_lock.lock().unwrap();
         self.mic_gen.fetch_add(1, Ordering::AcqRel);
         if self.mic.load(Ordering::Acquire) {

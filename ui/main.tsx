@@ -453,7 +453,7 @@ function App() {
         </div>
       </div>
       {toggle('Hear the Mac', prefs.macSound, () => set({ macSound: !prefs.macSound }), 'Enable system audio for captions and playback detection.')}
-      {toggle('Record everything', recording, () => record(!recording), 'Voice, screen, every plan and failure, kept only on this Mac, for fixing Flash.')}
+      {toggle('Record everything', recording, () => record(!recording), 'Voice, the Mac’s own sound when Flash may hear it, screen, every plan, time and failure. Kept only on this Mac, for fixing Flash.')}
       {recording && (
         <div className="row">
           <span className="label">Recordings</span>

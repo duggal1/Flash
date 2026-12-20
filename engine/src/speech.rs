@@ -16,6 +16,8 @@ pub struct Detector {
     off: u32,
     active: bool,
     duration: u32,
+    /// Samples since the last one that was a voice.
+    pub silent: u32,
     /// The quietest and the loudest it has been during this sentence.
     low: f32,
     peak: f32,
@@ -32,6 +34,7 @@ impl Default for Detector {
             off: 0,
             active: false,
             duration: 0,
+            silent: 0,
             low: f32::MAX,
             peak: 0.,
         }
@@ -93,6 +96,7 @@ impl Detector {
         // Keep uncorrelated noise in the pre-roll. It cannot interrupt
         // playback on its own. A correlated onset still includes that audio.
         let voiced = rms > threshold && (self.active || self.broadband_samples == 0);
+        self.silent = if voiced { 0 } else { self.silent.saturating_add(x.len() as u32) };
         let n = x.len() as u32;
         if !self.active {
             if !voiced {

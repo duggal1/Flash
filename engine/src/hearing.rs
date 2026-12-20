@@ -9,6 +9,8 @@ const CUSHION_SAMPLES: usize = 6_000;
 const SETTLED: f64 = 1.1;
 /// Going on within this long of a pause continues the same sentence.
 const BREATH: Duration = Duration::from_secs(5);
+/// How soon after a sentence more words still belong to it, once its work has begun.
+const GOES_ON: Duration = Duration::from_millis(2500);
 /// Seconds of sound without a single word before it counts as the room.
 const WORDLESS: f64 = 2.5;
 
@@ -80,20 +82,21 @@ impl Runtime {
     }
     pub(super) fn enqueue(&self, task: u64, text: &str, progress: bool) {
         let words = speech::spoken(text);
-        if words.is_empty() || !self.spoken.load(Ordering::Acquire) {
-            return;
-        }
+        if words.is_empty() { return; }
+        let unsaid = |why: &str| crate::trace::note_for(task, "unsaid", json!({"words":words,"progress":progress,"why":why}));
+        if !self.spoken.load(Ordering::Acquire) { return unsaid("spoken replies are off"); }
         if !progress && task != 0 {
             let mut told = self.told.lock().unwrap();
             // Two tasks that end with the same sentence sound like one of them stuttering.
-            if told.iter().any(|t| t.0 != task && t.1 == words && t.2.elapsed() < Duration::from_secs(8)) { return; }
+            if told.iter().any(|t| t.0 != task && t.1 == words && t.2.elapsed() < Duration::from_secs(8)) { return unsaid("another task just said it"); }
             told.push_back((task, words.clone(), Instant::now()));
             while told.len() > 6 { told.pop_front(); }
         }
         let epoch = self.epoch.load(Ordering::Acquire);
         if let Some(tx) = self.speaker.lock().unwrap().as_ref() {
             let cancelled = self.jobs.lock().unwrap().get(&task).cloned();
-            if tx.try_send(Phrase { cancelled, queued: Instant::now(), progress, task, epoch, words, preview: None }).is_err() {
+            if tx.try_send(Phrase { cancelled, queued: Instant::now(), progress, task, epoch, words: words.clone(), preview: None }).is_err() {
+                unsaid("the voice is too far behind");
                 self.emit(task, "audio", "Voice output could not be queued.");
             }
         }
@@ -154,10 +157,12 @@ impl Runtime {
         self.emit(0, "speak", json!({"ready":true}));
         let mut line = Floor::default();
         while let Some(phrase) = line.next(&rx, || self.speaking(TURN)) {
-            if phrase.progress && phrase.queued.elapsed() > Duration::from_millis(1200) { continue; }
+            let unsaid = |why: &str| crate::trace::note_for(phrase.task, "unsaid", json!({"words":phrase.words,"progress":phrase.progress,"why":why,"waited_ms":phrase.queued.elapsed().as_millis() as u64}));
+            if phrase.progress && phrase.queued.elapsed() > Duration::from_millis(1200) { unsaid("it came too late to matter"); continue; }
             let valid = || self.epoch.load(Ordering::Acquire) == phrase.epoch
                 && !phrase.cancelled.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
             if !valid() {
+                unsaid("they spoke, or it was stopped");
                 continue;
             }
             if let Some(n) = phrase.preview {
@@ -177,6 +182,11 @@ impl Runtime {
             let mut first = true;
             let mut reported = false;
             let mut failed = false;
+            let mut audible = None;
+            let mut samples_played = 0;
+            let spoken = |audible: Option<u64>, samples: usize, cached: bool, cut: bool, failed: Option<&str>| crate::trace::note_for(phrase.task, "voice", json!({
+                "words":phrase.words, "voice":VOICES[speaker], "progress":phrase.progress, "queued_ms":crate::trace::clock(phrase.queued), "started_ms":crate::trace::clock(started),
+                "audible_ms":audible, "made_ms":started.elapsed().as_millis() as u64, "seconds":samples as f64 / 24_000., "cached":cached, "cut":cut, "failed":failed}));
             let mut play = |pcm: &[f32]| {
                 if first {
                     let continuous = self.speaking(OWN_VOICE);
@@ -191,10 +201,14 @@ impl Runtime {
                     first = false;
                 }
                 if !valid() { return false; }
+                // It is heard once everything already queued has played out.
+                let turn = self.playback.lock().unwrap().map_or(Instant::now(), |end| end.max(Instant::now()));
                 let accepted = self.play(phrase.task, pcm);
                 failed |= !accepted;
+                if accepted { samples_played += pcm.len(); }
                 if accepted && !reported && pcm.iter().any(|s| s.abs() > 0.0001) {
                     reported = true;
+                    audible = crate::trace::clock(turn);
                     self.emit(phrase.task, "timing", json!({"first_pcm_ms":phrase.queued.elapsed().as_millis()}));
                 }
                 // A stop can land inside the host call while the device opens.
@@ -213,6 +227,7 @@ impl Runtime {
                         if !play(block) { break; }
                     }
                     self.emit(phrase.task, "timing", json!({"synthesis_ms":0, "cached":true}));
+                    spoken(audible, samples_played, true, !valid(), None);
                     continue;
                 }
             }
@@ -251,6 +266,7 @@ impl Runtime {
                     announcements.push_back((speaker, phrase.words.clone(), samples));
                 }
             }
+            spoken(audible, samples_played, false, !valid(), result.as_ref().err().map(String::as_str).or(failed.then_some("the speaker did not take the sound")));
             if let Err(e) = result {
                 self.emit(phrase.task, "audio", e)
             }
@@ -350,9 +366,13 @@ impl Runtime {
             // A noisy room never goes quiet. A sentence also ends when its words have stopped, and
             // a sound without any words is let go, so nobody ever waits for silence.
             utterance.still += input.len();
+            if edge != Edge::Start { utterance.loudest = utterance.loudest.max(level); }
             let limit = if utterance.words.is_empty() { WORDLESS } else { SETTLED };
             let settled = utterance.still as f64 / rate as f64 >= limit;
             let end = edge == Edge::End || settled;
+            // When their voice, or in a noisy room their last new word, ended.
+            let hushed = if edge == Edge::End { detector.silent as usize } else { utterance.still };
+            let hushed = frame.at.checked_sub(Duration::from_secs_f64(hushed as f64 / rate as f64)).unwrap_or(frame.at);
             if settled { detector.settle(); }
             let flush = Instant::now();
             let text = ear.push(self, input, rate, end)?;
@@ -363,6 +383,7 @@ impl Runtime {
             if !end {
                 if let Some(t) = text {
                     if t != utterance.words {
+                        if utterance.words.is_empty() { utterance.first_word = Some(Instant::now()); }
                         utterance.words.clone_from(&t);
                         utterance.still = 0;
                     }
@@ -372,6 +393,13 @@ impl Runtime {
             }
             self.emit(0, "timing", json!({"asr_flush_ms":flush.elapsed().as_millis(),
                 "endpoint_queue_ms":flush.saturating_duration_since(frame.at).as_millis()}));
+            if crate::trace::on() {
+                let clock = |at: Instant| crate::trace::clock(at);
+                crate::trace::note_for(0, "heard", json!({"text":text, "began_ms":clock(utterance.started), "first_word_ms":utterance.first_word.and_then(clock),
+                    "silent_ms":clock(hushed), "ended_ms":clock(frame.at), "ready_ms":clock(Instant::now()), "late_ms":flush.saturating_duration_since(frame.at).as_millis() as u64,
+                    "ended_by":if edge == Edge::End { "quiet" } else { "no new words" }, "loudest":utterance.loudest, "rate":rate,
+                    "over_flash":utterance.echo || utterance.processed, "interrupted_flash":utterance.barged, "damaged":utterance.damaged, "joined_to":utterance.before}));
+            }
             self.finish(text, &mut utterance);
             *self.partial_at.lock().unwrap() = None;
             utterance = Utterance::default();
@@ -396,6 +424,7 @@ impl Runtime {
         if !utterance.joined {
             utterance.joined = true;
             utterance.before = self.take_back(utterance.started);
+            if utterance.before.is_empty() { utterance.onto = self.going_on(utterance.started); }
         }
         // They are talking over Flash: it goes quiet at once and listens. Work goes on.
         if speaking && !utterance.barged && another_voice(t, &self.uttered.lock().unwrap()) {
@@ -443,6 +472,15 @@ impl Runtime {
         words
     }
 
+    /// The request they were still saying when it already began to work. The rest of that sentence belongs
+    /// to it: as a request of its own it knew half the story, and opened the same things a second time.
+    fn going_on(&self, started: Instant) -> Option<u64> {
+        let live = self.live.lock().unwrap();
+        let last = self.last_said.lock().unwrap();
+        let said = last.as_ref().filter(|s| s.worked && started.saturating_duration_since(s.at) < GOES_ON)?;
+        live.iter().find(|t| t.asked(&said.words) && !t.scrolls()).map(|t| t.id())
+    }
+
     /// The sentence ended. It runs, or the card says why it did not. Never silence.
     fn finish(self: &Arc<Self>, text: Option<String>, utterance: &mut Utterance) {
         let before = std::mem::take(&mut utterance.before);
@@ -481,6 +519,12 @@ impl Runtime {
         if !self.hearing() {
             return;
         }
+        if let Some(task) = utterance.onto.filter(|_| !self.dictating.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire) && self.question.lock().unwrap().is_none()) {
+            if self.steer(task, &t).is_ok() {
+                if let Some(last) = self.last_said.lock().unwrap().as_mut() { last.at = Instant::now(); }
+                return;
+            }
+        }
         if let Err(e) = self.heard(&t, utterance.started, utterance.stops) {
             self.emit(0, "missed", e)
         }
@@ -503,15 +547,19 @@ struct Utterance {
     /// The words so far, and the samples since they last changed.
     words: String,
     still: usize,
+    first_word: Option<Instant>,
+    loudest: f32,
     /// What they said just before a short pause, taken back to run with this.
     before: String,
+    /// The running task this goes on with.
+    onto: Option<u64>,
     joined: bool,
     /// How many tasks there are sessions for.
     prepared: usize,
 }
 impl Default for Utterance {
     fn default() -> Self {
-        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, before: String::new(), joined: false, prepared: 0 }
+        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, first_word: None, loudest: 0., before: String::new(), onto: None, joined: false, prepared: 0 }
     }
 }
 

@@ -16,13 +16,13 @@ if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launc
     if "Application(" in cmd and len(words) >= 5:
         tabs = os.path.join(home, ".tabs")
         rows = [l.split("\t") for l in open(tabs).read().splitlines()] if os.path.exists(tabs) else []
+        if len(words) > 5 and words[5] == "close":
+            open(tabs, "w").write("".join("\t".join(r) + "\n" for r in rows if r[6] not in words[6:]))
+            print("closed", sum(r[6] in words[6:] for r in rows)); sys.exit(0)
         if len(words) > 5:
-            app, win, tab, how = words[5:9]
-            window_id, url = words[9:11]
-            hit = [r for r in rows if r[0] == app and r[2] == tab and r[4:] == [url, window_id]]
-            if not hit: print("Error: that tab is gone", file=sys.stderr); sys.exit(1)
-            if how == "close": open(tabs, "w").write("".join("\t".join(r) + "\n" for r in rows if r != hit[0]))
-            print("closed" if how == "close" else "shown"); sys.exit(0)
+            app, window_id, tab = words[5:8]
+            if not any(r[0] == app and r[5:] == [window_id, tab] for r in rows): print("Error: that tab is gone", file=sys.stderr); sys.exit(1)
+            print("shown"); sys.exit(0)
         print("\n".join("\t".join(r) for r in rows)); sys.exit(0)
     if "osascript" in low and re.search(r"close (every|all|\(?(tabs|windows))", low) and os.path.exists(os.path.join(home, ".tabs")):
         open(os.path.join(home, ".tabs"), "w").close()

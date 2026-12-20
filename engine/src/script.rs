@@ -18,6 +18,13 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("press", 0, 0, true),
     ("gather", 1, 1, true),
     ("open", 0, 0, true),
+    ("add", 0, 0, true),
+    ("close", 0, 0, true),
+    ("tap", 0, 0, true),
+    ("grid", 4, 4, true),
+    ("python", 0, 0, true),
+    ("chess", 0, 0, true),
+    ("sudoku", 0, 0, true),
     ("quit", 0, 0, true),
     ("click", 2, 2, false),
     ("track", 3, 3, false),
@@ -46,6 +53,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("run", 0, 0, true),
     ("change", 0, 0, true),
     ("say", 0, 0, true),
+    ("talk", 0, 0, true),
     ("confirm", 0, 0, true),
     ("handoff", 0, 0, true),
     ("wait", 1, 1, false),
@@ -74,6 +82,8 @@ impl Step {
         let line = line.trim().trim_start_matches(|c: char| matches!(c, ':' | '-' | '*' | '>' | '`' | ' '));
         let line = line.split_once(". ").filter(|(n, _)| !n.is_empty() && n.len() < 3 && n.bytes().all(|b| b.is_ascii_digit())).map_or(line, |(_, rest)| rest).trim();
         let (word, mut rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        // Commands are small letters. "Quit this step." is a sentence, and once it closed an app.
+        let capital = word.starts_with(|c: char| c.is_ascii_uppercase()) && !word.ends_with(':');
         let word = word.trim_end_matches(':').to_ascii_lowercase();
         // A line copied from the screen list, like button "Save" 700 134, means that control.
         if matches!(word.as_str(), "button" | "field" | "press" | "link" | "checkbox" | "menu" | "tab" | "option" | "toggle" | "row" | "item" | "cell") && rest.trim().starts_with('"') {
@@ -84,7 +94,12 @@ impl Step {
                 }
             }
         }
+        // "cmd+r" alone on a line is that key. It was skipped, and a broken page was never reloaded.
+        if rest.is_empty() && ["cmd+", "ctrl+", "option+", "shift+"].iter().any(|k| word.starts_with(k)) {
+            return Some(Ok(Step { verb: "key", at: vec![], text: word }));
+        }
         let &(verb, least, most, wants_text) = VERBS.iter().find(|v| v.0 == word)?;
+        if capital && wants_text && least == 0 && !rest.trim().is_empty() { return None; }
         rest = rest.trim();
         let mut at = Vec::new();
         while at.len() < most {
@@ -103,7 +118,7 @@ impl Step {
         if at.len() < least && most > 0 || !wants_text && !rest.is_empty() {
             return if most == 0 { None } else { Some(Err(format!("{line}: wrong numbers"))) };
         }
-        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents" | "shot" | "attach") {
+        if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents" | "shot" | "attach" | "chess" | "sudoku") {
             return Some(Err(format!("{line}: nothing to {verb}")));
         }
         if verb == "code" && at.is_empty() { at.push(1.); }
@@ -111,7 +126,7 @@ impl Step {
             at.pop();
         }
         let text = match verb {
-            "type" => unescape(rest),
+            "type" | "python" => unescape(rest),
             // press "Save" and press Save are the same.
             "press" | "button" | "field" if rest.len() > 2 && rest.starts_with('"') && rest.ends_with('"') => rest[1..rest.len() - 1].to_owned(),
             _ => rest.to_owned(),
@@ -122,7 +137,7 @@ impl Step {
     pub fn unseen(&self) -> bool {
         matches!(
             self.verb,
-            "click" | "double" | "right" | "drag" | "draw" | "type" | "key" | "hold" | "handoff"
+            "click" | "double" | "right" | "drag" | "draw" | "type" | "key" | "hold" | "handoff" | "tap" | "grid" | "sudoku"
         )
     }
 }
@@ -191,6 +206,9 @@ mod tests {
         assert_eq!(ok("button Row 2 3").verb, "button");
         let gather = ok("gather 6 pictures");
         assert_eq!((gather.at[0], gather.text.as_str(), ok("gather 4").at[0]), (6., "pictures", 4.));
+        let grid = ok("grid 100 200 500 600 53..7..../6..195...");
+        assert_eq!((grid.at.len(), grid.text.as_str()), (4, "53..7..../6..195..."));
+        assert_eq!(ok("python for i in range(3):\\n print(i)").text, "for i in range(3):\n print(i)");
         assert_eq!(ok("press Bookmark near Storm at sea").text, "Bookmark near Storm at sea");
         assert_eq!(ok("run osascript -e \"set volume output volume 30\"").verb, "run");
     }
@@ -202,7 +220,7 @@ mod tests {
     }
     #[test]
     fn prose_is_not_a_command() {
-        for line in ["The capital is Tokyo.", "done with that", "look at the page", "", "```"] {
+        for line in ["The capital is Tokyo.", "done with that", "look at the page", "", "```", "Quit this step.", "Task 13 is already handling that.", "Open the page first, then read it.", "(the inbox is read)"] {
             assert!(Step::parse(line).is_none(), "{line}");
         }
     }

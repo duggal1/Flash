@@ -13,7 +13,7 @@ for raw in sys.stdin:
     if m["type"] == "control_request": continue
     said = m["message"]["content"][-1]["text"]; head = said.split("\n")[0]
     with open(sys.argv[0] + ".log", "a") as log: log.write(json.dumps(said) + "\n")
-    if "Get ready" in said: reply = "done"
+    if "Rehearsal" in said: reply = "done"
     elif "best art" in head:
         # It thinks for a while. The page must already be on its way.
         if "New request" in head: time.sleep(0.2); reply = "open https://x.com/home\ngather 7\npress Wrong"

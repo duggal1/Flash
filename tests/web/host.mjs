@@ -1,12 +1,12 @@
 // A pretend Mac whose screen is a real, hidden Chrome. Answers the engine's native calls over stdio, one JSON a line.
 // Sites the tests may change are local copies (sites.html), so nothing is ever posted or bought for real.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 const dir = mkdtempSync(tmpdir() + '/flash-web-'), site = readFileSync(new URL('./sites.html', import.meta.url), 'utf8')
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
-  '--no-first-run', '--mute-audio', '--window-size=1280,800', '--disable-features=Translate', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+  '--no-first-run', '--mute-audio', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-size=1280,800', '--disable-features=Translate', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
 // However this ends, its Chrome and profile go with it.
 let over = false
 const leave = () => { if (over) return; over = true; chrome.once('exit', () => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) } catch {} process.exit(0) }); chrome.kill(); setTimeout(() => chrome.kill('SIGKILL'), 2000) }
@@ -19,12 +19,17 @@ const cdp = (method, params = {}, sessionId) => new Promise((ok, no) => { waitin
 ws.onmessage = ({ data }) => { const m = JSON.parse(data)
   if (m.id) { const [ok, no] = waiting.get(m.id) ?? []; waiting.delete(m.id); m.error ? no?.(Error(m.error.message)) : ok?.(m.result) }
   else if (m.method === 'Fetch.requestPaused') { const { requestId, request, resourceType } = m.params, host = new URL(request.url).hostname
-    if (resourceType === 'Document' && /(^|\.)(x|twitter|youtube|amazon|google|chess|mail\.google)\.com$/.test(host)) setTimeout(() => cdp('Fetch.fulfillRequest', { requestId, responseCode: 200,
+    if (resourceType === 'Document' && /(^|\.)((x|twitter|youtube|amazon|google|chess|mail\.google|websudoku|superwhisper)\.com|murmr\.app|fazm\.ai)$/.test(host)) setTimeout(() => cdp('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from(site).toString('base64') }, m.sessionId).catch(() => {}), 250)
     else cdp('Fetch.failRequest', { requestId, errorReason: 'Failed' }, m.sessionId).catch(() => {}) } }
 // Windows: each is a page of its own. The last in `stack` is in front.
 const wins = new Map(); let stack = [], made = 100, keys = new Map(), k = 0, tick = 1, app = 'Google Chrome', held = 0, mouse = [640, 400]
 const front = () => wins.get(stack.at(-1))
+// The browser's tabs, in the file the pretend shell lists and closes them from. A new address is a new tab, as on a real Mac.
+const FILE = process.env.FLASH_SHELL_HOME + '/.tabs', tabs = () => existsSync(FILE) ? readFileSync(FILE, 'utf8').split('\n').filter(Boolean).map(l => l.split('\t')) : [], keep = rows => writeFileSync(FILE, rows.map(r => r.join('\t')).join('\n') + '\n')
+let serial = 500
+function opened(address, w, { mine, there }) { const rows = tabs(), id = mine || there || String(++serial), at = rows.find(r => r[6] == id), title = new URL(address).hostname
+  if (at) { at[3] = title; at[4] = address } else rows.push(['Google Chrome', String([...new Set(rows.map(r => r[5])), String(w)].indexOf(String(w)) + 1), String(rows.filter(r => r[5] == w).length + 1), title, address, String(w), id]); keep(rows); return id }
 async function window_(address) {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', width: 1280, height: 800, newWindow: true })
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true }), id = ++made
@@ -34,7 +39,10 @@ async function window_(address) {
   wins.set(id, { id, targetId, sessionId }); stack.push(id); if (address) await go(wins.get(id), address); return wins.get(id)
 }
 const js = async (w, code) => (await cdp('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }, w.sessionId)).result?.value
-async function go(w, address) { await cdp('Page.navigate', { url: address }, w.sessionId); for (let i = 0; i < 40 && !(await js(w, 'document.readyState=="complete"&&document.title').catch(() => 0)); i++) await sleep(50) }
+// What each site wrote down, kept when the tab goes on to another site.
+const wrote = new Map, NOTES = '[location.hostname.replace("www.",""),JSON.parse(localStorage.log||"[]")]'
+const jot = async w => { const v = await js(w, NOTES).catch(() => null); if (v) wrote.set(v[0], v[1]) }
+async function go(w, address) { await jot(w); await cdp('Page.navigate', { url: address }, w.sessionId); for (let i = 0; i < 40 && !(await js(w, 'document.readyState=="complete"&&document.title').catch(() => 0)); i++) await sleep(50) }
 // Like the Accessibility reader: what is in view, breadth first, with a name and its middle.
 const READ = `(()=>{const R=[],seen=new Set;window.__k??=new Map;let q=[document.body],n=0;const T=e=>(e.innerText||'').trim().replace(/\\s+/g,' ');
 while(q.length&&R.length<220&&n++<4000){const e=q.shift();if(!e||e.nodeType!=1)continue;const s=getComputedStyle(e);if(s.display=='none'||s.visibility=='hidden')continue;q.push(...e.children);
@@ -42,7 +50,7 @@ const b=e.getBoundingClientRect(),x=Math.round(b.x+b.width/2),y=Math.round(b.y+b
 const t=e.tagName,r=e.getAttribute('role')||'',l=e.getAttribute('aria-label')||'';let k='',f=0;
 if(t=='INPUT'&&e.type=='checkbox'||r=='checkbox')k='checkbox';else if(/^(INPUT|TEXTAREA)$/.test(t)&&e.type!='submit'||e.isContentEditable&&!e.parentElement.isContentEditable)k='field',f=1;
 else if(t=='BUTTON'||r=='button')k='button';else if(t=='A')k='link';else if(/^H[1-4]$/.test(t))k='heading';else if(t=='IMG')k='image';else if(!e.children.length&&T(e)&&!e.closest('[contenteditable]'))k='text';if(!k)continue;
-let name=l||e.placeholder||e.dataset.placeholder||e.alt||(f?'':T(e));if(!name)continue;const off=e.disabled||e.getAttribute('aria-disabled')=='true',v=f?(e.value??T(e)):'';
+let name=l||e.placeholder||e.dataset.placeholder||e.alt||(f?'':T(e));if(!name&&!f)continue;const off=e.disabled||e.getAttribute('aria-disabled')=='true',v=f?(e.value??T(e)):'';
 const id='e'+(window.__n=(window.__n||0)+1);R.push({k,f,name:name.slice(0,400),off,v,x,y,id,c:k=='checkbox'?e.getAttribute('aria-checked')=='true':null});window.__k.set(id,e)}return {title:document.title,R}})()`
 async function read(w) {
   const { title, R } = await js(w, READ) ?? { title: '', R: [] }, role = { button: 'AXButton', link: 'AXLink', field: 'AXTextArea', checkbox: 'AXCheckBox' }, items = [], controls = [], listed = new Set
@@ -69,8 +77,11 @@ async function key(w, combo) { const parts = combo.toLowerCase().replace('comman
 async function act(c) { const w = front(), [x, y, dy] = c.at ?? []; tick++
   if (c.expected && c.expected[1] !== w?.id) throw Error('The screen changed. Read again.')
   switch (c.verb) {
-    case 'open': { if (!/[.:]/.test(c.text) || / /.test(c.text)) { if (/chrome/i.test(c.text)) return { note: 'Google Chrome is in front', pid: 7, window: w.id }; throw Error(`no app called ${c.text} is installed`) }
-      const address = /^https?:/.test(c.text) ? c.text : 'https://' + c.text; if (c.fresh || !w) await window_(address); else await go(w, address); return { note: 'Google Chrome is in front', pid: 7, window: front().id } }
+    case 'open': { if (!/[.:]/.test(c.text) || / /.test(c.text)) { if (/^chess(\.app)?$/i.test(c.text)) { await window_('https://www.chess.com/play/app'); return { note: 'Chess is in front', pid: 7, window: front().id } }
+        if (/chrome/i.test(c.text)) return { note: 'Google Chrome is in front', pid: 7, window: w.id }; throw Error(`no app called ${c.text} is installed. Use the website that does the same, open its address now`) }
+      const address = /^https?:/.test(c.text) ? c.text : 'https://' + c.text; const same = !c.fresh && !c.add && !c.mine && tabs().find(r => r[4].replace(/\/$/, '') == address.replace(/\/$/, '')), mine = c.mine && tabs().some(r => r[6] == c.mine) ? c.mine : ''
+      if (c.fresh || !w) await window_(address); else if (!(same && (await js(w, 'location.href')).replace(/\/$/, '') == address.replace(/\/$/, ''))) await go(w, address)
+      const tab = opened(address, front().id, { mine, there: same?.[6] }); return { note: same ? 'it was already open, now in front' : 'Google Chrome is in front', pid: 7, window: front().id, ...(same ? {} : { tab }) } }
     case 'click': await click(w, x, y); break; case 'double': await click(w, x, y, 2); break; case 'right': await click(w, x, y, 1, 'right'); break
     case 'move': mouse = [x, y]; await button(w, 'mouseMoved', x, y, { button: 'none' }); break
     case 'scroll': await button(w, 'mouseWheel', x, y, { deltaX: 0, deltaY: -dy * 40 }); break
@@ -89,14 +100,16 @@ const DO = {
     if (!ok) throw Error('Control expired, moved or covered. Read the window again.'); return { note: '' } },
   scroll_here: async c => { const w = front(); tick++; await button(w, 'mouseWheel', 600, 450, { deltaX: 0, deltaY: -c.lines * 40 }); return { sent: true } },
   scroll_slice: async c => { const w = front(); tick++; await button(w, 'mouseWheel', c.at[0], c.at[1], { deltaX: 0, deltaY: -c.pixels }); await sleep((c.seconds ?? 0) * 1000); return { anchor: [600, 300, 0, 0, 1200, 800] } },
+  close_windows: async c => { for (const [, id] of c.windows) if (wins.has(id) && wins.size > 1) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id); stack = stack.filter(i => i != id); keep(tabs().filter(r => r[5] != id)) } return { closed: c.windows.length } },
+  seek: async c => ({ found: !!await js(front(), `(()=>{const p=s=>(s||'').toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' '),e=[...document.querySelectorAll('button,a,input,textarea,[role],[contenteditable]')].find(e=>(' '+p(e.getAttribute('aria-label')||e.placeholder||e.innerText)+' ').includes(${JSON.stringify(' ' + c.name + ' ')}));if(!e)return 0;e.scrollIntoView({block:'center'});return 1})()`) }),
   tile: c => { layout = c.windows.map(w => w[1]); return { note: '', moved: [] } }, permissions: () => ({ access: true, screen: true, mic: true }), clock: () => 5400, act, installed: () => false,
   mark: async () => {
     mark = await js(front(), `({top:scrollY, posts:[...document.querySelectorAll('.post a')].filter(e=>{const b=e.parentElement.getBoundingClientRect();return b.bottom>120 && b.top<innerHeight-120}).map(e=>e.pathname.slice(1))})`)
     return true
   },
   state: async () => { const all = []; for (const w of wins.values()) all.push(await js(w, '({url:location.href,title:document.title})')); const saved = await js(front(), 'window.saved')
-    return { all, layout, tabsLeft, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: Object.values(Object.fromEntries(await Promise.all([...wins.values()].map(w => js(w, '[location.hostname.replace("www.",""),JSON.parse(localStorage.log||"[]")]').then(v => v ?? ['', []]).catch(() => ['', []]))))) } },
-  start: async c => { tabsLeft=c.tabs; await go(front(), c.url); await js(front(), 'localStorage.clear()'); for (const id of stack.slice(0, -1)) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id) } stack = stack.slice(-1); layout = []; await go(front(), c.url); return true } }
+    return { all, layout, tabsLeft, tabs: tabs().length, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: (await Promise.all([...wins.values()].map(jot)), [...wrote.values()]) } },
+  start: async c => { tabsLeft=c.tabs; await go(front(), c.url); await js(front(), 'localStorage.clear()'); wrote.clear(); for (const id of stack.slice(0, -1)) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id) } stack = stack.slice(-1); layout = []; await go(front(), c.url); return true } }
 let layout = [], mark, tabsLeft
 await window_('https://www.google.com/'); console.log('{"ready":true}')
 createInterface({ input: process.stdin }).on('line', async line => { const c = JSON.parse(line); let out; try { out = { ok: DO[c.cmd] ? await DO[c.cmd](c) : true } } catch (e) { out = { failure: e.message } } console.log(JSON.stringify({ n: c.n, ...out })) })

@@ -13,10 +13,42 @@ func windowNumber(_ window: AXUIElement) -> CGWindowID {
     var id: CGWindowID = 0
     return axGetWindow(window, &id) == .success ? id : 0
 }
+@_silgen_name("_AXUIElementCreateWithRemoteToken") private func axRemote(_ token: CFData) -> Unmanaged<AXUIElement>?
 func axWindow(_ pid: pid_t, _ number: CGWindowID) -> AXUIElement? {
     let root = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(root, 0.3)
-    return (attr(root, "AXWindows") as? [AXUIElement])?.first { windowNumber($0) == number }
+    AXUIElementSetMessagingTimeout(root, 0.6)
+    if let here = (attr(root, "AXWindows") as? [AXUIElement])?.first(where: { windowNumber($0) == number }) { return here }
+    return shownAnywhere(pid).contains(number) ? elsewhere(pid).first { windowNumber($0) == number } : nil
+}
+/// The app's own windows as the window server knows them, on every Space. Accessibility lists only
+/// the Space in front, and a window it left out was taken for a closed one.
+private func shownAnywhere(_ pid: pid_t) -> Set<CGWindowID> {
+    let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    return Set(all.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 ? $0[kCGWindowNumber as String] as? CGWindowID : nil })
+}
+/// Windows of an app on other Spaces, found by the numbers an app gives its elements. About 20 ms.
+private func elsewhere(_ pid: pid_t) -> [AXUIElement] {
+    var token = Data(count: 20)
+    token.withUnsafeMutableBytes { bytes in
+        bytes.storeBytes(of: pid, toByteOffset: 0, as: pid_t.self)
+        bytes.storeBytes(of: 0x636f_636f, toByteOffset: 8, as: Int32.self)
+    }
+    var found = [AXUIElement]()
+    let until = ProcessInfo.processInfo.systemUptime + 0.25
+    for id in 0..<UInt64(1000) where ProcessInfo.processInfo.systemUptime < until {
+        token.withUnsafeMutableBytes { $0.storeBytes(of: id, toByteOffset: 12, as: UInt64.self) }
+        guard let e = axRemote(token as CFData)?.takeRetainedValue() else { continue }
+        AXUIElementSetMessagingTimeout(e, 0.1)
+        if ["AXStandardWindow", "AXDialog"].contains(text(e, "AXSubrole")) { AXUIElementSetMessagingTimeout(e, 0.6); found.append(e) }
+    }
+    return found
+}
+/// Every real window of an app, on any Space.
+func windows(_ pid: pid_t) -> [AXUIElement] {
+    let root = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(root, 0.6)
+    let here = (attr(root, "AXWindows") as? [AXUIElement] ?? []).filter { windowNumber($0) != 0 }
+    return here.isEmpty ? elsewhere(pid) : here
 }
 func attr(_ e:AXUIElement,_ key:String)->CFTypeRef?{
     var value:CFTypeRef?
@@ -424,6 +456,38 @@ final class Hands {
             return self.available()
         }
     }
+    /// Asks the page itself for a control by name, also far outside the view, and has it scroll there.
+    /// Scrolling to look for it screen by screen took up to forty seconds.
+    func seek(_ name: String, pid: Int, number: Int) -> Object {
+        guard !name.isEmpty, AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { return ["found": false] }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.3)
+        guard let window = [element(root, "AXFocusedWindow"), element(root, "AXMainWindow")].compactMap({ $0 }).first(where: { Int(windowNumber($0)) == number }) else { return ["found": false] }
+        func plain(_ s: String) -> String { " " + s.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " " }
+        var queue = [window], page: AXUIElement?, steps = 0
+        while !queue.isEmpty, page == nil, steps < 400 {
+            let e = queue.removeFirst(); steps += 1
+            if text(e, "AXRole") == "AXWebArea" { page = e } else { queue += attr(e, "AXChildren") as? [AXUIElement] ?? [] }
+        }
+        guard let page else { return ["found": false] }
+        let ask: [String: Any] = ["AXDirection": "AXDirectionNext", "AXSearchKey": "AXAnyTypeSearchKey", "AXResultsLimit": 40,
+                                  "AXImmediateDescendantsOnly": false, "AXVisibleOnly": false, "AXSearchText": name]
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, ask as CFDictionary, &value) == .success,
+              let found = value as? [AXUIElement] else { return ["found": false] }
+        // Words inside a control answer for the control around them.
+        for hit in found {
+            var each: AXUIElement? = hit
+            for _ in 0..<4 {
+                guard let e = each else { break }
+                if PressTargets.roles.contains(text(e, "AXRole")), plain(label(e)).contains(plain(name)), !PressTargets.protected(e) {
+                    return ["found": AXUIElementPerformAction(e, "AXScrollToVisible" as CFString) == .success]
+                }
+                each = element(e, "AXParent")
+            }
+        }
+        return ["found": false]
+    }
     /// Process-directed keys are safe to route only when there is one possible window.
     func navigate(_ pid: pid_t, _ number: CGWindowID, _ name: String) -> Object {
         guard ["pageup", "pagedown", "home", "end"].contains(name), let (code, flags) = Hands.combo(name),
@@ -478,9 +542,42 @@ final class Hands {
         AXUIElementSetAttributeValue(root, "AXFrontmost" as CFString, kCFBooleanTrue)
         if !inFront(app) { app.activate() }
         let started = ProcessInfo.processInfo.systemUptime
-        while !shown(), ProcessInfo.processInfo.systemUptime - started < 0.6 { usleep(12_000) }
+        var forced = false
+        while !shown(), ProcessInfo.processInfo.systemUptime - started < 1.2 {
+            if !forced, ProcessInfo.processInfo.systemUptime - started > 0.15 { forced = true; Hands.summon(pid, number) }
+            usleep(12_000)
+        }
         guard shown() else { return error("The task window could not regain focus.") }
         return ["note": ""] as Object
+    }
+    /// Brings one window forward through the window server, from any Space, when the polite way was ignored.
+    private static func summon(_ pid: pid_t, _ number: CGWindowID) {
+        typealias Process = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+        typealias Front = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> CGError
+        typealias Post = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> CGError
+        guard let kit = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let process = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "GetProcessForPID"),
+              let front = dlsym(kit, "_SLPSSetFrontProcessWithOptions"), let post = dlsym(kit, "SLPSPostEventRecordTo") else { return }
+        var psn = ProcessSerialNumber()
+        guard unsafeBitCast(process, to: Process.self)(pid, &psn) == noErr else { return }
+        _ = unsafeBitCast(front, to: Front.self)(&psn, number, 0x200)
+        for kind in [UInt8(1), 2] {
+            var record = [UInt8](repeating: 0, count: 0xf8)
+            record[0x04] = 0xf8; record[0x08] = kind; record[0x3a] = 0x10
+            for i in 0x20..<0x30 { record[i] = 0xff }
+            withUnsafeBytes(of: number) { for (i, byte) in $0.enumerated() { record[0x3c + i] = byte } }
+            _ = unsafeBitCast(post, to: Post.self)(&psn, &record)
+        }
+        if let window = axWindow(pid, number) { AXUIElementPerformAction(window, "AXRaise" as CFString) }
+    }
+    /// Closes windows Flash opened itself, by their own close button. Never one that holds unsaved work open.
+    func close(_ list: [[Int]]) -> Object {
+        var closed = 0
+        for item in list where item.count == 2 {
+            guard let window = axWindow(pid_t(item[0]), CGWindowID(item[1])), let button = element(window, "AXCloseButton") else { continue }
+            if PressTargets.sent(button) { closed += 1 }
+        }
+        return ["closed": closed]
     }
     /// Lays windows out side by side in a grid on the main display, in the order given.
     func tile(_ list: [[Int]]) -> Any {
@@ -495,6 +592,7 @@ final class Hands {
         for (i, item) in list.enumerated() where item.count == 2 {
             guard let window = axWindow(pid_t(item[0]), CGWindowID(item[1])) else { continue }
             let was = bounds(window)
+            if attr(window, "AXMinimized") as? Bool == true { AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanFalse) }
             defer { if bounds(window) != was { moved.append(item) } }
             if attr(window, "AXFullScreen") as? Bool == true { AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanFalse); usleep(700_000) }
             var at = CGPoint(x: area.minX + CGFloat(i % cols) * w, y: primary.frame.height - area.maxY + CGFloat(i / cols) * h)
@@ -509,7 +607,9 @@ final class Hands {
             AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
             placements.append((window, CGRect(origin: at, size: size)))
         }
-        let until = ProcessInfo.processInfo.systemUptime + 0.8
+        guard !placements.isEmpty else { return error("Those windows have closed.") }
+        for (window, _) in placements.reversed() { AXUIElementPerformAction(window, "AXRaise" as CFString) }
+        let until = ProcessInfo.processInfo.systemUptime + 0.5
         repeat {
             if placements.count == count && placements.allSatisfy({ window, target in
                 guard let frame = bounds(window), attr(window, "AXMinimized") as? Bool != true else { return false }
@@ -519,7 +619,8 @@ final class Hands {
             }) { return ["note": "", "moved": moved] as Object }
             usleep(20_000)
         } while ProcessInfo.processInfo.systemUptime < until
-        return error("Some windows did not fit the requested layout.")
+        // An app with a smallest size overlaps its neighbour a little. That is still the layout they asked for.
+        return ["note": placements.count == count ? "some windows keep a smallest size, so they overlap a little" : "\(count - placements.count) of the windows had closed", "moved": moved] as Object
     }
 
     func installs(_ name: String) -> Bool { name.contains(".") && !name.contains(" ") || Hands.match(name, installed(), { $0.name }) != nil }
@@ -624,7 +725,7 @@ final class Hands {
         }
         return error("Nothing was chosen.")
     }
-    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false,
+    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false, mine: String = "", add: Bool = false,
              valid: () -> Bool = { true }) -> Any {
         // A stop that arrived just before this step still ends it.
         lock.lock(); halted = ProcessInfo.processInfo.systemUptime - haltedAt < 0.2; lock.unlock()
@@ -635,7 +736,7 @@ final class Hands {
         if verb == "menu" { return menu(words) }
         let points = stride(from: 0, to: at.count - 1, by: 2).map { eyes.point(at[$0], at[$0 + 1]) }
         if verb == "open" {
-            let opened = open(words, fresh: fresh)
+            let opened = open(words, fresh: fresh, mine: mine, add: add)
             if let p = caret() { _ = show(p, "open", "") }
             return opened
         }
@@ -1032,7 +1133,8 @@ final class Hands {
 
     /// Chrome and its kin open a link in a new window of the running browser when asked.
     private static let windowed = ["com.google.Chrome", "com.google.Chrome.canary", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi", "org.chromium.Chromium"]
-    private func open(_ target: String, fresh: Bool = false) -> Any {
+    /// `fresh` asks for a window of its own, `add` for one more tab. `mine` is the tab this task already opened and goes on in.
+    private func open(_ target: String, fresh: Bool = false, mine: String = "", add: Bool = false) -> Any {
         let space = NSWorkspace.shared, options = NSWorkspace.OpenConfiguration()
         options.activates = true
         let began = ProcessInfo.processInfo.systemUptime
@@ -1050,35 +1152,33 @@ final class Hands {
         if link == nil, target.contains("."), !target.contains(" "), Hands.match(target, installed(), { $0.name }) == nil { link = URL(string: "https://" + target) }
         if let link, link.scheme?.hasPrefix("http") == true || link.scheme == "x-apple.systempreferences" || link.scheme == "mailto" || link.isFileURL {
             let browser = link.scheme?.hasPrefix("http") == true ? Chrome.application ?? space.urlForApplication(toOpen: link) : nil
-            let running = browser.flatMap { url in space.runningApplications.first { $0.bundleURL == url } }
+            // A helper copy that only hands a link over has the same address and dies at once.
+            let running = browser.flatMap { url in space.runningApplications.filter { $0.bundleURL == url && !$0.isTerminated && $0.activationPolicy == .regular }
+                .min { ($0.launchDate ?? .distantFuture) < ($1.launchDate ?? .distantFuture) } }
             if let running { page = eyes.title(running).0 }
-            // Open with no window left: the page needs a new one, or it lands nowhere.
-            let bare = running.map { (attr(AXUIElementCreateApplication($0.processIdentifier), "AXWindows") as? [AXUIElement] ?? []).isEmpty } ?? false
-            if bare, let browser, Hands.windowed.contains(running?.bundleIdentifier ?? "") { options.createsNewApplicationInstance = browser == Chrome.application }
-            // Beside other tasks, a page gets a window of its own, so neither task loses its place.
-            if fresh, let browser, let running, let id = running.bundleIdentifier, Hands.windowed.contains(id) {
-                let root = AXUIElementCreateApplication(running.processIdentifier)
-                let before = Set((attr(root, "AXWindows") as? [AXUIElement] ?? []).map(windowNumber))
-                options.createsNewApplicationInstance = true
-                Chrome.open(link, in: browser, configuration: options) { _, _ in }
-                let started = ProcessInfo.processInfo.systemUptime
-                while !stopped, ProcessInfo.processInfo.systemUptime - started < 8 {
-                    let added = (attr(root, "AXWindows") as? [AXUIElement] ?? []).filter {
-                        windowNumber($0) != 0 && !before.contains(windowNumber($0)) && text($0, "AXRole") == "AXWindow"
-                    }
-                    if added.count == 1, let top = added.first {
-                        if element(root, "AXFocusedWindow").map({ CFEqual(top, $0) }) != true {
-                            AXUIElementPerformAction(top, "AXRaise" as CFString)
-                        }
-                        if !inFront(running) { raise(running) }
-                        // The engine waits for content in the bound window after releasing input.
-                        guard !stopped, inFront(running), windowed(running),
-                              let current = element(root, "AXFocusedWindow"), CFEqual(top, current) else { usleep(25_000); continue }
-                        return ["note": "\(running.localizedName ?? target) opened it in a new window"]
-                    }
-                    usleep(25_000)
+            if let running, Hands.windowed.contains(running.bundleIdentifier ?? "") {
+                if running.bundleIdentifier == "com.google.Chrome", !running.isHidden || running.unhide(),
+                   let (did, tab) = Chrome.show(link, how: fresh ? "window" : add ? "add" : "", mine: mine) {
+                    return settled(running, target, page: did == "there" ? nil : page, link: link, since: began, tab: did == "there" ? nil : tab,
+                                   note: did == "there" ? "it was already open, now in front" : did == "mine" ? "opened in your own tab" : nil)
                 }
-                return error(stopped ? "stopped" : "the new window did not show")
+                let before = Set(windows(running.processIdentifier).map(windowNumber))
+                // Beside other tasks a page gets a window of its own, and so does one in a browser with none left:
+                // a helper hands the address over and ends, so the browser itself is what to wait for.
+                if fresh || before.isEmpty {
+                    options.createsNewApplicationInstance = true
+                    Chrome.open(link, in: browser!, configuration: options) { _, _ in }
+                    while !stopped, ProcessInfo.processInfo.systemUptime - began < 4 {
+                        if let new = windows(running.processIdentifier).first(where: { !before.contains(windowNumber($0)) }) {
+                            let number = windowNumber(new)
+                            let front = self.front(running.processIdentifier, number) as? Object
+                            return ["note": front?["failure"] == nil ? "\(running.localizedName ?? target) opened it in a new window" : "opened in a new window behind the others",
+                                    "pid": Int(running.processIdentifier), "window": Int(number)]
+                        }
+                        usleep(25_000)
+                    }
+                    return error(stopped ? "stopped" : "the new window did not show")
+                }
             }
             let result: (NSRunningApplication?, String?)? = waitFor(8) { done in
                 let finish: (NSRunningApplication?, Error?) -> Void = { done(($0, $1?.localizedDescription)) }
@@ -1089,30 +1189,48 @@ final class Hands {
         } else if link != nil {
             return error("only web links, mail and System Settings links can be opened")
         } else {
-            guard let app = Hands.match(target, installed(), { $0.name }) else { return error("no app called \(target) is installed") }
+            guard let app = Hands.match(target, installed(), { $0.name }) else { return error("no app called \(target) is installed. Use the website that does the same, open its address now") }
             let result: (NSRunningApplication?, String?)? = waitFor(12) { done in
                 space.openApplication(at: app.url, configuration: options) { done(($0, $1?.localizedDescription)) }
             }
             (opened, failure) = result ?? (nil, "it took too long")
         }
         guard let app = opened, failure == nil else { return error(failure ?? "it did not open") }
-        // Not done until the person can see it.
+        return settled(app, target, page: fresh ? nil : page, link: link, since: began)
+    }
+    /// Done once the person can see it. A page that is open counts, also when its app is slow to come
+    /// forward: called a failure it was opened again and again, and left a pile of windows.
+    private func settled(_ app: NSRunningApplication, _ target: String, page: String?, link: URL?, since began: Double, tab: String? = nil, note: String? = nil) -> Any {
+        var stopped: Bool { halted(since: began) }
         let started = ProcessInfo.processInfo.systemUptime
-        var raised = 0.0
+        var raised = -1.0
+        func result(_ words: String) -> Object {
+            var done: Object = ["note": words, "pid": Int(app.processIdentifier)]
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.3)
+            if let window = element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow") ?? windows(app.processIdentifier).first { done["window"] = Int(windowNumber(window)) }
+            if let tab { done["tab"] = tab }
+            return done
+        }
         while !stopped {
             let waited = ProcessInfo.processInfo.systemUptime - started
             if inFront(app), windowed(app) {
                 // A new page takes its name once it starts to show. That is the moment to look.
-                while !fresh, let page, let link, !stopped, ProcessInfo.processInfo.systemUptime - started < 2.5, !pageReady(app, link: link, previous: page) { usleep(25_000) }
-                guard !stopped, inFront(app) else { return error("The app lost focus.") }
-                return ["note": "\(app.localizedName ?? target) is in front"]
+                while let page, let link, !stopped, ProcessInfo.processInfo.systemUptime - started < 1.2, !pageReady(app, link: link, previous: page) { usleep(20_000) }
+                guard !stopped else { break }
+                return result(note ?? "\(app.localizedName ?? target) is in front")
             }
             // Some apps come forward long before their window does. The next look shows it.
-            if waited > 8 { break }
-            if !inFront(app) || waited > 1, waited - raised > 0.25 { raised = waited; raise(app) }
+            if waited > (link == nil ? 8 : 2) { break }
+            if !inFront(app) || waited > 1, waited - raised > 0.25 {
+                if raised >= 0, !inFront(app), let window = windows(app.processIdentifier).first { Hands.summon(app.processIdentifier, windowNumber(window)) } else { raise(app) }
+                raised = waited
+            }
             usleep(20_000)
         }
-        return error(inFront(app) ? "The app has no visible window." : "The app did not come to the front.")
+        if stopped { return error("stopped") }
+        guard !windows(app.processIdentifier).isEmpty else { return error("The app has no visible window.") }
+        return result("it is open, but another window is still in front of it")
     }
     private func place(_ name: String, _ frame: CGRect) -> Any {
         guard let app = name.isEmpty ? workingApp() : running(name) else { return error("\(name) is not open") }

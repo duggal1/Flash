@@ -64,7 +64,7 @@ fn main() {
         // The pretend Mac's open tabs, clipboard and command log start fresh for each job.
         for f in [".commands", ".clipboard"] { let _ = std::fs::remove_file(root.join(f)); }
         let tabs: Vec<String> = job["tabs"].as_array().into_iter().flatten().enumerate()
-            .map(|(i, t)| format!("Google Chrome\t1\t{}\t{}\t{}\t101", i + 1, t[0].as_str().unwrap(), t[1].as_str().unwrap())).collect();
+            .map(|(i, t)| format!("Google Chrome\t1\t{}\t{}\t{}\t101\t{}", i + 1, t[0].as_str().unwrap(), t[1].as_str().unwrap(), i + 1)).collect();
         std::fs::write(root.join(".tabs"), tabs.join("\n")).unwrap();
         // Sound jobs: a real microphone path with the recogniser, and a hand that snaps every two
         // seconds until the sound is learned, then once more.
@@ -97,7 +97,7 @@ fn main() {
         }
         let (mut open, mut any, mut spoken, mut steps, mut ends, mut replies, mut first) = (HashSet::new(), false, vec![], vec![], vec![], 0, None);
         loop {
-            let wait = if any && open.is_empty() { Duration::from_millis(job["settle"].as_u64().unwrap_or(700)) } else { Duration::from_secs(90).saturating_sub(began.elapsed()) };
+            let wait = if any && open.is_empty() { Duration::from_millis(job["settle"].as_u64().unwrap_or(700)) } else { Duration::from_secs(if job["during_scroll"] == true { 30 } else { job["within"].as_u64().unwrap_or(0).max(90) }).saturating_sub(began.elapsed()) };
             let Ok(e) = rx.recv_timeout(wait) else { break };
             let (id, value) = (e["id"].as_u64().unwrap_or(0), e["value"].as_str().unwrap_or_default().to_owned());
             match e["kind"].as_str().unwrap_or_default() {
@@ -124,22 +124,25 @@ fn main() {
         let pages = state["all"].to_string().to_lowercase();
         let list = |k: &str| job[k].as_array().into_iter().flatten().map(|v| v.as_str().unwrap().to_lowercase()).collect::<Vec<_>>();
         let mut wrong: Vec<String> = vec![];
-        for w in list("want") { match { let (head, rest) = w.split_once('*').unwrap_or((&w, "")); logs.iter().filter(|l| l.starts_with(head) && l.contains(rest)).count() } { 1 => {} n => wrong.push(format!("{w:?} happened {n} times")) } }
+        for w in list("want") { match { let (head, rest) = w.split_once('*').unwrap_or((&w, "")); logs.iter().filter(|l| l.starts_with(head) && l.contains(rest)).count() } { n if n as u64 == job["times"][w.as_str()].as_u64().unwrap_or(1) => {} n => wrong.push(format!("{w:?} happened {n} times")) } }
         for w in list("never") { if logs.iter().any(|l| l.starts_with(&w)) { wrong.push(format!("{w:?} must not happen")); } }
         for w in list("told") { if !w.split('|').any(|w| words.contains(w)) { wrong.push(format!("did not say {w:?}")); } }
         let ran = std::fs::read_to_string(root.join(".commands")).unwrap_or_default().to_lowercase();
         for w in list("ran") { if !w.split('|').any(|w| ran.contains(w)) { wrong.push(format!("never ran {w:?}")); } }
-        for w in list("pages") { if !pages.contains(&w) { wrong.push(format!("{w:?} is not open")); } }
+        for w in list("pages") { if !w.split('|').any(|w| pages.contains(w)) { wrong.push(format!("{w:?} is not open")); } }
         if let Some(n) = job["windows"].as_u64() { if state["layout"].as_array().map_or(0, Vec::len) as u64 != n { wrong.push(format!("{} windows side by side, not {n}", state["layout"].as_array().map_or(0, Vec::len))); } }
+        // Pages Flash opened and left behind count against it.
+        if let Some(most) = job["most_tabs"].as_u64() { if state["tabs"].as_u64().unwrap_or(0) > most { wrong.push(format!("{} tabs are open, {most} would do", state["tabs"])); } }
         if job["during_scroll"] == true {
             if state["savedVisible"] != true { wrong.push("did not save a post in view at speech".into()); }
             if state["resumed"] != true { wrong.push("scroll did not resume after saving".into()); }
         }
-        if job["closed"] == true && state["tabsLeft"] != 0 && std::fs::read_to_string(root.join(".tabs")).is_ok_and(|t| !t.trim().is_empty()) { wrong.push("original tabs still open".into()); }
-        if !open.is_empty() { wrong.push("never ended".into()); }
+        if job["closed"] == true && state["tabsLeft"] != 0 && std::fs::read_to_string(root.join(".tabs")).is_ok_and(|t| tabs.iter().any(|l| t.contains(l.as_str()))) { wrong.push("original tabs still open".into()); }
+        if !open.is_empty() && !(job["during_scroll"] == true && state["resumed"] == true) { wrong.push("never ended".into()); }
         if ends.iter().any(|e| e.starts_with("error")) { wrong.push("ended in an error".into()); }
         let most = job["within"].as_f64().unwrap_or(20.);
-        if took > most { wrong.push(format!("took longer than {most} seconds")); }
+        // A long scroll goes on past the end of its job.
+        if took > most && job["during_scroll"] != true { wrong.push(format!("took longer than {most} seconds")); }
         if ["couldn't", "can't", "cannot", "unable"].iter().any(|w| words.contains(w)) { wrong.push("said it could not".into()); }
         let count = spoken.concat().split_whitespace().count();
         total += 1; passed += wrong.is_empty() as usize; times.push(took);

@@ -269,6 +269,7 @@ async fn settings(
     let mac_sound = mac_sound.unwrap_or(false);
     let saved = json!({"voice":voice,"sensitivity":sensitivity,"speed":speed,"spoken":spoken,"color":color,"motion":motion,
         "model":model,"personality":personality,"autostart":autostart,"mac_sound":mac_sound});
+    flash_engine::trace::note("settings", saved.clone());
     state()?.configure(model, personality, autostart)?;
     state()?.settings(&voice, sensitivity, spoken)?;
     call(json!({"cmd":"appearance","color":color,"motion":motion}))?;
@@ -297,6 +298,7 @@ fn preload(app: &Arc<Runtime>, root: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(root.join("preferences.json")).ok()?;
     let mut p: Value = serde_json::from_str(&text).ok()?;
     if p["model"] == "auto" { p["model"] = json!("haiku"); }
+    flash_engine::trace::note("settings", p.clone());
     app.settings(p["voice"].as_str()?, p["sensitivity"].as_u64()?, p["spoken"].as_bool()?).ok()?;
     let (model, style) = (p["model"].as_str()?.into(), p["personality"].as_str()?.into());
     app.configure(model, style, p["autostart"].as_bool()?).ok()?;

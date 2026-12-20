@@ -30,7 +30,7 @@ for raw in sys.stdin:
     log.write(json.dumps({"text": said, "picture": len(parts) > 1}) + "\n"); log.flush()
     head = said.split("\n")[0]
     other = lambda name: re.search(r'\n(\d+) "' + name, said).group(1)
-    if "Get ready" in said: reply = "done"
+    if "Rehearsal" in said: reply = "done"
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
@@ -41,13 +41,14 @@ for raw in sys.stdin:
     elif "stop yourself" in head: reply = "stop " + re.search(r"task (\d+)", head).group(1) + "\ndone" if "New request" in head else "say Nothing is running.\ndone"
     elif "stop the old one" in head: reply = "stop 1\nsay It had already ended.\ndone"
     elif "mumbled order" in head: reply = "ignore" if "New request" in head else "say I will leave it.\ndone"
-    elif "check alongside" in head: reply = "say Ready.\ndone"
+    elif "check alongside" in head: reply = "talk Ready.\ndone"
     elif "partial failure" in head: reply = "task check alongside\ntask bad badge\ndone"
     elif "hold this task" in head: reply = "wait 15\ndone"
     elif "open notes and scroll up" in head: reply = "open Notes\nwheel 8\ndone" if "New request" in head else "done"
-    elif "tell me what" in head: reply = "say That describes an action.\ndone"
+    elif "empty promise" in head: reply = "say Saved it for you.\ndone" if "New request" in head else "key playpause\nsay Saved it.\ndone"
+    elif "tell me what" in head: reply = "talk That describes an action.\ndone"
     elif "bad badge" in head: reply = "badge 7.5\ntype unsafe"
-    elif "explain architecture" in head: reply = "say Architecture is how the parts fit together.\ndone"
+    elif "explain architecture" in head: reply = "talk Architecture is how the parts fit together.\ndone"
     elif "scroll up" in head: reply = "wheel 8\ndone"
     elif "scroll down" in head: reply = "wheel -8\ndone"
     elif "show numbers" in head: reply = "badges on"
@@ -70,14 +71,14 @@ for raw in sys.stdin:
     elif "You are paused" in said: reply = "flash resume\ndone" if "listen to me again" in head else "open Safari\ndone"
     elif "take a break" in head: reply = "flash pause\ndone"
     elif "You had just asked them" in said: reply = "answer " + ("yes" if "go right ahead" in head else "no") + "\ndone"
-    elif "hunter" in head: reply = "private\nsay Please type that yourself.\ndone"
+    elif "hunter" in head: reply = "private\ntalk Please type that yourself.\ndone"
     elif "guide me" in head: reply = "say Use the button.\ndone" if "Blocked in guide mode" in said else "guide\nclick 40 40\ntype unsafe"
     elif "concurrent press" in head and "New request" in head: reply = "click 42 42\ndone"
     elif "direct button" in head and "New request" in head: reply = "click 40 40\ntype unsafe"
     elif "outdated coordinates" in head and "New request" in head: reply = "click 23 23\ntype unsafe"
     elif "stale button" in head and "New request" in head: reply = "click 41 41\ntype unsafe"
-    elif "what color" in said: reply = "say Blue.\ndone" if len(parts) > 1 else "look"
-    elif "Check their words again" in said: reply = "done"
+    elif "what color" in said: reply = "talk Blue.\ndone" if len(parts) > 1 else "look"
+    elif "Every part of it there now" in said: reply = "done"
     elif "now yellow" in said: reply = "click 30 30\ndone"
     elif "wait for me" in said:
         text("click 5 5\n")
@@ -87,11 +88,11 @@ for raw in sys.stdin:
     elif "send it to mom" in said: reply = "confirm Send this to Mom?\nclick 900 900\ndone"
     elif "press send" in said: reply = "click 900 900\ntype after\ndone"
     elif "broken" in said: reply = "open Nothing\ntype secret plans\ndone"
-    elif "capital" in said: reply = "say Tokyo.\ndone"
+    elif "capital" in said: reply = "talk Tokyo.\ndone"
     elif "play the music" in said: reply = "key playpause\ndone"
     elif "talking to bob" in said: reply = "ignore"
     elif "in a second" in said: reply = "later 1s drink water\nlater every 10m stretch\ndone"
-    elif "drink water" in said: reply = "say Time to drink water.\ndone"
+    elif "drink water" in said: reply = "talk Time to drink water.\ndone"
     elif "cloud" in said: reply = "run touch ~/left-behind\ndone"
     elif "sign in" in said and "They added" not in said: reply = "handoff Sign in, then tell me."
     else: reply = "done"
@@ -298,6 +299,10 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     assert_eq!(finish(None), ["open Google Chrome", "scroll", "end Done"]);
     app.hear("what is the capital of Japan").unwrap();
     assert_eq!(finish(None), ["says Tokyo.", "end Done"]);
+    // Nothing ran, so "Saved it for you" is never heard. The second reply does the work.
+    app.hear("empty promise").unwrap();
+    let heard = finish(None);
+    assert!(!heard.iter().any(|h| h.contains("for you")) && heard.len() > 1, "{heard:?}");
     // The screen comes as text. A picture only when the model asks for one.
     app.hear("what color is the sky in the picture").unwrap();
     assert_eq!(finish(None), ["says Blue.", "end Done"]);
@@ -448,7 +453,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     assert!(!fs::read_to_string(home.join("journal.txt")).unwrap_or_default().contains("hunter"));
     let log = fs::read_to_string(bin.join("claude.log")).unwrap();
     let messages: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    let primed = messages.iter().filter(|m| m["text"].as_str().unwrap().contains("Get ready")).count();
+    let primed = messages.iter().filter(|m| m["text"].as_str().unwrap().contains("Rehearsal") && m["text"].as_str().unwrap().contains("whether")).count();
     let requests = messages.iter().filter(|m| m["text"].as_str().unwrap().starts_with("New request")).count();
     // Every session is greeted before its first request, those of a burst too.
     assert!(primed <= 12 && requests > 18, "Sessions are kept and reused, {primed} started for {requests} requests");
@@ -456,7 +461,7 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // A picture goes along when it asks for one, or when a step just failed.
     assert_eq!(pictures.iter().filter(|p| p["text"].as_str().unwrap().contains("what color")).count(), 2);
     assert!(pictures.iter().all(|p| ["what color", "did not work", "not run", "the last step failed"].iter().any(|w| p["text"].as_str().unwrap().contains(w))), "{pictures:?}");
-    let work: Vec<&str> = messages.iter().map(|m| m["text"].as_str().unwrap()).filter(|t| !t.contains("Get ready")).collect();
+    let work: Vec<&str> = messages.iter().map(|m| m["text"].as_str().unwrap()).filter(|t| !t.contains("Rehearsal")).collect();
     assert!(work.iter().all(|t| t.contains("button \"Send\" 900 900")));
     let side = work.iter().find(|t| t.lines().next().unwrap().contains("check my gmail")).unwrap();
     assert!(side.contains("Other tasks running at the same time") && side.contains("open youtube"), "{side}");

@@ -38,6 +38,12 @@ FLASH_BENCH_OPEN=1 cargo test --manifest-path engine/Cargo.toml --features nativ
 
 The scripted planner in engine/tests/agent.rs checks that four new requests finish during a sustained scroll, a seventh spoken request passes queued work, and group cancellation and partial failure preserve child outcomes. The opt-in live conversation check requires five distinct answers and the parent must finish last. The case scorer rejects missing and duplicate results.
 
+### Whole jobs in a hidden Chrome
+
+49 jobs, about 3 minutes with 4 lanes. The planner is real, so one run proves little: run the suite several times and read every miss with
+`python3 scripts/trace.py NEW_FOLDER/NAME.trace`. Besides the sites they cover a Sudoku page, a chess page and a pretend Chess app, pages left open
+(`most_tabs`), speech that goes on after a pause, and a post saved while the feed scrolls. The board finder has only met these boards: real chess sites show hidden browsers a bot check.
+
 ### All 500 use cases
 
 ```sh

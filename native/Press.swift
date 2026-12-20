@@ -45,51 +45,45 @@ final class PressTargets {
         lock.unlock()
         let stale = error("Control expired, moved or covered. Read the window again.")
         guard let target, ProcessInfo.processInfo.systemUptime - target.created < 30 else { return stale }
-        let p = CGPoint(x: target.frame.midX, y: target.frame.midY)
+        let e = target.control
+        AXUIElementSetMessagingTimeout(e, 0.6)
+        // The very same control, with the same name, in the same window. Where it stands now does not matter:
+        // a page that is still settling moves its buttons, and a tab's close button answers for its tab.
+        func same() -> Bool {
+            guard text(e, "AXRole") == target.role, !Self.protected(e), attr(e, "AXEnabled") as? Bool != false, attr(e, "AXHidden") as? Bool != true else { return false }
+            if target.role == "AXMenuItem" { return text(e, "AXTitle") == target.name }
+            guard label(e) == target.name else { return false }
+            return element(e, "AXWindow").map { CFEqual($0, target.window) } ?? true
+        }
+        guard same() else { return stale }
+        let frame = bounds(e) ?? target.frame
+        let p = CGPoint(x: frame.midX, y: frame.midY)
+        // Many pages arm a row's buttons only while the pointer is on it.
+        if target.role != "AXMenuItem", !under(e, p) { hover(p); usleep(60_000); guard same() else { return stale } }
+        guard ready(p) else { return error("The person is using the mouse right now. Try again.") }
+        if Self.fields.contains(target.role) {
+            let system = AXUIElementCreateSystemWide()
+            AXUIElementSetMessagingTimeout(system, 0.1)
+            _ = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let until = ProcessInfo.processInfo.systemUptime + 0.35
+            repeat {
+                if attr(e, "AXFocused") as? Bool == true || element(system, "AXFocusedUIElement").map({ CFEqual($0, e) }) == true {
+                    return ["note": "Field focused"]
+                }
+                usleep(12_000)
+            } while ProcessInfo.processInfo.systemUptime < until
+            return error("Field focus could not be verified.")
+        }
+        guard Self.sent(e) else { return error("AXPress unconfirmed. Inspect the result before trying anything else.") }
+        return ["note": "AXPress dispatched"]
+    }
+    private func under(_ control: AXUIElement, _ p: CGPoint) -> Bool {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
         var hit: AXUIElement?
-        func under() -> Bool {
-            hit = nil
-            guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success else { return false }
-            var each = hit
-            for _ in 0..<5 { guard let e = each else { break }; if CFEqual(e, target.control) { return true }; each = element(e, "AXParent") }
-            return false
-        }
-        // Many pages show a row's buttons only while the pointer is on it.
-        if !under() { hover(p); usleep(150_000); guard under() else { return stale } }
-        for _ in 0..<5 {
-            guard let e = hit else { break }
-            if CFEqual(e, target.control) {
-                // A menu item belongs to no window.
-                if target.role == "AXMenuItem", element(e, "AXWindow") == nil {
-                    guard bounds(e) == target.frame, text(e, "AXTitle") == target.name, attr(e, "AXEnabled") as? Bool != false, ready(p) else { return stale }
-                    guard Self.sent(e) else { return error("AXPress unconfirmed. Inspect the result before trying anything else.") }
-                    return ["note": "AXPress dispatched"]
-                }
-                guard let window = element(e, "AXWindow"), CFEqual(window, target.window),
-                      bounds(e) == target.frame, text(e, "AXRole") == target.role,
-                      label(e) == target.name, attr(e, "AXEnabled") as? Bool == true,
-                      attr(e, "AXHidden") as? Bool != true, !Self.protected(e), ready(p) else { return stale }
-                if Self.fields.contains(target.role) {
-                    _ = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                    let until = ProcessInfo.processInfo.systemUptime + 0.35
-                    repeat {
-                        if attr(e, "AXFocused") as? Bool == true || element(system, "AXFocusedUIElement").map({ CFEqual($0, e) }) == true {
-                            return ["note": "Field focused"]
-                        }
-                        usleep(12_000)
-                    } while ProcessInfo.processInfo.systemUptime < until
-                    return error("Field focus could not be verified.")
-                }
-                guard Self.sent(e) else {
-                    return error("AXPress unconfirmed. Inspect the result before trying anything else.")
-                }
-                return ["note": "AXPress dispatched"]
-            }
-            hit = element(e, "AXParent")
-        }
-        return stale
+        guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success else { return false }
+        for _ in 0..<5 { guard let e = hit else { break }; if CFEqual(e, control) { return true }; hit = element(e, "AXParent") }
+        return false
     }
 }
 
