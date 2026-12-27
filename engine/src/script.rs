@@ -38,6 +38,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("key", 0, 0, true),
     ("hold", 0, 0, true),
     ("window", 4, 4, true),
+    ("arrange", 0, 0, true),
     ("appearance", 0, 0, true),
     ("point", 2, 2, true),
     ("fill", 0, 0, true),
@@ -130,6 +131,8 @@ impl Step {
             "type" | "python" => unescape(rest),
             // press "Save" and press Save are the same.
             "press" | "button" | "field" if rest.len() > 2 && rest.starts_with('"') && rest.ends_with('"') => rest[1..rest.len() - 1].to_owned(),
+            // The shell's way to write the same command. It looked for an app called "-a Safari".
+            "open" if rest.starts_with("-a ") => rest[3..].trim().trim_matches(['"', '\'']).to_owned(),
             _ => rest.to_owned(),
         };
         Some(Ok(Step { verb, at, text }))
@@ -183,11 +186,13 @@ mod tests {
     #[test]
     fn commands_parse_with_numbers_and_text() {
         assert_eq!(ok("open Google Chrome").text, "Google Chrome");
+        assert_eq!((ok("open -a Safari").text.as_str(), ok("open -a \"Google Chrome\"").text.as_str()), ("Safari", "Google Chrome"));
         assert_eq!(ok("click 820 103").at, [820., 103.]);
         assert_eq!(ok("Click: 820, 103").at, [820., 103.]);
         assert_eq!(ok("scroll 500 400 -10").at, [500., 400., -10.]);
         assert_eq!(ok("scroll 500 400 -3 30").at.len(), 4);
         let place = ok("window 0 25 720 875 Google Chrome");
+        assert_eq!(ok("arrange right").text, "right");
         assert_eq!((place.at.len(), place.text.as_str()), (4, "Google Chrome"));
         assert_eq!(ok("type 42 is the answer\\nnext").text, "42 is the answer\nnext");
         assert_eq!(ok("draw 1 2 3 4 5 6 7").at.len(), 6);

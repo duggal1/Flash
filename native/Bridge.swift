@@ -28,6 +28,7 @@ private final class Desktop: NSObject {
         // Flash's own clicks and keys carry its mark. Only the person's input counts here.
         if let w = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel], handler: { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return }
+            self?.changes.actionStarted()
             self?.hands.userInput()
             if self?.beacon.holding != true { self?.beacon.hide() }
             guard event.type == .keyDown else { return }
@@ -108,13 +109,23 @@ private final class Desktop: NSObject {
                 return error("Missing task window.")
             }
             return eyes.readWindow(pid, number)
+        case "prepare_read":
+            guard Eyes.allowed, let (id, target) = eyes.watchable() else { return false }
+            changes.prepareRead(target, on: id) {
+                let reader = Eyes(targets: self.eyes.targets)
+                guard var scene = reader.read(budget: 0.14, prepare: false) as? Object, reader.currentDisplay == id else { return nil }
+                scene["display"] = id
+                return scene
+            }
+            return true
         case "read":
             seeing.lock(); defer { seeing.unlock() }
             let watch = obj["watch"] as? Bool == true && Eyes.allowed
             let visual = obj["visual"] as? Bool == true
-            var scene = eyes.read(exact: obj["exact"] as? Bool == true, budget: (obj["budget_ms"] as? Double).map { $0 / 1000 }, feed: obj["feed"] as? Bool == true) { id, window in
+            let early = watch && visual && obj["first"] as? Bool == true ? changes.takeRead(validate: eyes.reuse) : nil
+            var scene = early ?? (eyes.read(exact: obj["exact"] as? Bool == true, budget: (obj["budget_ms"] as? Double).map { $0 / 1000 }, feed: obj["feed"] as? Bool == true) { id, window in
                 if watch { self.changes.watch(id, window: window, visual: visual) }
-            } as? Object ?? [:]
+            } as? Object ?? [:])
             if scene["sensitive"] as? Bool == true || (scene["window"] as? Int ?? 0) == 0 || !Eyes.allowed {
                 changes.watch(nil)
             } else if watch {
@@ -148,7 +159,8 @@ private final class Desktop: NSObject {
         case "motion": return changes.marker()
         case "reaction":
             guard let tick = obj["tick"] as? Int else { return false }
-            return ["changed": changes.changed(since: tick, timeoutMS: obj["timeout_ms"] as? Int ?? 180)]
+            let changed = changes.changed(since: tick, timeoutMS: obj["timeout_ms"] as? Int ?? 180)
+            return ["changed": changed, "tick": changes.marker()["tick"] ?? tick]
         case "navigate":
             guard let pid = obj["pid"] as? Int32, pid > 0, let window = obj["window"] as? UInt32, window > 0,
                   let key = obj["key"] as? String else { return error("Missing task window") }
@@ -209,7 +221,7 @@ private final class Desktop: NSObject {
     func handle(_ obj: Object) -> Any {
         switch obj["cmd"] as? String {
         case "installed": return hands.installs(obj["name"] as? String ?? "")
-        case "arrange": return hands.arrange(obj["place"] as? String ?? "")
+        case "arrange": return hands.arrange(obj["place"] as? String ?? "", expected: obj["expected"] as? [Int])
         case "numbers": return hints.show(obj["controls"] as? [Object] ?? [])
         case "number": return hints.take(obj["number"] as? Int ?? 0)
         case "input": return ["name": Audio.pick(obj["kind"] as? String ?? "") as Any? ?? NSNull()]

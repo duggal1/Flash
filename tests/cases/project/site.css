@@ -1,0 +1,5 @@
+body { margin: auto; max-width: 920px; font: 16px/1.4 system-ui; }
+header, nav { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
+main { padding-block: 48px; }
+img { width: 100%; }
+footer { padding: 16px; }

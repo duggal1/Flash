@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flash · Speed and accuracy plan</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:white;color:#292927;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+main{max-width:820px;padding:clamp(28px,7vw,76px) clamp(22px,7vw,72px) 100px;margin:auto}
+h1,h2{color:#171716;font-weight:600;line-height:1.25;text-wrap:balance}
+h1{font-size:clamp(25px,4vw,32px);letter-spacing:-.035em;margin:0 0 18px}
+h2{font-size:21px;letter-spacing:-.02em;margin:58px 0 16px}
+p{margin:0 0 16px;text-wrap:pretty}
+a{color:#354e6b;text-underline-offset:3px;text-decoration-color:#b8c4cf}
+a:hover{color:#101010}
+code{font: .91em ui-monospace,monospace;background:#f6f6f5;padding:2px 4px;border-radius:4px;overflow-wrap:anywhere}
+aside{background:#f7f7f6;border-radius:18px;padding:24px 28px;margin:32px 0}
+aside>p{font-size:14px;color:#666660;margin:0 0 7px}
+blockquote{margin:0;font-size:18px;line-height:1.5;font-weight:500}
+blockquote p{margin:0}
+@media print{main{padding:0}h2{break-after:avoid}p,aside{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<h1 id="flash-speed-and-accuracy-plan">Flash speed and accuracy plan</h1>
+<p>Borrow three ideas from Benson at <a href="https://github.com/kenveroworks/benson/tree/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis">9a0fb22</a>. Keep Flash’s existing streamed command lines. No extra model call to pick tools.</p>
+<aside>
+<p><strong>Planner instruction</strong></p>
+<blockquote>
+<p>Emit only necessary computer actions. Skip narration. Verify the result before claiming completion.</p>
+</blockquote>
+</aside>
+<h2 id="1-trim-the-action-list-first">1. Trim the action list first</h2>
+<p><a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Brain/OfferedActions.swift">Benson’s OfferedActions</a> removes disabled operations and their unused fields, then caches the remaining schema. Apply that to the command descriptions in <code>engine/src/brain.rs</code>. Keep a stable prefix for each permission and capability set. Update it when those capabilities change. Never select tools by matching words in the request.</p>
+<p>Keep primary actions like <code>open</code>, <code>press</code>, <code>fill</code>, <code>key</code>, <code>scroll</code> and <code>look</code> concise. Keep confirmation, password handoff, cancellation and proof rules intact. Leave every available ability reachable, including actions on a window that has yet to open. Preserve spoken start and finish updates separately from the action list.</p>
+<p>For “search this page for invoices”, use one <code>fill</code> when the search field and submit control are known. Skip separate focus, typing, click and screenshot calls. Measure calls saved. A shorter cached prompt alone may save little.</p>
+<h2 id="2-overlap-planning-with-the-pause">2. Overlap planning with the pause</h2>
+<p><a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Audio/WakeAndSTTManager.swift#L3584">Benson drafts during silence</a> and <a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Brain/JarvisOrchestrator.swift#L3816">checks the screen again</a>. Flash already warms sessions while listening. First test taking a read-only snapshot during the pause. If more overlap is worthwhile, try one buffered draft after 150 ms of quiet on an idle session. Never speak, act or write memory from a draft.</p>
+<p>Only reuse it after final recognition, echo rejection and an exact transcript, window, screen revision and task match. Discard the session on correction, interruption or mismatch. Exclude dictation, confirmations and protected input. A remote draft would send unfinished speech to the planner, so keep it off unless explicitly authorized. With Flash’s 350 ms endpoint, the nominal head start is 200 ms.</p>
+<h2 id="3-verify-the-target-then-move-on">3. Verify the target, then move on</h2>
+<p>Combine <a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Hands/PressCheck.swift">PressCheck</a>, <a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Hands/SettleDetector.swift">SettleDetector</a> and <a href="https://github.com/kenveroworks/benson/blob/9a0fb229ac033f340ba0c99bd085bf192a0ec423/Sources/Jarvis/Hands/ScreenReceipt.swift">ScreenReceipt</a> in Flash’s existing <code>prove</code> path. Wake on a relevant control change. Preserve brief success or failure messages. Ignore unrelated animation. Retry only when the first press definitely did nothing. When uncertain, reread before acting. Test delayed sends, disappearing banners, moving video and stale controls.</p>
+<h2 id="decision-rule">Decision rule</h2>
+<p>Compare one change at a time on identical headless tasks. Track median and p95 from speech end to first useful action and verified completion, plus model turns, timeouts, wrong targets, duplicate sends and false successes. Keep a change only if latency improves without lowering verified completion or adding unsafe actions.</p>
+<h2 id="step-1-results">Step 1 results</h2>
+<p>The local Flash.app build passed signature verification. Terra 6.1 Fast with low reasoning effort is the default and the saved planner on this Mac. Two sessions rehearse concurrently. Flash checks for dead processes every 15 seconds without periodic model requests. The local screen read starts during a pause. Remote drafts remain off.</p>
+<p><strong>Screen comparison improved.</strong> On an Apple M1, the median for 220 shifted rows fell from 233 to 28 microseconds. Unchanged rows fell from 124 to 0.73 microseconds. For 12 shifted rows it was essentially flat at 1.61 versus 1.62 microseconds. This measures only the Rust comparison. Each figure comes from 11 alternating batches of 250 comparisons in release mode.</p>
+<p><strong>Planner speed is unresolved.</strong> Four synthetic launch requests ran three times per version through the real Terra planner, without desktop actions. The baseline already included parallel warmup. Median time to first text was 1.33 s before and 1.54 s after, counting replies only. The baseline returned 12 of 12 with one 29.12 s wait. The final version returned 11 of 12 with one 28.02 s timeout. All returned destinations were correct, including all three requests to open Twitter or whatever. The runs included varying machine load. These samples do not establish an end-to-end speed or accuracy gain.</p>
+<p><strong>Checks.</strong> The portable tests, 56 active native library tests, six focused integrations, nine UI contracts and two Swift checks passed. A separate recorded dictation check recognized seven of eight clips on both the baseline commit and this version. Both heard “Type hello world” as “Taipello World.” The 500-case run and live desktop verification remain outside Step 1.</p>
+</main></body></html>

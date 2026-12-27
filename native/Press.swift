@@ -31,12 +31,28 @@ final class PressTargets {
         saved.merge(targets) { _, new in new }
     }
 
-    /// A control that opens a menu keeps its app busy until that menu closes, so it never answers.
-    /// That is a press that worked, not one that failed.
-    static func sent(_ e: AXUIElement) -> Bool {
+    // A timeout can mean the app is waiting in a newly opened menu or dialog.
+    // Only a definite refusal permits trying a different way to press.
+    enum Outcome: Equatable {
+        case dispatched, refused, uncertain
+        init(_ answer: AXError) {
+            switch answer {
+            case .success: self = .dispatched
+            case .actionUnsupported, .invalidUIElement, .illegalArgument, .apiDisabled, .notImplemented: self = .refused
+            default: self = .uncertain
+            }
+        }
+    }
+    static func dispatch(_ e: AXUIElement) -> Outcome {
         AXUIElementSetMessagingTimeout(e, 0.6)
-        let answer = AXUIElementPerformAction(e, kAXPressAction as CFString)
-        return answer == .success || answer == .cannotComplete
+        return Outcome(AXUIElementPerformAction(e, kAXPressAction as CFString))
+    }
+    static func result(_ outcome: Outcome, note: String) -> Object {
+        switch outcome {
+        case .dispatched: return ["note": note]
+        case .refused: return error("The control refused the press.")
+        case .uncertain: return error("AXPress uncertain. Inspect the result. Never repeat unless the screen proves nothing happened.")
+        }
     }
 
     func press(_ key: String, hover: (CGPoint) -> Void = { _ in }, ready: (CGPoint) -> Bool) -> Object {
@@ -74,8 +90,7 @@ final class PressTargets {
             } while ProcessInfo.processInfo.systemUptime < until
             return error("Field focus could not be verified.")
         }
-        guard Self.sent(e) else { return error("AXPress unconfirmed. Inspect the result before trying anything else.") }
-        return ["note": "AXPress dispatched"]
+        return Self.result(Self.dispatch(e), note: "AXPress dispatched")
     }
     private func under(_ control: AXUIElement, _ p: CGPoint) -> Bool {
         let system = AXUIElementCreateSystemWide()

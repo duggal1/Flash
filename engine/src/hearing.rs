@@ -381,6 +381,18 @@ impl Runtime {
                 continue;
             }
             if !end {
+                if !utterance.previewed && utterance.prepared > 0 && detector.silent >= rate as u32 * 150 / 1000
+                    && !speaking && !self.dictating.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire) && self.hearing()
+                    && self.question.lock().unwrap().is_none() && self.live.lock().unwrap().is_empty() {
+                    utterance.previewed = true;
+                    let app = Arc::downgrade(self);
+                    let stops = utterance.stops;
+                    thread::spawn(move || {
+                        if let Some(app) = app.upgrade().filter(|a| a.hearing() && a.stops.load(Ordering::Acquire) == stops) {
+                            let _ = app.host.native(json!({"cmd":"prepare_read"}));
+                        }
+                    });
+                }
                 if let Some(t) = text {
                     if t != utterance.words {
                         if utterance.words.is_empty() { utterance.first_word = Some(Instant::now()); }
@@ -556,10 +568,11 @@ struct Utterance {
     joined: bool,
     /// How many tasks there are sessions for.
     prepared: usize,
+    previewed: bool,
 }
 impl Default for Utterance {
     fn default() -> Self {
-        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, first_word: None, loudest: 0., before: String::new(), onto: None, joined: false, prepared: 0 }
+        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, first_word: None, loudest: 0., before: String::new(), onto: None, joined: false, prepared: 0, previewed: false }
     }
 }
 
@@ -678,14 +691,27 @@ mod tests {
             for block in audio.chunks(512) {
                 app.audio(block, 16000);
             }
+            let mut transcript = None;
             loop {
                 let e = next();
                 assert_ne!(e["kind"], "missed", "{e}");
                 if e["kind"] == "transcript" {
+                    transcript = Some(e["value"].as_str().unwrap().to_owned());
                     eprintln!("{expected} -> {}", e["value"]);
                     if norm(e["value"].as_str().unwrap()) != norm(expected) { misses.push(key.to_owned()); }
                 }
-                if e["verb"] == "type" || e["cmd"] == "halt" { break }
+                assert_ne!(e["cmd"], "halt", "dictation must not stop unrelated tasks");
+                if e["kind"] == "dictating" && e["value"] == false {
+                    assert!(control::stop(expected), "unexpected end of dictation: {expected}");
+                    assert!(control::stop(&transcript.unwrap()));
+                    assert!(!app.dictating.load(Ordering::Acquire));
+                    break;
+                }
+                if e["verb"] == "type" {
+                    assert!(!control::stop(expected), "typed the dictation escape");
+                    assert_eq!(e["text"], format!("{} ", transcript.unwrap()));
+                    break;
+                }
             }
         }
         assert!(misses.is_empty(), "{misses:?}");

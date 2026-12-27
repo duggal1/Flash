@@ -31,6 +31,8 @@ for raw in sys.stdin:
     head = said.split("\n")[0]
     other = lambda name: re.search(r'\n(\d+) "' + name, said).group(1)
     if "Rehearsal" in said: reply = "done"
+    elif "session isolation" in head:
+        reply = "agents" if "New request" in head else "talk " + ("Isolated." if "fixture transcript" in said else "Wrong home.") + "\ndone"
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
     elif "New request" in head and "I did it" in head: reply = "steer " + other("sign in") + " okay I did it\ndone"
     elif "New request" in head and any(t in head for t in ["open youtube", "check my gmail", "draw a cat"]): reply = "wait 0.4\ndone"
@@ -86,6 +88,7 @@ for raw in sys.stdin:
         continue
     elif "open chrome" in said: reply = "open Google Chrome\nscroll 10 10 -5\ndone"
     elif "send it to mom" in said: reply = "confirm Send this to Mom?\nclick 900 900\ndone"
+    elif "place the window" in head: reply = "arrange right\ndone"
     elif "press send" in said: reply = "click 900 900\ntype after\ndone"
     elif "broken" in said: reply = "open Nothing\ntype secret plans\ndone"
     elif "capital" in said: reply = "talk Tokyo.\ndone"
@@ -120,6 +123,11 @@ impl Host for Desk {
             }
             "look" => Ok(json!({"image":"/9j/","width":1280,"height":800,"hash":format!("{:?}", Instant::now()),"app":"Finder","title":"","time":""})),
             "front_window" => Ok(json!([12, 34])),
+            "arrange" => {
+                assert_eq!(c["expected"], json!([12, 34]));
+                self.emit(json!({"verb":"arrange","text":c["place"]}));
+                Ok(json!({"verified":true,"note":"Window placed"}))
+            }
             "read" if c["exact"] == true => Ok(json!({"pid":12,"window":34,"title":self.2.load(std::sync::atomic::Ordering::SeqCst),"complete":true,"controls":[
                 {"key":"good","role":"AXButton","label":"Reply"},
                 {"key":"good","role":"AXTextField","label":"Subject","field":true},
@@ -227,6 +235,14 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
         assert!(steps.iter().all(|s| only.contains(&s.as_str())) && only.iter().all(|o| steps.iter().any(|s| s == o)), "{seen:?}");
         steps.len()
     };
+
+    let fixture = home.join("sandbox/.claude/projects/demo");
+    fs::create_dir_all(&fixture).unwrap();
+    fs::write(fixture.join("a.jsonl"), r#"{"type":"user","cwd":"/demo","message":{"role":"user","content":"fixture transcript"}}"#).unwrap();
+    std::env::set_var("FLASH_SHELL_HOME", home.join("sandbox"));
+    app.hear("session isolation").unwrap();
+    assert_eq!(finish(None), ["says Isolated.", "end Done"]);
+    std::env::remove_var("FLASH_SHELL_HOME");
 
     for phrase in ["open safari", "press number seven", "show numbers", "scroll down"] {
         app.hear(&format!("tell me what {phrase} means")).unwrap();
@@ -388,6 +404,8 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     // Sending is what they asked for. Only money and erasing for good ever ask.
     app.hear("press send").unwrap();
     assert_eq!(finish(None), ["click", "type after", "end Done"]);
+    app.hear("place the window").unwrap();
+    assert_eq!(finish(None), ["arrange right", "end Done"]);
 
     // After a failed step nothing that depended on it runs.
     app.hear("something broken").unwrap();
@@ -650,7 +668,9 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     fs::write(&saved, json!({"words":"what is the capital of Japan","at":at}).to_string()).unwrap();
     let (tx, events) = mpsc::channel();
-    let restored = Runtime::new(Arc::new(Desk(Mutex::new(tx), Default::default(), Default::default())), restart);
+    let brain = Arc::new(flash_engine::brain::Brain::default());
+    brain.configure("haiku", "Brief.").unwrap();
+    let restored = Runtime::with_brain(Arc::new(Desk(Mutex::new(tx), Default::default(), Default::default())), restart, brain);
     let mut cards = 0;
     let mut answered = false;
     loop {

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod diagnostics;
 use flash_engine::{
+    brain::{Brain, CODEX},
     runtime::{Host, Runtime},
     Result,
 };
@@ -270,7 +271,8 @@ async fn settings(
     let saved = json!({"voice":voice,"sensitivity":sensitivity,"speed":speed,"spoken":spoken,"color":color,"motion":motion,
         "model":model,"personality":personality,"autostart":autostart,"mac_sound":mac_sound});
     flash_engine::trace::note("settings", saved.clone());
-    state()?.configure(model, personality, autostart)?;
+    let app = state()?;
+    if app.configure(model, personality, autostart)? { app.warm(); }
     state()?.settings(&voice, sensitivity, spoken)?;
     call(json!({"cmd":"appearance","color":color,"motion":motion}))?;
     call(json!({"cmd":"speed","value":speed}))?;
@@ -294,15 +296,17 @@ fn allow_capture() {
     BOOT.notify_all();
 }
 /// Apply the last saved preferences. Nothing before the first setup has saved any.
-fn preload(app: &Arc<Runtime>, root: &Path) -> Option<Value> {
+fn preload(brain: &Brain, root: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(root.join("preferences.json")).ok()?;
     let mut p: Value = serde_json::from_str(&text).ok()?;
-    if p["model"] == "auto" { p["model"] = json!("haiku"); }
-    flash_engine::trace::note("settings", p.clone());
-    app.settings(p["voice"].as_str()?, p["sensitivity"].as_u64()?, p["spoken"].as_bool()?).ok()?;
-    let (model, style) = (p["model"].as_str()?.into(), p["personality"].as_str()?.into());
-    app.configure(model, style, p["autostart"].as_bool()?).ok()?;
+    if p["model"].is_null() || p["model"] == "auto" { p["model"] = json!(CODEX); }
+    brain.configure(p["model"].as_str()?, p["personality"].as_str()?).ok()?;
     Some(p)
+}
+
+#[tauri::command]
+fn current_planner() -> Result<&'static str> {
+    Ok(state()?.planner())
 }
 /// The Flash tile in setup, where AppKit takes the press and drags the app itself.
 #[tauri::command]
@@ -376,14 +380,22 @@ fn main() {
     };
     let _ = OWNER.set(owner);
     let interrupted = diagnostics::start(&root);
-    let runtime = Runtime::new(Arc::new(Mac(Events)), root.clone());
+    let brain = Arc::new(Brain::default());
+    let saved = preload(&brain, &root);
+    brain.maintain();
+    let runtime = Runtime::with_brain(Arc::new(Mac(Events)), root.clone(), brain);
     let _ = APP.set(runtime.clone());
-    // Preferences first, so the right planner and voice are the ones that warm up.
-    let saved = preload(&runtime, &root);
+    let saved = saved.filter(|p| {
+        flash_engine::trace::note("settings", (*p).clone());
+        let (Some(voice), Some(sensitivity), Some(spoken), Some(autostart)) =
+            (p["voice"].as_str(), p["sensitivity"].as_u64(), p["spoken"].as_bool(), p["autostart"].as_bool()) else { return false };
+        runtime.settings(voice, sensitivity, spoken).is_ok()
+            && runtime.configure(runtime.planner().into(), p["personality"].as_str().unwrap_or_default().into(), autostart).is_ok()
+    });
+    if saved.is_some() { runtime.warm(); }
     for role in ["listen", "speak"] {
         runtime.start_voice(role.into())
     }
-    runtime.warm();
     let desktop = tauri::Builder::default()
         .setup(move |app| {
             if app.path().app_local_data_dir()?.join("Models-v1") != root {
@@ -401,6 +413,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![recording, 
             boot,
+            current_planner,
             microphone,
             settings,
             setup_action,

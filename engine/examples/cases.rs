@@ -5,13 +5,34 @@ use flash_engine::{runtime::{Host, Runtime}, Result};
 use serde_json::{json, Value};
 use std::{collections::HashMap, io::Write, sync::{mpsc, Arc, Mutex}, time::{Duration, Instant}};
 
+#[path = "cases/desktop.rs"]
+mod desktop;
+#[path = "cases/web.rs"]
+mod web;
+#[path = "cases/sheet.rs"]
+mod sheet;
+#[cfg(test)]
+#[path = "cases/tests.rs"]
+mod interaction_tests;
+
 #[derive(Default)]
 struct Mac {
     app: String,
     title: String,
     window: u64,
+    previous: Option<desktop::Window>,
+    input: String,
+    downloads: HashMap<String,String>,
+    event: Option<String>,
+    folder: Option<Vec<Value>>,
+    trash: Vec<String>,
+    clipboard: Option<String>,
+    drafts: HashMap<String,String>,
+    sent_draft: Option<(String, Vec<Value>)>,
+    sheet_filter: Option<(usize, String)>,
     items: Vec<Value>,
     focus: Option<String>,
+    selection: Option<String>,
     /// Each listed control's row, so a field and a button of one name stay two controls.
     keys: HashMap<String, (String, String)>,
     made: u64,
@@ -65,15 +86,46 @@ const PAGES: &[(&str, &[&str])] = &[
     ("Actions", &["Build on windows: failed 2 hours ago, missing dependency cmake", "Build on macOS: passed"]),
     ("Releases", &["v0.1.0 Latest. ask now takes several pictures, which breaks old callers"]),
     ("Compare", &["main ... streaming: 4 commits, 3 files changed", "agent.rs +120 -14", "brain.rs +33 -2"]),
+    ("Field notes on interface feedback", &[
+        "Local study fixture · Design lab, 2025 · 20 participants using a voice interface.",
+        "Trial A: 300 ms response delay, 2 people repeated the request. Trial B: 1500 ms delay, 12 repeated it.",
+        "With an immediate visible status indicator at 1500 ms, 4 participants repeated themselves.",
+        "The trial did not measure performance outside the lab.",
+    ]),
+    ("Interface design · forms and controls", &[
+        "North workshop · Interface design notes · 2025 · local sample",
+        "An icon alone hid the export option from four of ten participants. With the label Export beside it, all ten found it.",
+        "Keep labels visible after typing. Show an error beside the problem field and keep the other answers.",
+        "Keyboard review: the focus marker disappeared against the dark header. A contrasting outline made it visible.",
+    ]),
+    ("Navigation and layout · usability study", &[
+        "Field journal · Navigation study · 2024 · local sample",
+        "In a checkout exercise, moving Back to a different corner on every screen led to repeated wrong taps.",
+        "Keep navigation stable. Reserve a single prominent action for the next step and group secondary controls together.",
+        "Test the whole flow at narrow widths, with enlarged text and with keyboard input alone.",
+    ]),
     ("Notifications", &["Lee Park mentioned you: great launch notes", "Mira liked your post"]),
 ];
 impl Mac {
     fn load(&mut self, w: &Value) {
+        self.downloads.clear();
+        self.previous = None;
+        self.event = None;
+        self.folder = None;
+        self.clipboard = None;
+        self.drafts.clear();
+        self.sent_draft = None;
+        self.sheet_filter = None;
+        self.trash = w["trash"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        self.input = "External microphone".into();
         self.app = w["app"].as_str().unwrap().into();
         self.title = w["title"].as_str().unwrap().into();
         self.items = w["items"].as_array().unwrap().iter().map(|i| i.clone()).collect();
         self.window += 1;
-        self.focus = None;
+        self.focus = w["focus"].as_str().map(String::from);
+        self.selection = w["selected"].as_str().map(String::from);
+        self.keys.clear();
+        self.all = false;
         self.top = 0;
         self.log.clear();
     }
@@ -82,6 +134,9 @@ impl Mac {
         self.log.push((Instant::now(), what));
     }
     fn page(&mut self, title: &str, rows: &[&str]) {
+        self.focus = None;
+        self.selection = None;
+        self.all = false;
         self.title = title.into();
         let bars: Vec<Value> = self.items.iter().filter(|i| i[1] == "Address and search bar" || i[1] == "Back").cloned().collect();
         self.items = bars;
@@ -89,12 +144,13 @@ impl Mac {
         self.items.extend(rows.iter().map(|r| json!(["text", r])));
     }
     fn rows(&self) -> Vec<(String, String, String, i64, i64)> {
-        self.items.iter().enumerate().map(|(n, i)| {
+        self.items.iter().filter(|item| self.visible_row(item)).enumerate().map(|(n, i)| {
             (i[0].as_str().unwrap().into(), i[1].as_str().unwrap().into(), i[2].as_str().unwrap_or_default().into(), 300 + (n as i64 % 2) * 400, 60 + n as i64 * 26 - self.top)
         }).filter(|r| r.4 > 0).collect()
     }
     fn read(&mut self) -> Value {
         let mut controls = vec![];
+        let mut selection = None;
         let items: Vec<String> = self.rows().into_iter().map(|(kind, name, value, x, y)| {
             let role = match kind.as_str() { "button" => "AXButton", "link" => "AXLink", "field" => "AXTextField", "checkbox" => "AXCheckBox", "menu" => "AXPopUpButton", _ => "" };
             if !role.is_empty() {
@@ -103,15 +159,63 @@ impl Mac {
                 self.keys.insert(key.clone(), (kind.clone(), name.clone()));
                 controls.push(json!({"app":self.app,"key":key,"role":role,"label":name,"field":kind == "field","x":x,"y":y}));
             }
+            if kind == "field" && self.focus.as_deref() == Some(&name) {
+                let length = value.encode_utf16().count();
+                let range = if self.all && length != 0 {
+                    "all text selected".into()
+                } else if let Some((head, tail)) = self.selection.as_deref().and_then(|s| value.rsplit_once(s)) {
+                    format!("selected {}..<{} of {length} UTF-16 units", head.encode_utf16().count(), length - tail.encode_utf16().count())
+                } else {
+                    format!("cursor at {length} of {length} UTF-16 units")
+                };
+                selection = Some(format!("Focused field at {x} {y}, {range}"));
+            }
             if kind == "field" { format!("field \"{name} = \"{}\"\" {x} {y}", ends(&value)) } else { format!("{kind} \"{name}\" {x} {y}") }
         }).collect();
-        json!({"pid":7,"window":self.window,"app":self.app,"title":self.title,"time":"Fri 18 Dec 09:40","pointer":[310,64],"motion":{"major":0,"tick":self.tick},"complete":true,"items":items,"controls":controls})
+        json!({"pid":7,"window":self.window,"app":self.app,"title":self.title,"selection":selection,"time":self.worlds["_time"].as_str().unwrap_or("09:40"),"pointer":[310,64],"motion":{"major":0,"tick":self.tick},"complete":true,"items":items,"controls":controls})
     }
     fn press_kind(&mut self, kind: &str, name: &str) {
         self.did(format!("press {name}"));
         self.all = false;
-        if (self.title.contains("Gmail") || self.title.contains("Messages")) && self.items.iter().any(|i| i[1] == name && i[0] == "text") {
-            self.page(&format!("{name} - opened"), &[&format!("Whole message. {name}"), "Received today at 09:12"]);
+        self.selection = None;
+        if self.desktop_press(kind, name) || self.web_press(kind,name) { return; }
+        if self.app == "Flash" && kind == "button" && self.items.iter().any(|i| i[0] == kind && i[1] == name) {
+            match name {
+                "Test microphone" => self.items.push(json!(["text", "Input level: 46%"])),
+                "Use Zoey" => self.items.push(json!(["text", "Voice: Zoey"])),
+                "Resume download" => {
+                    self.items.retain(|i| i[1] != name && i[1] != "Harper download interrupted at 57%");
+                    self.items.push(json!(["text", "Downloading Harper: 58%"]));
+                }
+                "Show permission helper" => {
+                    self.page("Permissions", &["Accessibility denied", "Microphone allowed", "Screen recording allowed"]);
+                    for pane in ["Accessibility","Microphone","Screen Recording"] {
+                        self.items.push(json!(["button",format!("Open {pane} settings")]));
+                    }
+                }
+                "Open Microphone settings" => self.open("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"),
+                "Open Screen Recording settings" => self.open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
+                "Open Accessibility settings" => self.open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+                _ => (),
+            }
+            return;
+        }
+        if self.title == "Sound" && kind == "button" {
+            if name == "Output" { self.page("Output", &["MacBook Air Speakers"]); return; }
+            if name == "Input" {
+                self.items = vec![json!(["heading","Sound"]), json!(["text",format!("Input device: {}", self.input)]),
+                    json!(["button","MacBook Air Microphone"]),json!(["button","USB Headset"])];
+                return;
+            }
+            if self.items.iter().any(|i| i[0] == "button" && i[1] == name) {
+                self.input = name.into();
+                self.items[1] = json!(["text",format!("Input device: {name}")]);
+                return;
+            }
+        }
+        if self.title.contains("Gmail") && self.items.iter().any(|i| i[1] == name && i[0] == "text") {
+            let site = "Gmail";
+            self.page(&format!("{name} - {site}"), &[&format!("Whole message. {name}"), "Received today at 09:12"]);
             for b in ["Reply", "Star", "Archive", "Snooze", "Delete", "Mark as unread"] { self.items.push(json!(["button", b])); }
             return;
         }
@@ -132,8 +236,10 @@ impl Mac {
                 else if name.starts_with("Remove ") { self.items.remove(n); }
                 else if name == "Delete" && self.remove() {}
                 // Back to the list without that mail.
-                else if matches!(name, "Archive" | "Monday, 08:00" | "Tomorrow" | "Later today") && self.title.ends_with(" - opened") {
-                    let gone = self.title.trim_end_matches(" - opened").to_owned();
+                else if name == "Compose" && self.title.contains("Gmail") { self.compose(); }
+                else if matches!(name, "Archive" | "Monday, 08:00" | "Tomorrow" | "Later today")
+                    && self.title.ends_with(" - Gmail") && self.items.iter().any(|i| i[1] == "Reply") {
+                    let gone = self.title.trim_end_matches(" - Gmail").to_owned();
                     let home = self.worlds["Email triage"].clone();
                     self.title = home["title"].as_str().unwrap().into();
                     self.items = home["items"].as_array().unwrap().iter().filter(|i| i[1] != gone.as_str()).cloned().collect();
@@ -142,7 +248,10 @@ impl Mac {
                 else if name == "Create" {
                     let label = self.items.iter().find(|i| i[1] == "New label name").map(|i| i[2].as_str().unwrap_or_default().to_owned()).unwrap_or_default();
                     self.items.retain(|i| i[1] != "New label name" && i[1] != "Create");
-                    self.items.push(json!(["link", label]));
+                    if !label.is_empty() {
+                        self.items.push(json!(["link", label]));
+                        self.items.push(json!(["checkbox",label]));
+                    }
                 }
                 else if name == "Resolve" { self.items.retain(|i| !i[1].as_str().unwrap().starts_with("Comment by you")); self.items.remove(n); }
                 else if name == "Join call" { self.page("In call: Team sync", &["3 people are here"]); for b in ["Leave", "Mute microphone"] { self.items.push(json!(["button", b])); } }
@@ -178,11 +287,6 @@ impl Mac {
     }
     /// A click on a line of a list selects it.
     fn select(&mut self, name: &str) {
-        // An event opens with its times.
-        if self.app == "Calendar" && name.contains(':') && !self.items.iter().any(|i| i[1] == "Starts") {
-            let at = name.split(' ').next().unwrap_or_default().to_owned();
-            self.items.extend([json!(["field", "Starts", at]), json!(["field", "Ends", ""]), json!(["field", "Invitees", ""]), json!(["button", "Done"])]);
-        }
         for i in &mut self.items {
             let label = i[1].as_str().unwrap().trim_end_matches(" (selected)").to_owned();
             i[1] = json!(if label == name.trim_end_matches(" (selected)") { format!("{label} (selected)") } else { label });
@@ -193,14 +297,48 @@ impl Mac {
         self.items.retain(|i| !i[1].as_str().unwrap().ends_with(" (selected)"));
         self.items.len() < before
     }
+    fn compose(&mut self) {
+        self.page("Compose - Gmail", &[]);
+        for field in ["To", "Cc", "Subject", "Message body"] {
+            self.items.push(json!(["field",field,""]));
+        }
+        for button in ["Send", "Attach files", "Discard draft", "More options"] {
+            self.items.push(json!(["button",button]));
+        }
+        self.focus = Some("To".into());
+    }
     fn open(&mut self, target: &str) {
         self.did(format!("open {target}"));
+        if self.previous.as_ref().is_some_and(|w|w.app.eq_ignore_ascii_case(target)) {
+            self.switch_window();
+            return;
+        }
+        let browser = target.starts_with("https://") || target.starts_with("http://");
+        if !(browser && self.app == "Google Chrome" || self.app.eq_ignore_ascii_case(target)) {
+            self.previous = Some(self.current_window());
+        }
+        self.sheet_filter = None;
         self.window += 1;
+        self.selection = None;
+        self.all = false;
         self.focus = None;
         self.top = 0;
         let t = target.to_lowercase();
+        if self.open_text(target) || self.web_open(&t) { return; }
+        if t == "flash" {
+            self.app = "Flash".into();
+            let setup = &self.worlds["Startup and access"];
+            self.title = setup["title"].as_str().unwrap().into();
+            self.items = setup["items"].as_array().unwrap().clone();
+            return;
+        }
         if t.contains("://") || t.contains('.') || t == "mail" {
             self.app = "Google Chrome".into();
+            if t.starts_with("https://mail.google.com/") && t.split(['?', '&', '#'])
+                .any(|p| matches!(p, "view=cm" | "compose=new")) {
+                self.compose();
+                return;
+            }
             let known = if t.contains("mail.google") || t == "mail" { "Email triage" } else if t.contains("x.com/messages") { "Social messages" } else if t.contains("docs.google") { "Documents" } else if t.contains("calendar.google") { "Calendar and meetings" } else { "" };
             if let Some(items) = self.worlds[known]["items"].as_array() {
                 self.title = self.worlds[known]["title"].as_str().unwrap().into();
@@ -218,8 +356,29 @@ impl Mac {
             // The pane a settings address names, with the switches it has on a Mac.
             if t.starts_with("x-apple.systempreferences") {
                 self.app = "System Settings".into();
+                if t.contains("sound") {
+                    self.page("Sound", &[]);
+                    self.items.push(json!(["button","Input"]));
+                    self.items.push(json!(["button","Output"]));
+                    return;
+                }
+                if t.contains("storage") {
+                    self.page("Storage", &["Macintosh HD: 42 GB available of 256 GB"]);
+                    return;
+                }
+                if let Some((_, pane, allowed)) = [
+                    ("privacy_accessibility", "Accessibility", false),
+                    ("privacy_microphone", "Microphone", true),
+                    ("privacy_screencapture", "Screen Recording", true)
+                ].iter().find(|(id,_,_)| t.contains(id)) {
+                    self.page(&format!("Privacy & Security · {pane}"), &[]);
+                    self.items.push(json!(["checkbox", if *allowed { "Flash (checked)" } else { "Flash" }]));
+                    return;
+                }
                 let display = t.contains("access");
+
                 self.page(if display { "Accessibility" } else { "Settings" }, &[]);
+                if display { self.items.push(json!(["button","Captions"])); }
                 for s in if display { &["Reduce motion", "Increase contrast", "Reduce transparency"][..] } else { &["Allow"][..] } { self.items.push(json!(["checkbox", s])); }
                 return;
             }
@@ -231,6 +390,7 @@ impl Mac {
             // What these sites list. The words looked up are in the names, as on the real ones.
             let about = if words.is_empty() { "audio" } else { &words };
             let rows: Vec<String> = match host.as_str() {
+                "google.com" => vec!["Field notes on interface feedback".into(), "Interface design · forms and controls".into(), "Navigation and layout · usability study".into()],
                 "github.com" => vec![format!("mira/{0}-kit: A small {0} library, Rust, 2.1k stars, updated yesterday", about.replace(' ', "-")), format!("lee-park/open-{0}: {0} for teams, TypeScript, 840 stars, updated in May", about.replace(' ', "-"))],
                 "youtube.com" => vec![format!("{about} explained, 12 min, 1.2M views"), format!("{about} live session, 48 min, 310K views"), format!("Best of {about}, 1 hour, 95K views")],
                 "x.com" | "twitter.com" => vec!["Mira: New painting finished, 120 likes".into(), "Lee Park: launch notes are out, 64 likes".into()],
@@ -252,8 +412,22 @@ impl Mac {
     }
     fn type_(&mut self, text: &str) {
         self.did(format!("type {text}"));
+        if self.title.contains("Sheets") && self.focus.as_deref()==Some("Grid") {
+            self.sheet_type(text);
+            return
+        }
         let name = self.focus.clone().or_else(|| self.items.iter().find(|i| i[0] == "field" && i[1] != "Address and search bar").map(|i| i[1].as_str().unwrap().to_owned()));
         let Some(name) = name else { return };
+        if self.app == "TextEdit" && name == "Text body" {
+            if let Some(field) = self.items.iter_mut().find(|f| f[0] == "field" && f[1] == name) {
+                let current = field[2].as_str().unwrap_or_default();
+                let selected = self.selection.take();
+                let (head, tail) = if std::mem::take(&mut self.all) { ("", "") }
+                    else { selected.as_deref().and_then(|s| current.rsplit_once(s)).unwrap_or((current, "")) };
+                field[2] = json!(format!("{head}{text}{tail}"));
+                return;
+            }
+        }
         for (i, part) in text.split('\t').enumerate() {
             if i > 0 { self.tab(); }
             let name = self.focus.clone().unwrap_or(name.clone());
@@ -270,23 +444,44 @@ impl Mac {
         self.focus = fields.get(at).cloned();
     }
     fn enter(&mut self) {
+        if self.app == "TextEdit" && self.focus.as_deref()==Some("Find") {self.find_next(); return;}
+        if self.desktop_enter() || self.web_enter() { return; }
         let Some(field) = self.focus.clone().filter(|f| f.contains("earch") || f.contains("Find") || f.contains("jump")) else { return };
         let words = self.items.iter().find(|i| i[1] == field.as_str()).map(|i| i[2].as_str().unwrap_or_default().trim().to_owned()).unwrap_or_default();
+        if self.title.contains("Gmail") && field == "Search mail" {
+            let needle=words.to_lowercase();
+            self.items.retain(|i| i[0]!="text" || i[1].as_str().is_some_and(|s|s.to_lowercase().contains(&needle)));
+            self.title=format!("{words} - Gmail");
+            return;
+        }
         self.page(&format!("{words} - results"), &[&format!("Match one: {words}"), &format!("Match two: {words}"), "Two results"]);
         self.items.push(json!(["link", format!("Open {words}")]));
     }
     fn key(&mut self, combo: &str) {
-        self.did(format!("key {combo}"));
-        let k = combo.to_lowercase().replace("command", "cmd").replace(' ', "");
+        let lower = combo.to_lowercase().replace(' ', "");
+        let k = lower.split('+').map(|key| match key {
+            "command" => "cmd", "alt" | "opt" => "option", "backspace" => "delete", _ => key,
+        }).collect::<Vec<_>>().join("+");
+        self.did(format!("key {k}"));
+        if self.desktop_key(&k) || self.web_key(&k) { return; }
         match k.as_str() {
             "tab" => self.tab(),
+            "return" | "enter" if self.app == "TextEdit" && self.focus.as_deref() == Some("Text body") => self.type_("\n"),
             "return" | "enter" => self.enter(),
-            "cmd+a" => self.all = true,
+            "cmd+a" => { self.selection = None; self.all = true; }
+            "right" | "cmd+right" if self.app == "TextEdit" => { self.selection = None; self.all = false; }
             // Figma's text tool starts a new text layer.
             "t" if self.app == "Figma" => { self.items.push(json!(["field", "New text layer", ""])); self.focus = Some("New text layer".into()); }
             "cmd+delete" | "cmd+backspace" => { self.remove(); }
             "delete" | "backspace" if self.all => self.type_(""),
             "cmd+f" => { self.items.push(json!(["field", "Find in page", ""])); self.focus = Some("Find in page".into()); }
+            "cmd+w" if self.app == "Flash" => {
+                self.did(format!("closed window {}", self.title));
+                self.app = "Finder".into();
+                self.window += 1;
+                self.items.clear();
+                self.page("Desktop", &["Macintosh HD"]);
+            }
             "cmd+l" => self.focus = Some("Address and search bar".into()),
             "cmd+n" | "cmd+t" => { self.window += (k == "cmd+n") as u64; self.page("New", &["Empty"]); self.items.push(json!(["field", "Main text", ""])); self.focus = Some("Main text".into()); }
             _ => self.items.push(json!(["text", format!("{combo} worked")])),
@@ -329,7 +524,19 @@ impl Host for Desk {
             "scroll_here" => { mac.did(format!("scroll {}", c["lines"])); mac.top = (mac.top - c["lines"].as_i64().unwrap_or(0) * 4).clamp(0, 60); json!({"sent":true}) }
             "scroll_slice" => { mac.tick += 1; mac.log.push((Instant::now(), "slice".into())); json!({"anchor":[600,300,0,0,1200,800]}) }
             "navigate" => { mac.key(c["key"].as_str().unwrap()); json!({"sent":true}) }
-            "arrange" => { let p = c["place"].as_str().unwrap().to_owned(); mac.did(format!("arrange {p}")); json!({"note":format!("the window is at {p}")}) }
+            "arrange" => {
+                if c["expected"] != json!([7,mac.window]) { return Err("The window changed.".into()); }
+                let p = c["place"].as_str().unwrap_or_default();
+                let frame = match p {
+                    "left" => [0,25,720,875], "right" => [720,25,720,875],
+                    "full" => [0,25,1440,875], "center" => [120,62,1200,800],
+                    _ => return Err("Unknown placement.".into()),
+                };
+                mac.did(format!("arrange {p}"));
+                mac.items.retain(|i| i[0] != "frame");
+                mac.items.push(json!(["frame",format!("{frame:?}")]));
+                json!({"verified":true,"note":format!("the window is at {frame:?}")})
+            }
             "numbers" => { mac.did("numbers shown".into()); json!(true) }
             "hide_numbers" => { mac.did("numbers hidden".into()); json!(true) }
             "number" => {
@@ -339,7 +546,8 @@ impl Host for Desk {
             }
             "press" => { let (kind, name) = mac.keys.remove(c["key"].as_str().unwrap_or_default()).ok_or("Control expired")?; mac.press_kind(&kind, &name); json!({"note":""}) }
             "speed" if c["value"].is_null() => json!(100),
-            "settings" | "speed" | "close" | "mic" | "silence" => { let what = format!("native {c}"); mac.did(what); json!(true) }
+            "settings" => { mac.open("Flash"); mac.did(format!("native {c}")); json!(true) }
+            "speed" | "close" | "mic" | "silence" => { let what = format!("native {c}"); mac.did(what); json!(true) }
             "act" => {
                 let verb = c["verb"].as_str().unwrap().to_owned();
                 if !c["expected"].is_null() && c["expected"][1] != mac.window { return Err("The screen changed. Read again.".into()); }
@@ -365,10 +573,11 @@ impl Host for Desk {
     }
 }
 
+mod support;
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let shell = std::env::var("FLASH_SHELL").expect("FLASH_SHELL must name tests/cases/shell, so no command reaches this Mac");
-    assert!(std::path::Path::new(&shell).is_file());
+    support::isolate(std::path::Path::new(&std::env::var_os("BENCH_HOME").expect("Missing test home")));
     let worlds: Value = serde_json::from_str(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
     let cases = std::fs::read_to_string(&a[2]).unwrap();
     // What was said just before, for requests like "read that again".
@@ -376,8 +585,13 @@ fn main() {
         .lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(": ")).map(|(n, w)| (n.into(), w.split(" | ").map(str::to_owned).collect())).collect();
     let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&a[3]).unwrap();
     let mut held: Option<(String, Arc<Runtime>, Arc<Desk>, mpsc::Receiver<Value>)> = None;
+    // Space benchmark requests outside the measured interval. The task deadline stays unchanged.
+    let spacing = Duration::from_millis(std::env::var("FLASH_CASE_INTERVAL_MS").ok()
+        .map(|s| s.parse::<u64>().expect("invalid case interval")).unwrap_or(0));
+    let mut next = Instant::now();
     let mut fresh = false;
     for line in cases.lines() {
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
         let f: Vec<&str> = line.split('\t').collect();
         let [number, domain, said] = f[..] else { panic!("{line}") };
         if fresh || held.as_ref().is_none_or(|h| h.0 != domain) {
@@ -385,12 +599,15 @@ fn main() {
             let desk = Arc::new(Desk(Mutex::new(Mac::default()), Mutex::new(tx)));
             let home = std::path::PathBuf::from(std::env::var("BENCH_HOME").unwrap()).join(domain.replace(' ', "-"));
             std::fs::create_dir_all(&home).unwrap();
+            if !home.join("memory.txt").exists() {
+                std::fs::write(home.join("memory.txt"), "Their name is Sam Lee. Their personal email is sam@example.com.\n").unwrap();
+            }
             let app = Runtime::new(desk.clone(), home);
             desk.0.lock().unwrap().worlds = worlds.clone();
-            app.configure("haiku".into(), "Be concise and direct.".into(), false).unwrap();
+            app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
             if domain == "Claude Code projects" || domain == "Compound sessions" { app.choose().unwrap(); }
             app.warm();
-            while rx.recv_timeout(Duration::from_secs(90)).expect("the planner never got ready")["kind"] != "brain" {}
+            support::check_warmup(|wait| rx.recv_timeout(wait));
             held = Some((domain.into(), app, desk, rx));
         }
         let (_, app, desk, rx) = held.as_ref().unwrap();
@@ -398,7 +615,8 @@ fn main() {
         // One case that pauses or dictates must not silence the next ones.
         app.stop(None);
         while rx.try_recv().is_ok() {}
-        desk.0.lock().unwrap().load(&worlds[domain]);
+        let screen = worlds["_initial"].get(number).unwrap_or(&worlds[domain]);
+        desk.0.lock().unwrap().load(screen);
         for words in before.get(number).into_iter().flatten() {
             // Still at work when the case is said, as a person would have it.
             if let Some(words) = words.strip_prefix("& ") {
@@ -419,6 +637,7 @@ fn main() {
         let ms = |at: Instant| at.saturating_duration_since(began).as_secs_f64() * 1000.;
         let heard = app.hear(said);
         let (mut open, mut ends, mut steps, mut spoken) = (std::collections::HashSet::new(), vec![], vec![], vec![]);
+        let mut first_token_ms = None;
         let (mut first, mut done, mut replies, mut asked, mut idle) = (None::<f64>, 0., 0, false, true);
         loop {
             // Control words and settings make no card, so they are over when nothing begins.
@@ -440,17 +659,21 @@ fn main() {
                     steps.push(format!("{k} {}", e["value"]));
                     if k == "waiting" { app.stop(Some(id)); }
                 }
-                "timing" if e["value"]["reply_ms"].is_number() => replies += 1,
+                "timing" if e["value"]["reply_ms"].is_number() => {
+                    replies += 1;
+                    if replies == 1 { first_token_ms = e["value"]["first_ms"].as_u64().filter(|ms| *ms > 0); }
+                }
                 "review" => { asked = true; app.hear("no").unwrap(); }
                 k @ ("end" | "error" | "drop") => { open.remove(&id); done = now; ends.push(format!("{k} {value}")); }
                 _ => {}
             }
         }
         // Out of planner quota: nothing after this says anything about Flash.
-        if ends.iter().any(|e: &String| e.contains("hit your") && e.contains("limit")) {
+        if ends.iter().any(|e: &String| e.contains("hit your") && e.contains("limit") || e.contains("Codex limit:")) {
             eprintln!("stopped at case {number}: {ends:?}");
             return;
         }
+        next = began + spacing * replies.max(1);
         let timed_out = !open.is_empty();
         fresh = steps.iter().any(|s: &String| s == "paused true") || before.get(number).is_some_and(|b| b.iter().any(|w| w.contains("Pause")));
         let log = std::mem::take(&mut desk.0.lock().unwrap().log);
@@ -460,7 +683,67 @@ fn main() {
         let acts: Vec<String> = log.iter().map(|l| l.1.clone()).collect();
         if let Some(act) = log.first().map(|l| ms(l.0)) { first = Some(first.map_or(act, |f| f.min(act))); }
         let fields: Vec<String> = mac.items.iter().filter(|i| i[0] == "field").map(|i| format!("{} = {}", i[1].as_str().unwrap(), i[2].as_str().unwrap_or_default())).collect();
-        writeln!(out, "{}", json!({"case":number.parse::<u32>().unwrap(),"domain":domain,"said":said,"first_ms":first,"done_ms":done,"replies":replies,"asked":asked,
-            "timeout":timed_out,"failed":heard.err(),"acts":acts,"steps":steps,"say":spoken.concat().trim(),"ends":ends,"app":mac.app,"title":mac.title,"fields":fields})).unwrap();
+        writeln!(out, "{}", json!({"case":number.parse::<u32>().unwrap(),"domain":domain,"said":said,"first_ms":first,"first_token_ms":first_token_ms,"done_ms":done,"replies":replies,"asked":asked,
+            "timeout":timed_out,"failed":heard.err(),"acts":acts,"steps":steps,"say":spoken.concat().trim(),"ends":ends,"app":mac.app,"title":mac.title,"fields":fields,
+            "elapsed_ms":began.elapsed().as_millis() as u64})).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_mail_keeps_the_menu_and_a_new_message_is_blank() {
+        let inbox = json!({"app":"Google Chrome","title":"Inbox - Gmail","items":[["text","A"],["text","B"],["button","Compose"]]});
+        let mut mac = Mac { worlds: json!({"Email triage":inbox}), ..Mac::default() };
+        mac.load(&inbox);
+        mac.press_kind("text", "A");
+        mac.press_kind("button", "Snooze");
+        assert!(mac.items.contains(&json!(["button","Tomorrow"])));
+        mac.press_kind("button", "Tomorrow");
+        assert!(!mac.items.contains(&json!(["text","A"])));
+        assert!(mac.items.contains(&json!(["text","B"])));
+        assert!(mac.items.contains(&json!(["text","Snoozed until Tomorrow"])));
+        mac.press_kind("button", "Compose");
+        assert_eq!(mac.focus.as_deref(), Some("To"));
+        let blank = mac.items.clone();
+        mac.type_("ada@example.com");
+        mac.open("https://mail.google.com/mail/?view=cm&fs=1");
+        assert_eq!(mac.items, blank);
+        assert!(mac.items.contains(&json!(["field","To",""])));
+        assert!(!mac.items.contains(&json!(["text","Message sent"])));
+    }
+
+    #[test]
+    fn selection_is_observable_and_cleared_between_cases() {
+        let mut mac = Mac::default();
+        let world = json!({"app":"TextEdit", "title":"Plan.txt", "focus":"Text body",
+            "selected":"blue", "items":[["field","Text body","🌿 blue"]]});
+        mac.load(&world);
+        assert_eq!(mac.read()["selection"], "Focused field at 300 60, selected 3..<7 of 7 UTF-16 units");
+        mac.type_("green");
+        assert_eq!(mac.items[0][2], "🌿 green");
+        mac.key("cmd+a");
+        assert_eq!(mac.read()["selection"], "Focused field at 300 60, all text selected");
+        mac.type_("line");
+        mac.key("return");
+        assert_eq!(mac.items[0][2], "line\n");
+        mac.key("cmd+a");
+        mac.load(&world);
+        mac.type_("yellow");
+        assert_eq!(mac.items[0][2], "🌿 yellow");
+    }
+
+    #[test]
+    fn sound_input_changes_only_after_selecting_a_device() {
+        let mut mac = Mac::default();
+        mac.load(&json!({"app":"Finder","title":"Desktop","items":[]}));
+        mac.open("x-apple.systempreferences:com.apple.Sound-Settings.extension");
+        mac.press_kind("button","Input");
+        assert_eq!(mac.input, "External microphone");
+        mac.press_kind("button","USB Headset");
+        assert_eq!(mac.input, "USB Headset");
+        assert!(mac.read()["items"].as_array().unwrap().iter().any(|v| v.as_str().unwrap().contains("Input device: USB Headset")));
     }
 }

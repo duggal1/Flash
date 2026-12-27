@@ -25,7 +25,7 @@ I built Flash for people who need to use a Mac without reaching for a mouse or k
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)
 
 - **Local** — [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) recognition, Phonon voice synthesis, emergency controls and desktop actions run on your Mac.
-- **Remote** — Claude Haiku 5.5 is the default for new installations. Outside dictation and local stop controls, Flash sends requests and recent context to the selected planner. When Screen Recording is allowed, Flash starts observing the display during speech and encodes frames locally. The planner can receive the latest full frame and screen text at each decision. Other visible windows can appear in these frames. Close sensitive content before starting a task. Flash never switches planners on failure.
+- **Remote** — Codex GPT-6.1 Terra with Fast and low reasoning effort is the default for new installations. Two sessions rehearse in parallel using the signed-in account. Outside dictation and local stop controls, Flash sends requests and recent context to the selected planner. When Screen Recording is allowed, Flash starts observing the display during speech and encodes frames locally. The planner can receive the latest full frame and screen text at each decision. Other visible windows can appear in these frames. Close sensitive content before starting a task. Flash never switches planners on failure.
 - **Parallel** — Up to six workers can plan at once, with an extra slot for spoken requests. They share the mouse and keyboard. Long scrolls yield to other tasks. A group waits for all its children before reporting the outcome.
 
 > Flash is a development build. Nearby voices can trigger commands. Flash can run any shell command and send messages. Only the planner decides when to ask first, no code blocks it. Keep credentials out of requests and supervise sensitive work.
@@ -40,7 +40,7 @@ In earlier desktop runs, a new request took **0.85–1.1 seconds** to reach its 
 
 ## Get started
 
-Use an Apple Silicon Mac with macOS 14.2 or later, Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Claude Code, or choose Codex in Settings.
+Use an Apple Silicon Mac with macOS 14.2 or later, Xcode Command Line Tools, Rust and Node.js 22.12 or later. Sign in to Codex, or select Claude Code in Settings.
 
 ```sh
 git clone https://github.com/duggal1/Flash.git

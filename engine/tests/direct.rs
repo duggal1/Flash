@@ -67,6 +67,7 @@ done"#,
 
     let (tx, rx) = mpsc::channel();
     let app = Runtime::new(Arc::new(Desk(tx)), root.clone());
+    app.configure(CLAUDE.into(), String::new(), false).unwrap();
     app.hear("open Safari").unwrap();
     let next = || rx.recv_timeout(Duration::from_secs(2)).unwrap();
     // Everything goes to the planner, so its own error ends the request. Nothing is opened behind it.

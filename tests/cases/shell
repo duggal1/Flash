@@ -1,13 +1,28 @@
 #!/usr/bin/python3
 """Stands in for zsh in headless runs. Reads work in a throwaway home. Anything that would reach
 the real Mac, its apps or the network is logged and answered, never run."""
-import os, re, subprocess, sys
-cmd = sys.argv[-1]; home = os.path.realpath(os.environ["HOME"])
+import json, os, pwd, re, subprocess, sys
+from pathlib import Path
+home = os.path.realpath(os.environ["HOME"])
+cmd = sys.argv[-1]
+args = []
+if len(sys.argv) == 3 and sys.argv[1] in ("--read-text", "--save-text"):
+    name = sys.argv[2]
+    if not name.endswith(".txt") or Path(name).name != name:
+        sys.exit("Expected a plain text filename")
+    args = ["text-editor", os.path.join(home, "Documents", name)]
+    cmd = 'head -c 65537 "$1"' if sys.argv[1] == "--read-text" else 'cat > "$1" && head -c 65537 "$1"'
+
+if home in ("/", os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)):
+    sys.exit("A disposable test home is required.")
+for name in (".volume", ".commands", ".tabs", ".clipboard", ".calendar"):
+    if os.path.islink(os.path.join(home, name)):
+        sys.exit("Invalid link in disposable test state.")
 state = os.path.join(home, ".volume")
 open(os.path.join(home, ".commands"), "a").write(cmd + "\n")
 low = cmd.lower()
 def volume(): return open(state).read() if os.path.exists(state) else "40,false"
-if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launchctl|pmset|networksetup|curl|wget|\bsay\b|\bgh\b|\bclaude\b|npm|\bkill\b|pbcopy|pbpaste|brew|system_profiler|caffeinate|\bssh\b|mdfind|lsof|\bat\b", low):
+if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launchctl|pmset|networksetup|curl|wget|\bsay\b|\bgh\b|\bclaude\b|\bkill\b|pbcopy|pbpaste|brew|system_profiler|caffeinate|\bssh\b|mdfind|lsof|\bat\b", low):
     level, muted = volume().split(",")
     import shlex
     try: words = shlex.split(cmd)
@@ -34,7 +49,7 @@ if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launc
     # A picture or a recording is a small file where it was asked for.
     if "screencapture" in low:
         for w in words:
-            if w.startswith(home):
+            if os.path.commonpath([home, os.path.realpath(w)]) == home and os.path.isabs(w):
                 os.makedirs(os.path.dirname(w), exist_ok=True)
                 if w.endswith((".png", ".mov", ".jpg")): open(w, "wb").write(b"picture" if w.endswith((".png", ".jpg")) else b"film")
     if "set the clipboard" in low and (m := re.search(r'POSIX file \\?"([^"\\]+)', cmd)):
@@ -58,14 +73,59 @@ if re.search(r"osascript|\bopen\b|defaults|killall|screencapture|shortcuts|launc
     elif "reminder" in low and "make" not in low: print("Call the bank\nRenew passport")
     elif "pbpaste" in low: print("Selected words on the clipboard")
     elif "mdfind" in low:
-        words = re.findall(r"[a-z]{4,}", low.replace("mdfind", "").replace("kmditem", ""))
+        query = next((s for s in words[1:] if not s.startswith("-")), "")
+        terms = re.findall(r"[a-z0-9]{3,}", query.lower().replace("kmditemfsname","").replace("kmditemdisplayname",""))
         for root, _, files in os.walk(home):
-            for f in files + [os.path.basename(root)]:
-                if any(w in f.lower() for w in words): print(os.path.join(root, f))
+            for f in files:
+                if any(w in f.lower() for w in terms): print(os.path.join(root, f))
+            if any(w in os.path.basename(root).lower() for w in terms): print(root)
     elif "gh " in low: print("#42 Streaming voice input (open)\n#41 Fix pill glow (merged)")
-    elif "npm" in low: print("12 passed, 1 failed: pill resizes on small screens")
     sys.exit(0)
-rules = ('(version 1)(allow default)(deny network*)(deny appleevent-send)(deny signal (target others))(deny file-write*)'
-         f'(allow file-write* (subpath "{home}")(literal "/dev/null")(literal "/dev/tty")(literal "/dev/dtracehelper"))')
-done = subprocess.run(["/usr/bin/sandbox-exec", "-p", rules, "/bin/zsh", "-fc", cmd], cwd=home, capture_output=True, text=True, timeout=20)
+# Only disposable files and local utilities. Never grant the child access to
+# device services, the desktop, IPC, sockets, or the user's home.
+tools = ["/bin/" + t for t in "zsh cat cp date echo ls mkdir mv pwd rm sh test".split()]
+tools += ["/usr/bin/" + t for t in "awk shasum perl basename cmp cut diff dirname du find grep head printf sed sort stat tail touch tr uniq unzip wc xargs zip".split()]
+tools += ["/sbin/md5"]
+node = "/usr/local/bin/node"
+if os.path.isfile(node):
+    tools.append(node)
+# Use the actual Git binary. /usr/bin/git is an Xcode launcher requiring IPC.
+path = "/bin:/usr/bin:/sbin:/usr/local/bin"
+for folder in ("/Applications/Xcode.app/Contents/Developer/usr/bin", "/Library/Developer/CommandLineTools/usr/bin"):
+    binary = folder + "/git"
+    if os.path.isfile(binary):
+        tools.append(binary)
+        path = folder + ":" + path
+        break
+allowed = " ".join(f'(literal "{t}")' for t in tools)
+# Absolute mkdir -p walks ancestors. Only allow stat on those exact directories.
+ancestors = " ".join(f'(literal {json.dumps(str(t))})' for t in Path(home).parents)
+rules = f"""(version 1)
+(deny default)
+(import "dyld-support.sb")
+(allow process-fork sysctl-read)
+(allow process-exec {allowed})
+(allow file-read* file-map-executable (subpath "/usr/lib") (subpath "/System/Library") {allowed})
+(allow file-read-metadata {ancestors} (literal "/bin") (literal "/usr/bin"))
+(allow file-read* file-write* (subpath {json.dumps(home)}) (literal "/dev/null"))
+"""
+# Keep compound commands in the sandbox. Only the local fixture's test command is
+# supported, with the real Node test runner. df matches the simulated volume.
+utilities = """npm() {
+  if [[ "$*" == "test" || "$*" == "run test" ]]; then
+    node --test
+  else
+    print -u2 -- "Only the fixture test script is available"
+    return 1
+  fi
+}
+df() {
+  print -r -- 'Filesystem  Size    Used   Avail Capacity Mounted on'
+  print -r -- 'Macintosh   256Gi   214Gi  42Gi  84%      /'
+}
+"""
+done = subprocess.run(["/usr/bin/sandbox-exec", "-p", rules, "/bin/zsh", "-dfc", utilities + cmd, *args], cwd=home,
+                      env={"HOME": home, "PATH": path, "LANG": "C", "GIT_CONFIG_GLOBAL": "/dev/null",
+                           "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+                           "GIT_CEILING_DIRECTORIES": os.path.dirname(home)}, capture_output=True, text=True, timeout=20)
 sys.stdout.write(done.stdout); sys.stderr.write(done.stderr); sys.exit(done.returncode)

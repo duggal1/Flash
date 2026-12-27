@@ -42,3 +42,9 @@ unable = sum(v.startswith("couldn't") for _, v in bad)
 print(f"\n{len(rows) - len(bad)} of {len(rows)} passed on the pretend Mac, {unable} said honestly that they couldn't, {len(bad) - unable} went wrong")
 line("without the model", [r for r in rows if not r["replies"]]); line("with the model", [r for r in rows if r["replies"]])
 json.dump({str(r["case"]): verdict(r) for r in rows}, open(sys.argv[1] + "/verdicts.json", "w"))
+
+tokens = sorted(r["first_token_ms"] for r in rows if r.get("first_token_ms") is not None)
+if tokens:
+    print(f"First planner text in {len(tokens)} of {len(rows)} cases, median {st.median(tokens):.0f} ms, p90 {tokens[(9 * len(tokens) - 1) // 10]} ms")
+if bad:
+    sys.exit(1)

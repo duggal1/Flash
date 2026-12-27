@@ -1,0 +1,6 @@
+{
+  "name": "mars-field-notes",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test price.test.js" }
+}

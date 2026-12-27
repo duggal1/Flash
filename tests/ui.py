@@ -20,10 +20,10 @@ with sync_playwright() as p:
             page.keyboard.press(key)
             assert page.locator("#tab-" + tab).evaluate("el => el === document.activeElement && el.ariaSelected === 'true'")
     planner = page.get_by_role("button", name="Planner:")
-    assert planner.inner_text() == "Claude Code"
+    assert planner.inner_text() == "Codex · 6.1 Terra"
     page.evaluate("localStorage.setItem('flash.voice', JSON.stringify({model:'auto'}))")
     page.reload()
-    assert planner.inner_text() == "Claude Code"
+    assert planner.inner_text() == "Codex · 6.1 Terra"
     cursor = page.get_by_role("button", name="Cursor speed:")
     assert cursor.inner_text() == "Normal"
     for label, duration in [("Fastest", 0.25), ("Slow", 2), ("Fast", 0.5), ("Normal", 1)]:
@@ -32,7 +32,7 @@ with sync_playwright() as p:
         page.wait_for_function("v => JSON.parse(localStorage.getItem('flash.voice') || '{}').motion === v", arg=duration)
         page.reload()
         assert cursor.inner_text() == label
-    for model, label in [("gpt-6.1-terra", "Codex · 6.1 Terra"), ("haiku", "Claude Code")]:
+    for model, label in [("haiku", "Claude Code"), ("gpt-6.1-terra", "Codex · 6.1 Terra")]:
         planner.click()
         assert page.get_by_role("option").count() == 2
         page.get_by_role("option", name=label, exact=True).click()

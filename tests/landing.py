@@ -55,10 +55,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.wav'))")
         assert page.locator(".actions img").evaluate_all("icons=>icons.length===3 && icons.every(i=>i.naturalWidth>0)")
         assert page.locator(".row, details").evaluate_all("""
-            nodes => nodes.every(n => {
+            nodes => nodes.length > 0 && nodes.every(n => {
                 const s = getComputedStyle(n)
-                return [s.borderTopStyle, s.borderBottomStyle].includes('dotted')
-                    && s.borderLeftStyle === 'none' && s.borderRightStyle === 'none'
+                return s.borderStyle === 'none' && s.boxShadow === 'none'
             })
         """)
         assert page.locator(".repo, .playback").evaluate_all("""
@@ -142,7 +141,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, sync_playwright() as
             const box=a.getBoundingClientRect()
             return box.width >= 44 && box.height >= 44 && box.right <= innerWidth && (!i || box.left >= links[i-1].getBoundingClientRect().right)
         })"""), width
-        page.get_by_role("link", name="FAQ").tap()
+        page.get_by_role("link", name="Questions", exact=True).tap()
         page.wait_for_selector("header.floating")
         assert nav.evaluate("""n => {
             const s=getComputedStyle(n,'::before')
