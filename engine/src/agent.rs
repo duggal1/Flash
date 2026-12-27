@@ -102,6 +102,8 @@ struct Turn {
     /// The question these words may answer.
     question: Option<u64>,
     said: String,
+    /// One screen check may make the planner repeat the exact report it just gave.
+    previous_report: String,
     /// Words the model wrote outside any command. Thinking aloud, unless there is nothing else.
     prose: String,
     /// Nothing after this line may run until the model has seen the result.
@@ -344,8 +346,8 @@ fn unix() -> u64 {
 
 impl Runtime {
     /// Join the controls to the current stream frame. Only explicit visual reads wait for startup.
-    fn look(&self, picture: bool, last: &str, visual: bool) -> Result<View> {
-        let mut read = self.host.native(json!({"cmd":"read","watch":true,"visual":true}))?;
+    fn look(&self, picture: bool, last: &str, visual: bool, first: bool) -> Result<View> {
+        let mut read = self.host.native(json!({"cmd":"read","watch":true,"visual":true,"first":first}))?;
         let get = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
         let items: Vec<&str> = read["items"]
             .as_array()
@@ -372,6 +374,12 @@ impl Runtime {
         } else {
             format!("\nOn screen:\n{}", items.join("\n"))
         };
+        if read["sensitive"] != true {
+            if let Some(selection) = read["selection"].as_str() {
+                line += "\n";
+                line += selection;
+            }
+        }
         // A terminal is one big field to the accessibility read: Rex says what runs in each pane.
         if get(&read, "app") == "Rex" {
             if let Some(found) = panes::panes(&title) { line += &panes::listing(&found); }
@@ -554,6 +562,12 @@ impl Runtime {
                 }
             }
             let spoke = app.live.lock().unwrap().iter().any(|l| l.id == id && l.spoke);
+            // A failed request is finished. Do not prepend its words to the next utterance.
+            // A newer sentence may already be queued by the time this thread exits.
+            if result.is_err() && parent.is_none() {
+                let mut last = app.last_said.lock().unwrap();
+                if last.as_ref().is_some_and(|s| s.at == queued) { *last = None; }
+            }
             let idle = {
                 let mut live = app.live.lock().unwrap();
                 live.retain(|l| l.id != id);
@@ -626,6 +640,9 @@ impl Runtime {
         }
         Ok(())
     }
+    fn hands_taken(&self, id: u64) -> bool {
+        self.hands.lock().unwrap().front().is_some_and(|t| *t != id)
+    }
     pub(super) fn free(&self, id: u64) {
         let mut owner = self.hands.lock().unwrap();
         if owner.front() == Some(&id) {
@@ -658,7 +675,10 @@ impl Runtime {
             }
         }
         drop(live);
-        if homes.len() < 2 {
+        homes.sort_unstable();
+        // Windows that already stand beside each other stay as they are. Laying them out again took 0.9 s
+        // for every new request, also when they had not fitted the first time.
+        if std::mem::replace(&mut *self.tiled.lock().unwrap(), homes.clone()) == homes || homes.len() < 2 {
             return false;
         }
         let windows: Vec<Value> = homes.iter().map(|(pid, window)| json!([pid, window])).collect();
@@ -742,6 +762,7 @@ impl Runtime {
         // Any action in this request makes every later reply execution.
         let mut executed = false;
         let mut voiced = self.is_part(id);
+        let mut previous_report = String::new();
         let (mut tried, mut refused) = (false, 0);
         // It called their words no request once. They are read a second time before silence.
         let mut doubted = false;
@@ -755,6 +776,7 @@ impl Runtime {
             }
             cancelled();
             for more in pending.borrow_mut().drain(..) {
+                previous_report.clear();
                 request.push(more);
                 self.emit(id, "title", request.join(" "));
             }
@@ -784,7 +806,10 @@ impl Runtime {
             // Start a cold CLI while the native Accessibility read is in flight.
             let session = mind.get_or_insert_with(|| self.brain.mind());
             let queued = Instant::now();
-            if self.grab(id).is_err() {
+            // A first look only reads. Waiting for the hands of a task that was opening a slow page kept a
+            // new request from even being thought about, for up to 7.7 s.
+            let glance = looks == 0 && !wants_picture && self.hands_taken(id);
+            if !glance && self.grab(id).is_err() {
                 if stopped() { return Ok(End::Stopped); }
                 // Its window is gone. Whatever is in front now is where it goes on.
                 if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) { me.home = None; }
@@ -793,7 +818,7 @@ impl Runtime {
             let lock_ms = queued.elapsed().as_millis() as u64;
             let reading = Instant::now();
             // Pictures that `gather` took already show this page.
-            let mut view = match self.look(wants_picture, &hash, frames.is_empty()) {
+            let mut view = match self.look(wants_picture, &hash, frames.is_empty(), looks == 0 && misread == 0 && !glance) {
                 Ok(view) => view,
                 // A window that is just closing or opening reads fine a moment later.
                 Err(why) if misread < 5 => {
@@ -806,8 +831,10 @@ impl Runtime {
                 Err(why) => { self.free(id); return Err(why); }
             };
             misread = 0;
-            if !guide && self.set_home(id, view.home) {
-                view = self.look(wants_picture, &hash, frames.is_empty())?;
+            if glance {
+                if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id).filter(|_| !guide) { me.home = view.home; }
+            } else if !guide && self.set_home(id, view.home) {
+                view = self.look(wants_picture, &hash, frames.is_empty(), false)?;
             }
             let mut layout = self.moved(id);
             self.free(id);
@@ -817,7 +844,7 @@ impl Runtime {
                 wait_for_feedback(deadline, &cancelled);
                 if cancelled() { continue; }
                 self.grab(id)?;
-                view = self.look(wants_picture, &hash, frames.is_empty())?;
+                view = self.look(wants_picture, &hash, frames.is_empty(), false)?;
                 layout = self.moved(id);
                 self.free(id);
             }
@@ -877,12 +904,20 @@ impl Runtime {
             }
             if looks == 0 {
                 message += &format!("\n{}", self.memory());
+                message += &format!("\nFlash voice {}, sensitivity {}%, spoken replies {}.",
+                    VOICES[self.voice.load(Ordering::Acquire)], self.sensitivity.load(Ordering::Acquire),
+                    if self.spoken.load(Ordering::Acquire) { "on" } else { "off" });
                 let pages: Vec<String> = self.pages.lock().unwrap().iter().rev().take(12).map(|p| p.1.chars().take(90).collect()).collect();
                 if !pages.is_empty() { message += &format!("\nPages you opened lately, newest first. close mine closes exactly these: {}", pages.join(" | ")); }
                 message += "\nDo it now, however short, odd or misheard: it is about what is in front or what you just did together, and words that make no sense sound like the ones they said. Continue means the newest thing above that is not finished. Never answer with a question, never say you are not sure. Write ignore only when the words ask for nothing at all.";
             }
             if let Some(q) = self.question.lock().unwrap().as_ref().filter(|q| Some(q.grant) == question) {
                 message += &format!("\nYou had just asked them: {}\nIf their words answer it, write answer yes or answer no, then done. A yes must be clear. If they say something else, that is a new request.", q.text);
+            }
+            if self.mac_sound.load(Ordering::Acquire) {
+                message += "\nhear SECONDS reads recent Mac audio. captions on or off controls live subtitles.";
+            } else {
+                message += "\nMac audio and captions are off (Voice settings, Hear the Mac).";
             }
             if self.paused.load(Ordering::Acquire) {
                 message += "\nYou are paused, so this decides before everything above. Do their words ask you in any way to resume, listen, wake up, come back or continue? Then write flash resume, then done. Anything else: write only ignore.";
@@ -896,14 +931,17 @@ impl Runtime {
             }
             if looks == 0 {
                 if let Some(path) = self.project.lock().unwrap().as_ref() {
-                    message += &format!("\nTheir code project, for code and for reading with run: {}", path.display());
+                    message += &format!("\nSelected project: {}. Use run there for requested edits. Check permissions with test -w and inspect the diff. Respect denied access. Use code only for reviews.", path.display());
                 }
             }
             let others = self.others(id);
             if !others.is_empty() {
+                message += "\nsteer N TEXT continues or corrects task N. stop N ends that task. To stop everything, stop each listed task.";
                 message += &format!("\nOther tasks running at the same time, each in its own window. They do their own work, never do it for them:\n{}", others.join("\n"));
                 let told: Vec<String> = self.told.lock().unwrap().iter().filter(|t| t.0 != id && t.2.elapsed() < Duration::from_secs(60)).map(|t| t.1.clone()).collect();
                 if !told.is_empty() { message += &format!("\nAll tasks share one voice. Already said by the others, never say it again: {}", told.join(" ")); }
+            } else {
+                message += "\nNo other Flash tasks are running.";
             }
             if self.live.lock().unwrap().iter().any(|task| task.id != id && task.scrolling && task.home == view.home) {
                 let (post, controls) = plan::middle(&view.items).unwrap_or_default();
@@ -929,10 +967,8 @@ impl Runtime {
                 gathered.clear();
             }
             message += &format!("\n{}", view.line);
-            // A page that only just opened has its frame and nothing in it. It was called empty, and that was the end.
-            let browser = plan::on_web(&view.items);
-            if looks == 0 && browser && view.items["items"].as_array().is_some_and(|i| i.len() < 20) {
-                message += "\nThis page shows little yet, it may still be filling in. Only if their words are about something on this very page: nothing is missing from it, gather 4 waits for it and reads on.";
+            if looks == 0 && plan::on_web(&view.items) && view.items["items"].as_array().is_some_and(Vec::is_empty) {
+                message += "\nThe page may still be loading. If you need its contents, gather 4 waits and reads it.";
             }
             // The last words it reads are the ones it keeps to. Without them one reply in two was chat.
             message += brain::FORM;
@@ -943,6 +979,7 @@ impl Runtime {
 
             let failed = previous_failure;
             let mut turn = Turn { question, scene, generation: stops, major: view.major, window: view.home, guide, controls: view.controls, layout,
+                previous_report: std::mem::take(&mut previous_report),
                 refused, idle: !guide && !tried, later: looks > 1, fails: if begs > 1 { 3 } else { fails }, dead: dead.clone(), posted: std::mem::take(&mut posted), entered: entered.take(), boxes: boxes.take(), chosen: std::mem::take(&mut choices), items: view.items, trail: std::mem::take(&mut trail), panes: std::mem::take(&mut panes), asked: asked_once, did, returned, ..Turn::default() };
             let mut line = String::new();
             // `gather` pictures stand in for the screen's own.
@@ -1075,6 +1112,7 @@ impl Runtime {
                 return Ok(End::Stopped);
             }
             voiced |= !turn.said.is_empty();
+            previous_report = turn.said.clone();
             private |= turn.private;
             executed |= turn.acted || turn.terminal.is_some();
             // A scroll without `done` is one step of the work, never the end of it.
@@ -1128,7 +1166,8 @@ impl Runtime {
             let whole = match result {
                 Ok(whole) => whole,
                 // The planner itself broke off. A fresh one goes on from what already ran.
-                Err(e) if broken < 2 && !e.contains("limit") && !stopped() => {
+                // A silent turn already used the planner’s retry. Do not start another pair.
+                Err(e) if broken < 2 && (e != crate::brain::SILENT || !reply.is_empty()) && !e.contains("limit") && !stopped() => {
                     let _ = e;
                     broken += 1;
                     *mind = None;
@@ -1450,7 +1489,8 @@ impl Runtime {
                 // Earlier steps of this reply ran, so the planner sees what is left and goes on.
                 Err(why) => {
                     turn.blocked = true;
-                    turn.ran.push(format!("{text}: did not work, {why}"));
+                    let result = if why.starts_with("AXPress uncertain.") { why } else { format!("did not work, {why}") };
+                    turn.ran.push(format!("{text}: {result}"));
                     turn.look = true;
                 }
                 Ok(end) if turn.acted && !matches!(end, End::Stopped) => {
@@ -1513,6 +1553,7 @@ impl Runtime {
                 "scroll" if note.starts_with("Scrolled") && !cancelled() => Some(Sure),
                 // The pointer is the result.
                 "point" => Some(Sure),
+                "arrange" => Some(Sure),
                 "quit" if note == "closed" => Some(Sure),
                 // These push their own proof, or only explain.
                 "press" | "button" | "field" | "click" | "gather" | "fill" | "split" | "tab" | "tabs" | "close" | "tap" | "grid" | "chess" | "pane" | "sudoku" | "python" | "shot" | "film" | "attach" | "sound" | "flash" | "later" | "task" | "steer" | "stop" | "answer" | "code" | "confirm"
@@ -1533,6 +1574,11 @@ impl Runtime {
                 turn.ran.push(format!("{text}: typed and sent with Return. Send it again only if these words still stand in the field")),
             Ok(Some(note)) if note.is_empty() => turn.ran.push(text.into()),
             Ok(Some(note)) => turn.ran.push(format!("{text}: {note}")),
+            Err(why) if why.starts_with("AXPress uncertain.") => {
+                turn.blocked = true;
+                turn.look = true;
+                turn.ran.push(format!("{text}: {why}"));
+            }
             // `fill` finds its own box, so a press before it that only meant to open that box is not missed.
             Err(why) if step.verb == "press" && !text.contains(" near ") && !turn.blocked && turn.spare.is_none() && turn.presses == 0 => turn.spare = Some(format!("{text}: did not work, {why}")),
             Err(why) => {
@@ -1710,6 +1756,10 @@ impl Runtime {
                     turn.look = true;
                     return Ok(Some(format!("NOT said: {text} They never want to be asked, and nothing has been pressed, typed or run yet, so nothing is done. Decide it yourself, the likeliest shop, size, place or item, and do it all now. A word that makes no sense here is a misheard one, take what it sounds like on this page. If they only wanted to talk, say it without a question")));
                 }
+                if turn.said.is_empty() && turn.previous_report == text {
+                    turn.said = std::mem::take(&mut turn.previous_report);
+                    return Ok(None);
+                }
                 turn.said = format!("{} {text}", turn.said).trim().into();
                 self.emit(id, "delta", format!("{text} "));
                 self.speak(id, text);
@@ -1805,7 +1855,7 @@ impl Runtime {
                 return Ok(Some(self.recall(text)));
             }
             "agents" => {
-                let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+                let home = std::path::PathBuf::from(std::env::var_os("FLASH_SHELL_HOME").or_else(|| std::env::var_os("HOME")).unwrap_or_default());
                 turn.look = true;
                 return Ok(Some(if text.is_empty() { crate::sessions::report(&home) } else { crate::sessions::read(&home, text) }));
             }
@@ -1890,6 +1940,18 @@ impl Runtime {
         if cancelled() {
             self.free(id);
             return Ok(None);
+        }
+        if step.verb == "arrange" {
+            let result = match window {
+                Some((pid, number)) if number > 0 && matches!(text, "left" | "right" | "full" | "center") =>
+                    self.host.native(json!({"cmd":"arrange","place":text,"expected":[pid, number]})),
+                _ => Err("Need a current window and one of left, right, full or center.".into()),
+            };
+            self.free(id);
+            let response = result?;
+            if response["verified"] != true { return Err("The window position was not verified.".into()); }
+            turn.opened = true;
+            return Ok(Some(response["note"].as_str().unwrap_or("Window position verified").to_owned()));
         }
         if step.verb == "scroll" && step.at.get(3).is_some_and(|seconds| *seconds > 0.2) {
             if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) { me.scrolling = true; }
@@ -2281,9 +2343,9 @@ mod tests {
         }
         let host = Arc::new(Desk(AtomicUsize::new(0)));
         let app = Runtime::new(host.clone(), std::env::temp_dir().join(format!("flash-view-{}",std::process::id())));
-        assert!(app.look(false,"",false).unwrap().image.is_none());
-        assert_eq!(app.look(false,"",true).unwrap().image.as_deref(), Some("frame"));
-        assert!(app.look(true,"",true).unwrap().image.is_none());
+        assert!(app.look(false,"",false,false).unwrap().image.is_none());
+        assert_eq!(app.look(false,"",true,false).unwrap().image.as_deref(), Some("frame"));
+        assert!(app.look(true,"",true,false).unwrap().image.is_none());
         assert_eq!(host.0.load(Ordering::Relaxed),1);
     }
 

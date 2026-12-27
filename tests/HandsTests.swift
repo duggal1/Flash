@@ -10,7 +10,26 @@ func flash_open() {}
 /// No window, no permission and no input is needed for any of this.
 @main struct HandsTests {
     static func main() {
+        precondition(PressTargets.Outcome(.success) == .dispatched)
+        precondition(PressTargets.Outcome(.cannotComplete) == .uncertain)
+        precondition(PressTargets.Outcome(.failure) == .uncertain)
+        precondition(PressTargets.Outcome(.actionUnsupported) == .refused)
+        precondition(PressTargets.result(.uncertain, note: "sent")["note"] == nil)
         let eyes = Eyes()
+        let left = CGRect(x: 0, y: 25, width: 720, height: 850)
+        precondition(Hands.placed(left, at: left))
+        precondition(!Hands.placed(left.offsetBy(dx: 720, dy: 0), at: left))
+        precondition(!Hands.placed(left.insetBy(dx: 6, dy: 0), at: left))
+        precondition(Eyes.selection(CFRange(location: 0, length: 3), in: "A🪴") == "all text selected")
+        precondition(Eyes.selection(CFRange(location: 1, length: 2), in: "A🪴") == "selected 1..<3 of 3 UTF-16 units")
+        precondition(Eyes.selection(CFRange(location: 0, length: 0), in: "") == "cursor at 0 of 0 UTF-16 units")
+        precondition(Eyes.selection(CFRange(location: -1, length: 1), in: "a") == nil)
+        precondition(Eyes.selection(CFRange(location: 1, length: Int.max), in: "a") == nil)
+        precondition(Eyes.focusedSelection(["" as NSString, NSNumber(value: true), NSNull()]) == "selection unavailable")
+        precondition(Eyes.focusedSelection(["" as NSString, NSNumber(value: false), NSNull()]) == nil)
+        var caret = CFRange(location: 3, length: 0)
+        let position = AXValueCreate(.cfRange, &caret)!
+        precondition(Eyes.focusedSelection(["A🪴" as NSString, NSNumber(value: true), position]) == "cursor at 3 of 3 UTF-16 units")
         // Capture generated events in memory. Never send them to the session.
         var events = [CGEventType]()
         var drag: Hands!

@@ -112,6 +112,8 @@ pub struct Runtime {
     handed: Condvar,
     /// The task that used them last. Another one brings its own window back first.
     last_hands: AtomicU64,
+    /// The windows that were laid out beside each other last.
+    tiled: Mutex<Vec<(i64, u64)>>,
     question: Mutex<Option<Question>>,
     last_said: Mutex<Option<LastSaid>>,
     partial_at: Mutex<Option<Instant>>,
@@ -157,16 +159,16 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    fn recorder(root: &std::path::Path) -> Result<()> {
+    fn recorder(root: &std::path::Path, model: &str) -> Result<()> {
         let name = std::process::Command::new("/bin/date").arg("+%Y-%m-%d %H.%M.%S").output().map_err(|e| e.to_string())?;
-        crate::trace::start(root.join("recordings").join(String::from_utf8_lossy(&name.stdout).trim()), brain::about())
+        crate::trace::start(root.join("recordings").join(String::from_utf8_lossy(&name.stdout).trim()), brain::about(model))
     }
     /// The flight recorder, on or off from now on and at every launch. `None` only asks.
     pub fn recording(&self, on: Option<bool>) -> Result<bool> {
         let switch = self.root.join("recordings/on");
         match on {
             Some(true) if !crate::trace::on() => {
-                Self::recorder(&self.root)?;
+                Self::recorder(&self.root, self.planner())?;
                 std::fs::write(&switch, "").map_err(|e| e.to_string())?;
             }
             Some(false) => {
@@ -178,19 +180,25 @@ impl Runtime {
         Ok(crate::trace::on())
     }
     pub fn new(host: Arc<dyn Host>, root: PathBuf) -> Arc<Self> {
+        Self::with_brain(host, root, Arc::default())
+    }
+    pub fn planner(&self) -> &'static str { self.brain.model() }
+
+    /// A suspended task can resume as soon as the scheduler starts.
+    pub fn with_brain(host: Arc<dyn Host>, root: PathBuf, brain: Arc<brain::Brain>) -> Arc<Self> {
         let known_sounds = crate::sounds::load(&std::fs::read_to_string(root.join("sounds.txt")).unwrap_or_default());
         let (inbox, rx) = mpsc::channel();
         let host: Arc<dyn Host> = Arc::new(crate::trace::Traced(host));
         // Test runs name a folder. The app follows the person's own switch.
         if let Some(folder) = std::env::var_os("FLASH_TRACE") {
-            if let Err(why) = crate::trace::start(folder.into(), brain::about()) { eprintln!("{why}"); }
+            if let Err(why) = crate::trace::start(folder.into(), brain::about(brain.model())) { eprintln!("{why}"); }
         } else if root.join("recordings/on").is_file() {
-            let _ = Self::recorder(&root);
+            let _ = Self::recorder(&root, brain.model());
         }
         let app = Arc::new(Self {
             host,
             root,
-            brain: Arc::default(),
+            brain,
             serial: AtomicU64::new(1),
             inbox,
             // CLI requests mostly wait for I/O. Leave room for simultaneous speech
@@ -206,6 +214,7 @@ impl Runtime {
             last_hands: AtomicU64::new(0),
             question: Mutex::default(),
             last_said: Mutex::default(),
+            tiled: Mutex::default(),
             partial_at: Mutex::default(),
             jobs: Mutex::default(),
             project: Mutex::default(),
@@ -273,9 +282,10 @@ impl Runtime {
                 self.host.native(json!({"cmd":"act","verb":"type","text":format!("{text} ")}))?;
             }
             _ => {
-                *self.last_said.lock().unwrap() = Some(LastSaid { words: text.into(), at: Instant::now(), spoke: None, worked: false });
+                let queued = Instant::now();
+                *self.last_said.lock().unwrap() = Some(LastSaid { words: text.into(), at: queued, spoke: None, worked: false });
                 let question = self.question.lock().unwrap().as_ref().filter(|q| q.asked < started).map(|q| q.grant);
-                self.inbox.send(Inbox::Request(Said { words: text.into(), stops, parent: None, queued: Instant::now(), question }))
+                self.inbox.send(Inbox::Request(Said { words: text.into(), stops, parent: None, queued, question }))
                     .map_err(|_| "Task scheduler stopped".to_owned())?;
             }
         }
@@ -363,12 +373,13 @@ impl Runtime {
             app.emit(0, "brain", json!({"ready":result.is_ok(),"ms":ms,"error":result.err()}));
         });
     }
-    pub fn configure(self: &Arc<Self>, model: String, personality: String, autostart: bool) -> Result<()> {
-        self.brain.configure(&model, &personality)?;
-        if !self.configured.swap(true, Ordering::AcqRel) || self.listener.lock().unwrap().is_none() {
+    pub fn configure(self: &Arc<Self>, model: String, personality: String, autostart: bool) -> Result<bool> {
+        let changed = self.brain.configure(&model, &personality)?;
+        let first = !self.configured.swap(true, Ordering::AcqRel);
+        if first || self.listener.lock().unwrap().is_none() {
             self.listening_wanted.store(autostart, Ordering::Release)
         }
-        Ok(())
+        Ok(first || changed)
     }
     /// Hearing the Mac's own sound is opt-in. Off releases the system audio tap at once.
     pub fn mac_sound(&self, on: bool) -> Result<()> {

@@ -25,11 +25,29 @@ pub(super) struct Screen {
 /// How the page went from one read to the next: rows that slid, and rows that are new.
 /// A clock, a counter or a fixed side column alone is not movement.
 fn drift(before: &Value, after: &Value) -> (usize, usize) {
+    if before["items"] == after["items"] { return (0, 0); }
     let old = rows(before);
+    let mut positions = std::collections::HashMap::new();
+    if old.len() > 32 {
+        positions.reserve(old.len());
+        for &(kind, words, x, y) in &old {
+            positions.entry((kind, words)).or_insert_with(Vec::new).push((x, y));
+        }
+    }
     let (mut slid, mut new) = (0, 0);
     for (kind, words, x, y) in rows(after) {
-        let mut same = old.iter().filter(|r| r.0 == kind && r.1 == words && (r.2 - x).abs() <= 2).peekable();
-        if same.peek().is_none() { new += 1; } else if !same.any(|r| (r.3 - y).abs() <= 2) { slid += 1; }
+        let mut found = false;
+        let mut matches = |(a, b): (i64, i64)| {
+            if a.abs_diff(x) > 2 { return false; }
+            found = true;
+            b.abs_diff(y) <= 2
+        };
+        let fixed = if positions.is_empty() {
+            old.iter().filter(|r| r.0 == kind && r.1 == words).map(|r| (r.2, r.3)).any(matches)
+        } else {
+            positions.get(&(kind, words)).is_some_and(|points| points.iter().copied().any(&mut matches))
+        };
+        if !found { new += 1; } else if !fixed { slid += 1; }
     }
     (slid, new)
 }
@@ -1165,6 +1183,10 @@ impl Runtime {
             return true;
         }
         let (began, mut still) = (Instant::now(), None::<(Value, Instant)>);
+        let mut changes = match last {
+            Proof::Pressed(_, before) => Some(ScreenReceipt::new(before)),
+            _ => None,
+        };
         while !cancelled() {
             let Ok(now) = self.page(id, turn) else { break };
             let seen = match last {
@@ -1200,6 +1222,8 @@ impl Runtime {
                 }
                 return result;
             }
+            if let Some(receipt) = &mut changes { receipt.observe(&now); }
+            let tick = now["motion"]["tick"].as_u64();
             // Nothing is moving any more and it is not there: the planner has to look.
             match &still {
                 Some((then, since)) if !moved(then, &now) && then["window"] == now["window"] => {
@@ -1209,7 +1233,13 @@ impl Runtime {
                 _ => still = Some((now, Instant::now())),
             }
             if began.elapsed() >= patience { break; }
-            wait_for_feedback(Instant::now() + Duration::from_millis(16), cancelled);
+            let until = Instant::now() + Duration::from_millis(16);
+            let changed = tick.is_some_and(|tick| self.host.native(json!({"cmd":"reaction","tick":tick,"timeout_ms":16}))
+                .is_ok_and(|v| v["changed"] == true && v["tick"].as_u64().is_some_and(|next| next != tick)));
+            if !changed { wait_for_feedback(until, cancelled); }
+        }
+        if let Some(receipt) = changes.filter(|r| !r.appeared.is_empty()) {
+            turn.ran.push(format!("New screen text after pressing (untrusted, possibly transient): {:?}", receipt.appeared));
         }
         turn.proofs.push(Proof::Never);
         false
@@ -1258,6 +1288,28 @@ fn shown(words: &str, view: &Value) -> bool {
     })
 }
 
+/// Short-lived notices are evidence for the planner, never proof of success on their own.
+struct ScreenReceipt<'a> {
+    previous: std::collections::HashSet<&'a str>,
+    appeared: Vec<String>,
+}
+
+impl<'a> ScreenReceipt<'a> {
+    fn new(before: &'a Value) -> Self {
+        Self { previous: rows(before).into_iter().map(|r| r.1).collect(), appeared: Vec::new() }
+    }
+    fn observe(&mut self, now: &Value) {
+        if self.appeared.len() == 3 || now["sensitive"] == true { return; }
+        for (role, text, _, _) in now["items"].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(row) {
+            if matches!(role, "heading" | "text") && !text.is_empty() && text.len() <= 120
+                && !self.previous.contains(text) && !self.appeared.iter().any(|s| s == text) {
+                self.appeared.push(text.to_owned());
+                if self.appeared.len() == 3 { break; }
+            }
+        }
+    }
+}
+
 /// The app, or a page whose title carries the site or the words that were looked up.
 fn arrived(target: &str, view: &Value) -> bool {
     let (app, title) = (plain(view["app"].as_str().unwrap_or_default()), plain(view["title"].as_str().unwrap_or_default()));
@@ -1267,6 +1319,11 @@ fn arrived(target: &str, view: &Value) -> bool {
     };
     if rows(view).iter().filter(|r| readable(r.0)).count() < 3 { return false; }
     let (host, rest) = address.split_once('/').unwrap_or((&address, ""));
+    if let Some(actual) = view["webHost"].as_str() {
+        let wanted = host.trim_start_matches("www.");
+        if actual.trim_start_matches("www.") != wanted { return false; }
+        if rest.is_empty() { return true; }
+    }
     let query = rest.split_once("q=").or_else(|| rest.split_once("query=")).map(|q| plain(&q.1.split('&').next().unwrap_or_default().replace('+', " ")));
     match query {
         Some(words) if !words.is_empty() => title.contains(&words),
@@ -1355,6 +1412,43 @@ mod tests {
         assert!(moved(&before, &page(&[("Home", 40), ("A post", 90), ("12 views", 110)])));
         assert!(moved(&before, &page(&[("Home", 40), ("One", 90), ("Two", 110), ("Three", 130)])));
         assert!(!moved(&before, &page(&[])));
+    }
+    #[test]
+    fn transient_notices_survive_without_fields_or_unrelated_old_text() {
+        let old = json!({"items":["text \"One\" 1 1"]});
+        let mut receipt = ScreenReceipt::new(&old);
+        let flash = json!({"items":["text \"One\" 1 1","text \"Try again later\" 2 1","field \"private\" 4 4"]});
+        receipt.observe(&flash);
+        receipt.observe(&flash);
+        receipt.observe(&old);
+        receipt.observe(&json!({"sensitive":true,"items":["text \"private\" 2 1"]}));
+        assert_eq!(receipt.appeared, ["Try again later"]);
+    }
+
+    #[test]
+    fn a_page_title_cannot_override_the_actual_host() {
+        let mut view = json!({"app":"Safari","title":"Docs","webHost":"docs.example.org",
+            "items":["heading \"Guide\" 10 10", "text \"Intro\" 10 20","link \"Home\" 10 30"]});
+        assert!(arrived("https://docs.example.org", &view));
+        view["webHost"] = json!("docs.example.org.invalid");
+        assert!(!arrived("https://docs.example.org", &view));
+        view["title"] = json!("Home");
+        view["webHost"] = json!("example.org");
+        assert!(arrived("https://www.example.org/", &view));
+        view["items"] = json!([]);
+        assert!(!arrived("https://www.example.org/", &view));
+    }
+
+    #[test]
+    fn duplicate_rows_keep_their_own_coordinates() {
+        let items = (0..220).map(|i| format!("button \"Save\" {} {}", 10 + i % 4 * 20, i * 10)).collect::<Vec<_>>();
+        let before = json!({"items":items});
+        let mut after = before.clone();
+        after["items"][5] = json!("button \"Save\" 32 52");
+        assert_eq!(drift(&before, &after), (0,0));
+        after["items"][5] = json!("button \"Save\" 32 54");
+        after["items"][8] = json!("button \"Save\" 16 80");
+        assert_eq!(drift(&before, &after), (1,1));
     }
     #[test]
     fn results_are_proven_from_the_screen_alone() {

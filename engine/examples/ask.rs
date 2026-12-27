@@ -59,6 +59,8 @@ impl Host for Pretend {
         0.
     }
 }
+mod support;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let picture = std::process::Command::new("/usr/bin/base64").args(["-i", &args[1]]).output().unwrap();
@@ -69,22 +71,18 @@ fn main() {
         app: Mutex::new(args.get(4).cloned().unwrap_or("Finder".into())),
         events: Mutex::new(tx),
     });
-    let root = std::env::temp_dir().join("flash-ask");
+    let root = std::env::temp_dir().join(format!("flash-ask-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    support::isolate(&root);
+    std::fs::write(root.join("memory.txt"), "").unwrap();
     let app = Runtime::new(host, root.clone());
     // Commands that may create things work in a throwaway home.
     for name in ["Desktop", "Downloads", "Documents"] {
         std::fs::create_dir_all(root.join(name)).unwrap();
     }
-    std::env::set_var("FLASH_SHELL_HOME", &root);
-    app.configure("haiku".into(), "Be concise and direct.".into(), false).unwrap();
+    app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
     app.warm();
-    loop {
-        let (_, e) = rx.recv_timeout(Duration::from_secs(60)).expect("No answer");
-        if e["kind"] == "brain" {
-            println!("warm {}", e["value"]);
-            break;
-        }
-    }
+    println!("warm {}", support::check_warmup(|wait| rx.recv_timeout(wait).map(|(_, event)| event)));
     for line in std::io::stdin().lock().lines().map_while(std::result::Result::ok) {
         let asked = Instant::now();
         app.hear(&line).unwrap();

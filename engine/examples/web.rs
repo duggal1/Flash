@@ -41,23 +41,30 @@ impl Host for Web {
     }
     fn pcm(&self, _: &[f32]) -> f64 { 0. }
 }
+mod support;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    assert!(std::env::var("FLASH_SHELL").is_ok_and(|s| std::path::Path::new(&s).is_file()), "FLASH_SHELL must name tests/cases/shell");
     let jobs: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&args[1]).unwrap()).unwrap();
     let only = args.get(2).cloned().unwrap_or_default();
     let root = std::env::temp_dir().join(format!("flash-web-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    std::env::set_var("FLASH_SHELL_HOME", &root);
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("memory.txt"), "").unwrap();
+    support::isolate(&root);
     let (tx, rx) = mpsc::channel();
     let web = Web::new(tx);
     let app = Runtime::new(web.clone(), root.clone());
-    app.configure("haiku".into(), "Be concise and direct.".into(), false).unwrap();
+    app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
     app.warm();
-    while rx.recv_timeout(Duration::from_secs(90)).expect("the planner never got ready")["kind"] != "brain" {}
+    support::check_warmup(|wait| rx.recv_timeout(wait));
+    let mut limited = false;
     let (mut passed, mut total, mut times) = (0, 0, vec![]);
+    let spacing = Duration::from_millis(std::env::var("FLASH_CASE_INTERVAL_MS").ok()
+        .map(|s| s.parse::<u64>().expect("invalid case interval")).unwrap_or(0));
+    let mut next = Instant::now();
     for job in jobs.iter().filter(|j| j["name"].as_str().unwrap().contains(&only) && args.get(3).is_none_or(|_| j["name"] == only.as_str())) {
-        web.ask(json!({"cmd":"start","tabs":job["tabs"].as_array().map_or(0, Vec::len),"url":job["start"].as_str().unwrap_or("https://www.google.com/")})).unwrap();
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+        web.ask(json!({"cmd":"start","workspace":job["workspace"],"tabs":job["tabs"].as_array().map_or(0, Vec::len),"url":job["start"].as_str().unwrap_or("https://www.google.com/")})).unwrap();
         std::thread::sleep(Duration::from_millis(900));
         while rx.try_recv().is_ok() {}
         web.calls.lock().unwrap().clear();
@@ -115,7 +122,13 @@ fn main() {
             }
         }
         let took = began.elapsed().as_secs_f64() - if open.is_empty() { job["settle"].as_f64().unwrap_or(700.) / 1000. } else { 0. };
+        next = began + spacing * replies.max(1);
         app.stop(None);
+        if ends.iter().any(|e: &String| e.contains("hit your") && e.contains("limit") || e.contains("Codex limit:")) {
+            eprintln!("Out of planner quota: {ends:?}");
+            limited = true;
+            break;
+        }
         std::thread::sleep(Duration::from_millis(500));
         let state = web.ask(json!({"cmd":"state"})).unwrap();
         // Every `want` must be there once the job ended, once only, and nothing from `never`.
@@ -124,6 +137,20 @@ fn main() {
         let pages = state["all"].to_string().to_lowercase();
         let list = |k: &str| job[k].as_array().into_iter().flatten().map(|v| v.as_str().unwrap().to_lowercase()).collect::<Vec<_>>();
         let mut wrong: Vec<String> = vec![];
+        if let Some(expected) = job["selection"].as_object() {
+            let saved = &state["records"][0];
+            if state["records"].as_array().map(Vec::len) != Some(1) || saved["chosen"].as_object() != Some(expected) {
+                wrong.push(format!("incorrect saved record: {}", state["records"]));
+            }
+            let text = saved["text"].as_str().unwrap_or_default().to_lowercase();
+            for rule in list("content") {
+                let missing = rule.trim_start_matches('!').split('|').all(|word| !text.contains(word));
+                if missing != rule.starts_with('!') { wrong.push(format!("saved text failed {rule:?}: {text}")); }
+            }
+            if ends.is_empty() || ends.iter().any(|e| !e.starts_with("end ") || e == "end Not finished" || e == "end Stopped") {
+                wrong.push("unfinished request".into());
+            }
+        }
         for w in list("want") { match { let (head, rest) = w.split_once('*').unwrap_or((&w, "")); logs.iter().filter(|l| l.starts_with(head) && l.contains(rest)).count() } { n if n as u64 == job["times"][w.as_str()].as_u64().unwrap_or(1) => {} n => wrong.push(format!("{w:?} happened {n} times")) } }
         for w in list("never") { if logs.iter().any(|l| l.starts_with(&w)) { wrong.push(format!("{w:?} must not happen")); } }
         for w in list("told") { if !w.split('|').any(|w| words.contains(w)) { wrong.push(format!("did not say {w:?}")); } }
@@ -143,19 +170,23 @@ fn main() {
         let most = job["within"].as_f64().unwrap_or(20.);
         // A long scroll goes on past the end of its job.
         if took > most && job["during_scroll"] != true { wrong.push(format!("took longer than {most} seconds")); }
-        if ["couldn't", "can't", "cannot", "unable"].iter().any(|w| words.contains(w)) { wrong.push("said it could not".into()); }
+        let normalized = words.replace('’', "'");
+        if ["couldn't", "can't", "cannot", "unable"].iter().any(|w| normalized.contains(w)) { wrong.push("said it could not".into()); }
         let count = spoken.concat().split_whitespace().count();
         total += 1; passed += wrong.is_empty() as usize; times.push(took);
         println!("{} {} {took:.1}s {replies} replies, {count} words: {}\n     did {logs:?} {ends:?}", if wrong.is_empty() { "PASS" } else { "FAIL" }, job["name"].as_str().unwrap(), spoken.concat().trim());
         if !wrong.is_empty() || std::env::var_os("FLASH_STEPS").is_some() { println!("     wrong: {wrong:?}\n     {}\n     refused: {:?}", steps.join("\n     "), web.calls.lock().unwrap()); }
     }
     times.sort_by(f64::total_cmp);
-    println!("\n{passed} of {total} whole jobs done, median {:.1}s", times.get(times.len() / 2).unwrap_or(&0.));
+    let label = if jobs.iter().any(|j| j["workspace"].is_object()) { "browser subchecks" } else { "whole jobs" };
+    println!("\n{passed} of {total} {label} done, median {:.1}s", times.get(times.len() / 2).unwrap_or(&0.));
     // Closing its input lets it close Chrome and remove the profile.
     drop(app);
     web.send.lock().unwrap().0 = None;
     let _ = web.child.lock().unwrap().wait();
     let _ = std::fs::remove_dir_all(&root);
+    if limited { std::process::exit(2); }
+    if total == 0 || passed != total { std::process::exit(1); }
 }
 
 /// Half a second at 48 kHz with one finger snap in a quiet room: a bright crack gone in 10 ms.

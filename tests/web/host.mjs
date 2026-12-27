@@ -5,12 +5,21 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 const dir = mkdtempSync(tmpdir() + '/flash-web-'), site = readFileSync(new URL('./sites.html', import.meta.url), 'utf8')
+const workspace = readFileSync(new URL('../horizon/workspace.html', import.meta.url), 'utf8')
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
   '--no-first-run', '--mute-audio', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-size=1280,800', '--disable-features=Translate', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
 // However this ends, its Chrome and profile go with it.
 let over = false
 const leave = () => { if (over) return; over = true; chrome.once('exit', () => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) } catch {} process.exit(0) }); chrome.kill(); setTimeout(() => chrome.kill('SIGKILL'), 2000) }
-for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP', 'uncaughtException', 'unhandledRejection']) process.on(s, leave)
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, leave)
+for (const s of ['uncaughtException', 'unhandledRejection']) process.on(s, error => { console.error(error); leave() })
+chrome.on('exit', (code, signal) => {
+  if (!over) {
+    console.error('Test Chrome closed unexpectedly', code, signal)
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    process.exit(1)
+  }
+})
 setTimeout(leave, 15 * 60_000)
 const url = await new Promise(ok => { let t = ''; chrome.stderr.on('data', d => { t += d; const m = t.match(/ws:\/\/\S+/); if (m) ok(m[0]) }) })
 const ws = new WebSocket(url); await new Promise(ok => ws.onopen = ok)
@@ -19,7 +28,9 @@ const cdp = (method, params = {}, sessionId) => new Promise((ok, no) => { waitin
 ws.onmessage = ({ data }) => { const m = JSON.parse(data)
   if (m.id) { const [ok, no] = waiting.get(m.id) ?? []; waiting.delete(m.id); m.error ? no?.(Error(m.error.message)) : ok?.(m.result) }
   else if (m.method === 'Fetch.requestPaused') { const { requestId, request, resourceType } = m.params, host = new URL(request.url).hostname
-    if (resourceType === 'Document' && /(^|\.)((x|twitter|youtube|amazon|google|chess|mail\.google|websudoku|superwhisper)\.com|murmr\.app|fazm\.ai)$/.test(host)) setTimeout(() => cdp('Fetch.fulfillRequest', { requestId, responseCode: 200,
+    if (resourceType === 'Document' && host === 'workspace.test') {
+      cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{name:'content-type',value:'text/html; charset=utf-8'}], body:Buffer.from(workspace).toString('base64') }, m.sessionId).catch(() => {})
+    } else if (resourceType === 'Document' && /(^|\.)((x|twitter|youtube|amazon|google|chess|mail\.google|websudoku|superwhisper)\.com|murmr\.app|fazm\.ai)$/.test(host)) setTimeout(() => cdp('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from(site).toString('base64') }, m.sessionId).catch(() => {}), 250)
     else cdp('Fetch.failRequest', { requestId, errorReason: 'Failed' }, m.sessionId).catch(() => {}) } }
 // Windows: each is a page of its own. The last in `stack` is in front.
@@ -108,8 +119,12 @@ const DO = {
     return true
   },
   state: async () => { const all = []; for (const w of wins.values()) all.push(await js(w, '({url:location.href,title:document.title})')); const saved = await js(front(), 'window.saved')
-    return { all, layout, tabsLeft, tabs: tabs().length, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: (await Promise.all([...wins.values()].map(jot)), [...wrote.values()]) } },
-  start: async c => { tabsLeft=c.tabs; await go(front(), c.url); await js(front(), 'localStorage.clear()'); wrote.clear(); for (const id of stack.slice(0, -1)) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id) } stack = stack.slice(-1); layout = []; await go(front(), c.url); return true } }
+    const records = await js(front(), 'location.hostname==="workspace.test" ? JSON.parse(localStorage.records||"[]") : []')
+    return { records, all, layout, tabsLeft, tabs: tabs().length, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: (await Promise.all([...wins.values()].map(jot)), [...wrote.values()]) } },
+  start: async c => { tabsLeft=c.tabs; await go(front(), c.url); await js(front(), 'localStorage.clear()'); wrote.clear(); for (const id of stack.slice(0, -1)) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id) } stack = stack.slice(-1); layout = []
+    if (c.workspace) await js(front(), 'load(' + JSON.stringify(c.workspace) + ')')
+    else await go(front(), c.url)
+    return true } }
 let layout = [], mark, tabsLeft
 await window_('https://www.google.com/'); console.log('{"ready":true}')
 createInterface({ input: process.stdin }).on('line', async line => { const c = JSON.parse(line); let out; try { out = { ok: DO[c.cmd] ? await DO[c.cmd](c) : true } } catch (e) { out = { failure: e.message } } console.log(JSON.stringify({ n: c.n, ...out })) })

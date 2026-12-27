@@ -44,6 +44,30 @@ import CoreGraphics
         memset(CVPixelBufferGetBaseAddress(pixels), 255, CVPixelBufferGetDataSize(pixels))
         CVPixelBufferUnlockBaseAddress(pixels, [])
         let monitor = ScreenChanges(), window = [2, 3]
+        let scene: [String: Any] = ["pid": 2, "window": 3, "complete": true]
+        monitor.inject(pixels, at: ScreenChanges.now, window: window)
+        monitor.prepareRead(window, on: 1) { scene }
+        precondition(monitor.takeRead() != nil && monitor.takeRead() == nil)
+        monitor.prepareRead(window, on: 1) { scene }
+        monitor.actionStarted()
+        precondition(monitor.takeRead() == nil)
+        monitor.inject(pixels, at: ScreenChanges.now, window: window)
+        for key in ["sensitive", "menu"] {
+            monitor.prepareRead(window, on: 1) { scene.merging([key:true]) { _, new in new } }
+            precondition(monitor.takeRead() == nil)
+        }
+        monitor.prepareRead([2, 4], on: 1) { preconditionFailure("wrong window") }
+        monitor.prepareRead(window, on: 1) {
+            monitor.inject(pixels, at: ScreenChanges.now, window: window)
+            return scene
+        }
+        precondition(monitor.takeRead() == nil)
+        monitor.prepareRead(window, on: 1) { scene }
+        let stale = monitor.takeRead { candidate in
+            monitor.actionStarted()
+            return candidate
+        }
+        precondition(stale == nil)
         let before = ScreenChanges.now
         monitor.inject(pixels, at: before, window: window)
         let first = monitor.frame(for: window, waitMS: 2000)!

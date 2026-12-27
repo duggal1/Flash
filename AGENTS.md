@@ -6,7 +6,7 @@ The map for anyone changing Flash. Keep it current when the architecture changes
 
 0. **Nothing decides what a person meant except the planner.** No phrase tables, word lists, instant routes or regexes on
    their words or on the planner's words. The only word matched in code is the “stop” that ends dictation (`control.rs`).
-1. The planner is **Claude Code Haiku 5.5** at low effort, with Codex available only by explicit selection. No realtime cloud
+1. The planner is **Codex GPT-6.1 Terra** on Fast with low reasoning effort by default. Claude Code Haiku 5.5 remains selectable. No realtime cloud
    voice service, no API keys. Everything runs on the existing stack.
 2. **Never ask the person anything**, except before spending money or erasing for good. The planner judges that and writes
    `confirm`. No code checks it. Passwords are handed to the person (`handoff`), never typed.
@@ -26,7 +26,7 @@ Mic ─ native/Audio.swift ─ Input.mm ring ─ flash_sample ─ Runtime::audio
         └─ engine/src/hearing.rs: endpointing, Nemotron 3.5 ASR Streaming 0.6B, echo checks
               └─ interrupt: their first word silences Flash
               └─ everything else ─ agent.rs: unbounded speech and child queues, hardware-sized concurrency with a reserved speech slot and event-driven wakeups
-                    ├─ brain.rs: a warm Claude session per task (pool), streaming replies
+                    ├─ brain.rs: a warm planner session per task (pool), streaming replies
                     ├─ script.rs: one command per line, run as soon as each line is complete
                     ├─ memory.rs: facts + journal added to every new request
                     └─ Host::native(JSON) ─ src-tauri ─ flash_call ─ native/Bridge.swift
@@ -46,11 +46,11 @@ Speech out ─ hearing.rs phrases ─ FlashVoice (speech-worker, Phonon) ─ Aud
 | `vision.rs`, `tracking.rs` | Solid colour regions from a frame, proof that the clicked spot itself changed, and repeated clicks on one moving marker from a single planner reply. Flash stops on any ambiguity. |
 | `recognition.rs` | Resident Nemotron worker, isolated command, confirmation and system audio streams, recovery after worker loss |
 | `room.rs` | The Mac’s own sound: lazy recogniser, recent lines, captions, `replayed()` |
-| `agent.rs` | Task threads, shared mouse and keyboard (`grab`/`free`), window homes and tiling, done rules, steering. The second streamed task line starts the first two workers. Sustained scrolling yields input every 100 ms and defers automatic tiling until the last scroll finishes. It also holds still while a newer request is working on that window (`wanted`), so “save this one” means the one they see. A `wheel` ends a request only together with `done`. Parents release their session and slot before joining child outcomes. A cancelled parent also cancels queued children. One task line beside steps of its own also starts a child. Physical input is FIFO. |
-| `brain.rs` | Planner rules (`RULES`), session pool (`SPARES`, `KEEP`, `ROTATE`), `prepare` (opens and greets sessions while a sentence is still being spoken, extras leave after `IDLE`). A session whose reply held hidden thinking keeps thinking on every later reply, which doubles the wait, so it is never reused: a spare takes over in the middle of the task with what was written so far, explicit Codex selection, personality |
+| `agent.rs` | Task threads, shared mouse and keyboard (`grab`/`free`), window homes and tiling, done rules, steering. The second streamed task line starts the first two workers. Sustained scrolling yields input every 100 ms and defers automatic tiling until the last scroll finishes. It also holds still while a newer request is working on that window (`wanted`), so “save this one” means the one they see. A `wheel` ends a request only together with `done`. A new request takes its first look without waiting for the hands (`glance`), so a page that is slow to open in one task never holds up another. Windows are laid out again only when the set of them changed (`tiled`). Parents release their session and slot before joining child outcomes. A cancelled parent also cancels queued children. One task line beside steps of its own also starts a child. Physical input is FIFO. |
+| `brain.rs` | Planner rules (`RULES`), session pool (`SPARES`, `KEEP`, `ROTATE`), `prepare` (opens and greets sessions while a sentence is still being spoken, extras leave after `IDLE`). A session whose reply held hidden thinking keeps thinking on every later reply, which doubles the wait, so it is never reused: a spare takes over in the middle of the task with what was written so far. Codex runs as warm `codex app-server` sessions in the same pool (`codex exec` cost 5 to 7 s a reply), without the person's own Codex hooks, notifications and tool servers |
 | `plan.rs` | Steps written before their screen exists: following the new window, `press NAME near WORDS`, `gather`, and `prove`, which checks a finished request against the live screen without a planner call |
 | `chess.rs` | The whole rules of chess (perft-checked), the Mac's own chess engine for the moves, and `chess`: Chess.app through its named squares, or a board found in the picture by its stripes, played to the end of the game without a planner call |
-| `script.rs` | The command language and its parser. A bare `cmd+r` is that key |
+| `script.rs` | The command language and its parser. A bare `cmd+r` is that key, and `open -a Safari` is `open Safari` |
 | `memory.rs` | `memory.txt` facts and `journal.txt` history; `remember`, `forget`, `recall` |
 | `sessions.rs` | Reads Claude Code and Codex transcripts for `agents` |
 | `sounds.rs` | Sounds that are not words: an encoder (a sharp sound becomes an 18-byte code of spectrum shape, decay and length) and a streaming ear on the microphone that finds sharp, short sounds and names the nearest learned one, or none. `sound NAME` learns from one example (`sounds.txt`); afterwards each one reaches the planner as their words `(sound NAME)`. Never while Flash speaks, while paused or while dictating. What it means is the planner's (`remember`) |
@@ -60,9 +60,9 @@ Speech out ─ hearing.rs phrases ─ FlashVoice (speech-worker, Phonon) ─ Aud
 | `speech.rs`, `voice.rs`, `metal.rs` | Endpointing, phrase chunking, immediate streaming and one finish per utterance, resident worker protocol |
 | `assets.rs`, `proposals.rs` | Model downloads with pinned checksums; staged code proposals |
 
-Commands the planner can send (see `RULES` in `brain.rs` for the exact wording): `open`, `quit`,
+Commands the planner can send (see `RULES` in `brain.rs` and the available tasks, pending question and Mac audio state in `agent.rs`): `open`, `quit`,
 `click`, `double`, `right`, `move`, `drag`, `draw`, `scroll`, `type`, `key`, `hold`, `window`,
-`appearance`, `point`, `fill`, `split`, `tabs`, `tab`, `shot`, `film`, `attach`, `sound`, `menu`, `stuck`, `run` (`change` is the same), `say`, `confirm`, `handoff`, `wait`, `look`,
+`arrange`, `appearance`, `point`, `fill`, `split`, `tabs`, `tab`, `shot`, `film`, `attach`, `sound`, `menu`, `stuck`, `run` (`change` is the same), `say`, `confirm`, `handoff`, `wait`, `look`,
 `done`, `ignore`, `task`, `steer`, `stop`, `later`, `code`, `flash`, `hear`, `captions`, `agents`,
 `remember`, `forget`, `recall`, `press`, `gather`, `add`, `close`, `search`, `talk`, `tap`, `grid`, `python`, `chess`, `sudoku`.
 
@@ -74,16 +74,16 @@ and is not heard. An address that fills something in (`draft`) never proves itse
 cursor in a text and looks for the attachment afterwards. Lines written after the point where a reply stopped are listed as not run.
 
 **Sending once.** Words entered with Return or a button are kept with their time (`entered`). While they still stand in their box a slow site is sending them: another Send, Return or `done` waits for that first (`still_sending`), so nothing goes twice, and words already in the box are never typed again. `done` with words still in the box is refused, after 2 s when a send button stands beside it (Return only made a new line), otherwise after the slow-site wait. `fill` counts as sent when the words show on the page, the page announces it, or the box let go of them with nothing new said; `TEXT\n` sends with Return.
-**Rows and menus.** `press X near WORDS` goes back to where `gather` saw those words, scrolls to find them, and hovers the row when its buttons only show under the pointer. A second identical press is the site's "are you sure", and is skipped when none came. A menu choice made earlier in the request is never made again (`chosen`); steps that worked are listed to the planner as done (`worked`). A word that only labels choices, like Size, is not a failure. Proof (`prove`): a control that renamed itself or a page that announces the press ("Added to cart") finishes a request; a row that vanished or a box that emptied is reported, and the planner still checks the rest of their words.
+**Rows and menus.** `press X near WORDS` goes back to where `gather` saw those words, scrolls to find them, and hovers the row when its buttons only show under the pointer. A second identical press is the site's "are you sure", and is skipped when none came. A menu choice made earlier in the request is never made again (`chosen`); steps that worked are listed to the planner as done (`worked`). A word that only labels choices, like Size, is not a failure. Proof (`prove`): a control that renamed itself or a page that announces the press ("Added to cart") finishes a request; a row that vanished or a box that emptied is reported, and the planner still checks the rest of their words. A failed press check keeps up to three brief new lines for the planner. A browser-reported host vetoes a matching title on an unrelated site.
 **Answering.** A request that ends without a word from Flash ends with one: "Done.", "I couldn't finish that." or the error. A new request removes every finished card; only work still running stays beside it.
 
-**Scrolling for them** is one `scroll X Y -240 80`. It waits one line: with more steps behind it the planner was looking for something, so it is not run. When they speak,
+**Scrolling for them** uses `wheel N` followed by `done` for one motion. Sustained reading uses one `scroll X Y -240 80`. It waits one line: with more steps behind it the planner was looking for something, so it is not run. When they speak,
 the page holds still and the planner is told which post is in the middle and what its controls are (`middle`). `gather` at the end of a page it read before starts again from the top.
 
 **Games.** `sudoku` reads the board from the screen list, solves it here and fills it. `chess` plays to the end. `tap` and `grid` press many places without reading in between.
 
-**Speed.** Every message ends in `brain::FORM`, and a session is rehearsed with two exchanges, so replies are commands and not prose. A reply that thinks for more than
-1500 tokens or 6 s without a word is cut and asked again (`Brooding`). Words that follow within 2.5 s of a request that already works are steered into it (`going_on`).
+**Speed.** Every message ends in `brain::FORM`, and two sessions warm in parallel with one rehearsal each on Terra or two each on Claude, so replies are commands and not prose. A reply that thinks for more than
+1500 tokens or 6 s without a word is cut and asked again (`Brooding`). A warm first text turn with a spare can switch sessions once after 3 s without output. A Codex retry notification lets the original turn wait up to 65 s from dispatch for its first token. A usage-limit error ends the request. The desktop checks idle processes every 15 s and replaces dead ones without sending keepalive prompts. Words that follow within 2.5 s of a request that already works are steered into it (`going_on`).
 
 One reply plans the whole request. `private` keeps a request out of the journal when the planner hears a password in it. `answer` passes on a yes or no. `press` finds its
 control by name when its turn comes, so it may target a page nobody has seen yet. Numbers from a list never may.
@@ -112,9 +112,9 @@ navigation path handles four keys in single-window background apps. Real app sup
 |---|---|
 | `Bridge.swift` | `flash_call` JSON router, global input monitor, launch-time setup |
 | `Hands.swift` | Screen reading, clicking, typing, scrolling, opening, window focus and tiling. readWindow binds background AX reads to a PID and window without touching the foreground display transform. scrollSlice rechecks the window, geometry and hit target. |
-| `ScreenChanges.swift` | ScreenCaptureKit motion markers and asynchronous encoding during visual tasks. One pending buffer replaces older work, and it is encoded only when something read a picture in the last two seconds or asks now. The planner receives the latest valid encoded frame at decision boundaries. Capture timestamps, window identity and display revisions guard against stale observations. Protected reads and shutdown clear the stream. `observe` starts it with the first spoken words, never while a password field has focus. It stays up through every task and ends after 60 unused seconds, or at once on stop. |
+| `ScreenChanges.swift` | ScreenCaptureKit motion markers and asynchronous encoding during visual tasks. One pending buffer replaces older work, and it is encoded only when something read a picture in the last two seconds or asks now. The planner receives the latest valid encoded frame at decision boundaries. Capture timestamps, window identity and display revisions guard against stale observations. Protected reads and shutdown clear the stream. `observe` starts it with the first spoken words, never while a password field has focus. After 150 ms of quiet, `prepare_read` can read the UI locally. Only the first look can consume that complete read within 350 ms and only on the same unchanged, unprotected window. No partial transcript goes to the planner. It stays up through every task and ends after 60 unused seconds, or at once on stop. |
 | `Picture.swift` | One in-memory encoded picture. Reuse requires the same display, dimensions, row stride and exact bytes. Clear on observation shutdown. |
-| `Press.swift` | One-use AXPress targets, hit testing and the 25-second numbered overlay |
+| `Press.swift` | One-use AXPress targets, hit testing and the 25-second numbered overlay. An uncertain press pauses the batch for inspection |
 | `Cursor.swift` | Flash’s cursor; `holding` keeps it up while any task works |
 | `Display.swift`, `FloatView.swift`, `Glass.swift`, `Shapes.swift` | Pill, task cards, captions card, glass rendering; `Shapes.swift` is generated by `scripts/paths.mjs` |
 | `Display.swift` `Setup` | Setup helpers: glide beside System Settings, drag Flash.app into a privacy list, move a downloaded copy into Applications |
@@ -150,6 +150,9 @@ use the planner must set `FLASH_SHELL=tests/cases/shell`, so no command it write
 Headless real-model check: `engine/examples/ask.rs` runs the real planner against a pretend
 desktop (`FLASH_ITEMS`, `FLASH_TRACE`). Whole jobs: `tests/web/run.sh NEW_FOLDER` gives the real planner a real
 hidden Chrome with local copies of YouTube, X, Amazon and Gmail (`tests/web/sites.html`), and scores what the site recorded.
+For cases 501–700 in `docs/use-cases-long-horizon.csv`, `python3 tests/horizon/run.py NEW_FOLDER` exercises
+one part of each request in an isolated browser with the planner. `python3 tests/horizon/check.py` validates only
+the synthetic fixtures. Neither verifies the complete conversation, fault recovery or external outcome.
 
 ## Docs
 

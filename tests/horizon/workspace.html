@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Workspace</title>
+<style>
+body{max-width:1050px;margin:35px auto;font:18px/1.4 system-ui}
+section,p{margin:14px 0}
+button,textarea{font:inherit;padding:7px;margin:4px}
+button[aria-pressed=true]{background:#202020;color:white}
+textarea{display:block;width:90%}
+</style>
+<main></main>
+<script>
+const root = document.querySelector('main')
+function show(tag, text, parent=root) {
+  const el=document.createElement(tag)
+  el.textContent=text
+  parent.append(el)
+  return el
+}
+function load({title,records,groups,field,actions}) {
+  document.title=title
+  show('h1',title)
+  for(const row of records) show('p',row)
+  const chosen = {}
+  const names = [...groups.flatMap(([,options])=>options), ...actions]
+  for(const [label, options] of groups) {
+    const section=show('section','')
+    show('strong',label,section)
+    for(const option of options) {
+      const button=show('button',option,section)
+      if(names.indexOf(option)!==names.lastIndexOf(option)) button.setAttribute('aria-label',label+' '+option)
+      button.setAttribute('aria-pressed','false')
+      button.onclick=()=>{
+        for(const b of section.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b===button))
+        chosen[label]=option
+        statusLine.textContent=label+' changed to '+option
+      }
+    }
+  }
+  const input=field && show('textarea','')
+  if(input) input.setAttribute('aria-label',field)
+  const footer=show('section','')
+  const statusLine=show('p','')
+  for(const action of actions) {
+    const button=show('button',action,footer)
+    button.onclick=()=>{
+      const text=input ? input.value.trim() : ''
+      if(groups.some(([g])=>!chosen[g])||input&&!text) {
+        statusLine.textContent='Complete each section first.'
+        return
+      }
+      const rows=JSON.parse(localStorage.records || '[]')
+      rows.push({action,chosen,text})
+      localStorage.records=JSON.stringify(rows)
+      localStorage.log=JSON.stringify(rows.map(row=>row.action))
+      root.replaceChildren()
+      show('h1','Saved')
+      show('p',action)
+      for(const row of records) show('p',row)
+      for(const [key,value] of Object.entries(chosen)) show('p',key+' — '+value)
+      if(text) show('p',text)
+    }
+  }
+}
+</script>

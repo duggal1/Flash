@@ -142,6 +142,18 @@ final class Eyes {
         if let field = element(root, "AXFocusedUIElement"), PressTargets.protected(field) { return nil }
         return (screen(element(root, "AXFocusedWindow").flatMap { bounds($0) }), [pid, number])
     }
+    func reuse(_ scene: Object) -> Object? {
+        guard let (id, target) = watchable(), scene["pid"] as? Int == target[0], scene["window"] as? Int == target[1],
+              scene["display"] as? CGDirectDisplayID == id else { return nil }
+        currentDisplay = id
+        display = CGDisplayBounds(id)
+        size = CGSize(width: Eyes.width, height: (Eyes.width * display.height / display.width).rounded())
+        var current = scene
+        current["time"] = clock.string(from: Date())
+        current["pointer"] = CGEvent(source: nil).map { pixel($0.location) }
+        current["prepared"] = true
+        return current
+    }
     /// Kinds of thing worth naming, as the model reads them.
     private static let kinds: [String: String] = [
         "AXButton": "button", "AXLink": "link", "AXTextField": "field", "AXTextArea": "field", "AXSearchField": "field",
@@ -195,7 +207,7 @@ final class Eyes {
 
     /// The screen as text, faster than any picture: the front window's controls, each with its
     /// name and the middle of it in picture pixels. Reading only, nothing is touched.
-    func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false, budget: Double? = nil, feed: Bool = false, bound: AXUIElement? = nil, observe: ((CGDirectDisplayID, [Int]) -> Void)? = nil) -> Any {
+    func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false, budget: Double? = nil, feed: Bool = false, bound: AXUIElement? = nil, prepare: Bool = true, observe: ((CGDirectDisplayID, [Int]) -> Void)? = nil) -> Any {
         let (name, window) = bound.map { (String(text($0, "AXTitle").prefix(120)), bounds($0)) } ?? title(app)
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
         if let p = CGEvent(source: nil)?.location { seen["pointer"] = pixel(p) }
@@ -206,7 +218,7 @@ final class Eyes {
         size = CGSize(width: Eyes.width, height: (Eyes.width * display.height / display.width).rounded())
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.05)
-        if bound == nil { prepareTree(app.processIdentifier) }
+        if bound == nil && prepare { prepareTree(app.processIdentifier) }
         guard let top = bound ?? element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow") else { return seen }
         seen["pid"] = Int(app.processIdentifier)
         if feed && Eyes.twitterHome(top) { seen["feed"] = true }
@@ -220,6 +232,7 @@ final class Eyes {
         var queue = [top], items = [String](), visited = 0, texts = 0
         let attributes = ["AXRole", "AXSubrole", "AXProtectedContent", "AXHidden", "AXPosition", "AXSize",
                           "AXTitle", "AXDescription", "AXPlaceholderValue", "AXEnabled", "AXChildren"] as CFArray
+        let fieldAttributes = ["AXValue", "AXFocused", "AXSelectedTextRange"] as CFArray
         let started = ProcessInfo.processInfo.systemUptime
         let deadline = started + (budget ?? (exact ? 0.45 : 0.35))
         if !exact, bound == nil || app.isActive {
@@ -247,7 +260,14 @@ final class Eyes {
                 continue
             }
             if row[3] as? Bool == true { continue }
-            if feed, role == "AXWebArea", Eyes.twitterHome(e, key: "AXURL") { seen["feed"] = true }
+            if role == "AXWebArea" {
+                if feed && Eyes.twitterHome(e, key: "AXURL") { seen["feed"] = true }
+                if seen["webHost"] == nil, let value = attr(top, "AXDocument"),
+                   let document = (value as? URL) ?? (value as? String).flatMap({ URL(string: $0) }),
+                   ["https", "http"].contains(document.scheme) {
+                    seen["webHost"] = document.host?.lowercased()
+                }
+            }
             let kind = Eyes.kinds[role]
             if let list = row[10] as? [AXUIElement] {
                 let limit = min(300, 4000 - queue.count)
@@ -265,7 +285,21 @@ final class Eyes {
                   frame.width >= 3, frame.height >= 3 else { continue }
             let name = row[6...8].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
             var words = name
-            let value = !exact && (kind == "field" || words.isEmpty) ? text(e, "AXValue") : ""
+            var value = ""
+            var selection: String?
+            if !exact && kind == "field" {
+                // Fetch the range with the existing value read, only after the protection check.
+                var values: CFArray?
+                if AXUIElementCopyMultipleAttributeValues(e, fieldAttributes, [], &values) == .success,
+                   let field = values as? [AnyObject], field.count == 3 {
+                    value = field[0] as? String ?? ""
+                    selection = Eyes.focusedSelection(field)
+                } else {
+                    value = text(e, "AXValue")
+                }
+            } else if !exact && words.isEmpty {
+                value = text(e, "AXValue")
+            }
             if words.isEmpty, kind == "text" || kind == "heading" || kind == "cell" { words = value }
             if kind == "field" { words = "\(words.prefix(60)) = \"\(Eyes.ends(value))\"" } else if words.isEmpty { continue }
             if !exact, ["checkbox", "option", "toggle"].contains(kind), let state = attr(e, "AXValue") as? NSNumber {
@@ -276,6 +310,7 @@ final class Eyes {
             if enabled == false { words += " (off)" }
             let x = ((frame.midX - display.minX) * size.width / display.width).rounded()
             let y = ((frame.midY - display.minY) * size.height / display.height).rounded()
+            if let selection { seen["selection"] = "Focused field at \(Int(x)) \(Int(y)), \(selection)" }
             if PressTargets.roles.contains(role), enabled == true, !name.isEmpty, name.count <= 400 {
                 let key = UUID().uuidString
                 snapshot[key] = .init(control: e, window: top, frame: frame, role: role, name: name)
@@ -320,6 +355,22 @@ final class Eyes {
     /// A long text by its beginning and its end, where typed words show up.
     static func ends(_ value: String) -> String {
         value.count <= 110 ? value : value.prefix(40) + " … " + value.suffix(64)
+    }
+    static func focusedSelection(_ field: [AnyObject]) -> String? {
+        guard field.count == 3, field[1] as? Bool == true else { return nil }
+        var range = CFRange()
+        guard let contents = field[0] as? String, CFGetTypeID(field[2]) == AXValueGetTypeID(),
+              AXValueGetValue(field[2] as! AXValue, .cfRange, &range),
+              let description = selection(range, in: contents) else { return "selection unavailable" }
+        return description
+    }
+    static func selection(_ range: CFRange, in value: String) -> String? {
+        let size = value.utf16.count
+        guard range.location >= 0, range.length >= 0, range.location <= size,
+              range.length <= size - range.location else { return nil }
+        if range.length == 0 { return "cursor at \(range.location) of \(size) UTF-16 units" }
+        if range.length == size { return "all text selected" }
+        return "selected \(range.location)..<\(range.location + range.length) of \(size) UTF-16 units"
     }
     private func screen(_ window: CGRect?) -> CGDirectDisplayID {
         var id = CGMainDisplayID(), count: UInt32 = 0
@@ -575,7 +626,11 @@ final class Hands {
         var closed = 0
         for item in list where item.count == 2 {
             guard let window = axWindow(pid_t(item[0]), CGWindowID(item[1])), let button = element(window, "AXCloseButton") else { continue }
-            if PressTargets.sent(button) { closed += 1 }
+            switch PressTargets.dispatch(button) {
+            case .dispatched: closed += 1
+            case .refused: continue
+            case .uncertain: return PressTargets.result(.uncertain, note: "")
+            }
         }
         return ["closed": closed]
     }
@@ -626,11 +681,13 @@ final class Hands {
     func installs(_ name: String) -> Bool { name.contains(".") && !name.contains(" ") || Hands.match(name, installed(), { $0.name }) != nil }
 
     /// Puts the window in front at a place of its own screen and reads its frame back.
-    func arrange(_ place: String) -> Any {
+    func arrange(_ place: String, expected: [Int]?) -> Any {
         guard AXIsProcessTrusted(), available(), let app = workingApp(), let primary = NSScreen.screens.first else { return error("App control is off") }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.5)
         guard let window = element(root, "AXFocusedWindow") ?? element(root, "AXMainWindow"), let was = bounds(window) else { return error("There is no window to move.") }
+        guard let expected, expected == [Int(app.processIdentifier), Int(windowNumber(window))],
+              expected[1] > 0, inFront(app) else { return error("The active window changed.") }
         if attr(window, "AXFullScreen") as? Bool == true { return error("Leave full screen first.") }
         let middle = CGPoint(x: was.midX, y: primary.frame.height - was.midY)
         let area = (NSScreen.screens.first { $0.frame.contains(middle) } ?? primary).visibleFrame
@@ -647,8 +704,14 @@ final class Hands {
         AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
         AXUIElementSetAttributeValue(window, "AXPosition" as CFString, position)
         AXUIElementSetAttributeValue(window, "AXSize" as CFString, extent)
-        guard let now = bounds(window), abs(now.minX - at.x) <= 8, abs(now.minY - at.y) <= 8 else { return error("This window can't be moved there.") }
-        return ["note": place == "full" ? "the window fills the screen" : "the window is on the \(place)"]
+        guard let now = bounds(window), Self.placed(now, at: CGRect(origin: at, size: size)) else {
+            return error("The window did not reach the requested position and size.")
+        }
+        return ["verified": true, "note": place == "full" ? "the window fills the screen" : "the window is on the \(place)"] as Object
+    }
+    static func placed(_ frame: CGRect, at target: CGRect) -> Bool {
+        abs(frame.minX - target.minX) <= 8 && abs(frame.minY - target.minY) <= 8 &&
+        abs(frame.width - target.width) <= 8 && abs(frame.height - target.height) <= 8
     }
 
     // A model response can arrive after the person changed windows.
@@ -719,8 +782,8 @@ final class Hands {
             if n == steps.count - 1 {
                 guard n > 0 else { return error("\(step) is a whole menu. Name the item too: \(step) > ITEM") }
                 guard attr(here, "AXEnabled") as? Bool != false else { return error("\(names[i]) is greyed out right now.") }
-                guard !stopped, PressTargets.sent(here) else { return error("\(names[i]) did not react.") }
-                return ["note": "chose \(names[i])"]
+                guard !stopped else { return error("stopped") }
+                return PressTargets.result(PressTargets.dispatch(here), note: "chose \(names[i])")
             }
         }
         return error("Nothing was chosen.")

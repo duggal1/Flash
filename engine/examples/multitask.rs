@@ -1,6 +1,7 @@
 //! Seven things at once through the real engine and the real planner, on a pretend Mac with real windows.
 //! `multitask ROOT [once|gaps|quick ...]`: all seven in one sentence, seven sentences 2 s and then 1 s apart,
 //! or seven sentences 500 ms apart. Every result is read from the final windows, never from what Flash said.
+//! `sorry1500`: "Open Twitter", and 1500 ms later "Oh no, sorry. Open Safari".
 //! Keys, words or a scroll that reach another task's window fail the run.
 use flash_engine::{runtime::{Host, Runtime}, Result};
 use serde_json::{json, Value};
@@ -157,14 +158,24 @@ impl Host for Desk {
     }
 }
 
+mod support;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = std::path::PathBuf::from(args.first().expect("a folder for this run"));
+    let sandbox = root.join("shell");
+    std::fs::create_dir_all(&sandbox).unwrap();
+    support::isolate(&sandbox);
     let modes: Vec<&str> = if args.len() > 1 { args[1..].iter().map(String::as_str).collect() } else { vec!["once", "gaps", "quick"] };
     let mut failed = 0;
     for (round, mode) in modes.iter().enumerate() {
         let home = root.join(format!("{round}-{mode}"));
-        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(home.join("memory.txt"), "").unwrap();
+        if let Some(ms) = mode.strip_prefix("sorry") {
+            failed += usize::from(!sorry(home, ms.parse().expect("sorry and milliseconds")));
+            continue;
+        }
         let (tx, rx) = mpsc::channel();
         let desk = Arc::new(Desk(Mutex::default(), Mutex::new(tx)));
         {
@@ -173,9 +184,9 @@ fn main() {
             mac.acts.clear();
         }
         let app = Runtime::new(desk.clone(), home);
-        app.configure("haiku".into(), "Be concise and direct.".into(), false).unwrap();
+        app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
         app.warm();
-        while rx.recv_timeout(Duration::from_secs(60)).expect("the planner never got ready")["kind"] != "brain" {}
+        support::check_warmup(|wait| rx.recv_timeout(wait));
         // The ear opens sessions while a sentence is still being spoken. Speech takes time, `hear` does not.
         let long = *mode == "once";
         app.prepare(if long { 8 } else { 2 });
@@ -242,5 +253,32 @@ fn main() {
     }
     println!("\n{} of {} runs clean", modes.len() - failed, modes.len());
     std::process::exit(i32::from(failed > 0));
+}
+/// They change their mind `after` ms later. Only what they said last may be there in the end.
+fn sorry(home: std::path::PathBuf, after: u64) -> bool {
+    let (tx, rx) = mpsc::channel();
+    let desk = Arc::new(Desk(Mutex::default(), Mutex::new(tx)));
+    { let mut mac = desk.0.lock().unwrap(); mac.open("Notes", false).unwrap(); mac.acts.clear(); }
+    let app = Runtime::new(desk.clone(), home);
+    app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
+    app.warm();
+    support::check_warmup(|wait| rx.recv_timeout(wait));
+    app.prepare(2);
+    takes(900);
+    app.hear("Open Twitter").unwrap();
+    takes(after);
+    let began = Instant::now();
+    app.hear("Oh no, sorry. Open Safari").unwrap();
+    let (mut open, mut seen, mut safari) = (0i32, 0, None);
+    while let Ok(e) = rx.recv_timeout(if seen > 1 && open <= 0 { Duration::from_millis(500) } else { Duration::from_secs(40).saturating_sub(began.elapsed()) }) {
+        match e["kind"].as_str().unwrap_or_default() { "begin" => { open += 1; seen += 1; } "end" | "error" | "drop" => open -= 1, _ => {} }
+        if safari.is_none() && desk.0.lock().unwrap().windows.values().any(|w| w.app == "Safari") { safari = Some(began.elapsed().as_millis()); }
+    }
+    app.stop(None);
+    let mac = desk.0.lock().unwrap();
+    let front = mac.windows.get(&mac.front).map(|w| w.app.clone()).unwrap_or_default();
+    let ok = front == "Safari" && open <= 0;
+    println!("{} sorry after {after} ms: Safari after {safari:?} ms, in front {front}, acts {:?}", if ok { "PASS" } else { "FAIL" }, mac.acts);
+    ok
 }
 fn plain(text: &str) -> String { text.to_lowercase().replace(',', "") }

@@ -52,7 +52,7 @@ function paint(t: Theme) {
 const defaults = { motion: 1, sensitivity: 70, speed: 100, spoken: true, autostart: true, macSound: false }
 type Planner = 'haiku' | 'gpt-6.1-terra'
 function planner(value: unknown): Planner {
-  return value === 'haiku' || value === 'gpt-6.1-terra' ? value : 'haiku'
+  return value === 'haiku' ? 'haiku' : 'gpt-6.1-terra'
 }
 const voices = { zoey: 'Zoey', harper: 'Harper' }
 type Voice = keyof typeof voices
@@ -91,7 +91,7 @@ const read = (key: string) => {
 }
 function load(): Prefs {
   const saved: unknown = read('flash.voice')
-  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'haiku', voice: 'zoey', theme: 'flash', mood: 'friendly', instructions: '' }
+  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'gpt-6.1-terra', voice: 'zoey', theme: 'flash', mood: 'friendly', instructions: '' }
   return {
     mood: mood('mood' in saved ? saved.mood : undefined),
     instructions: 'instructions' in saved && typeof saved.instructions === 'string' ? saved.instructions.slice(0, 1500) : '',
@@ -185,7 +185,9 @@ function App() {
         }),
         await listen<boolean>('visibility', (e) => setVisible(e.payload)),
       )
-      await invoke('settings', sent(prefs))
+      const model = planner(await invoke<unknown>('current_planner'))
+      if (model !== prefs.model) set({ model })
+      await invoke('settings', sent({ ...prefs, model }))
       const allowed = await invoke<Access>('boot')
       setAccess(allowed)
       // Without these two Flash can hear but not see or touch anything, so ask right away.
@@ -360,8 +362,8 @@ function App() {
           value={prefs.model}
           onChange={(id) => set({ model: planner(id) })}
           options={[
-            { id: 'haiku', name: 'Claude Code' },
             { id: 'gpt-6.1-terra', name: 'Codex · 6.1 Terra' },
+            { id: 'haiku', name: 'Claude Code' },
           ]}
         />
       </div>

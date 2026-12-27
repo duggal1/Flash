@@ -27,8 +27,53 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private var wantedUntil = 0.0
     static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
+    // One read during the speech pause. A complete frame (even a small change), input,
+    // a different window or a stale stream makes it unusable. No request ever waits for it.
+    private var preview: (started: Double, scene: [String: Any])?
+
+    private func unchanged(_ started: Double, _ target: [Int], _ id: CGDirectDisplayID) -> Bool {
+        visual && window == target && display == id && lastComplete > 0 &&
+            max(boundary, lastComplete) <= started && Self.now - started <= 0.35 &&
+            Self.now - max(idleThrough, lastComplete) <= 0.15
+    }
+
+    func prepareRead(_ target: [Int], on id: CGDirectDisplayID, read: () -> [String: Any]?) {
+        let started = Self.now
+        lock.lock()
+        let eligible = unchanged(started, target, id)
+        lock.unlock()
+        guard eligible, let scene = read(), scene["complete"] as? Bool == true,
+              scene["sensitive"] as? Bool != true, scene["menu"] as? Bool != true,
+              let pid = scene["pid"] as? Int, let number = scene["window"] as? Int,
+              [pid, number] == target else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard unchanged(started, target, id) else { return }
+        preview = (started, scene)
+        queue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            if self.preview?.started == started { self.preview = nil }
+            self.lock.unlock()
+        }
+    }
+
+    func takeRead(validate: ([String: Any]) -> [String: Any]? = { $0 }) -> [String: Any]? {
+        lock.lock()
+        let candidate = preview
+        preview = nil
+        lock.unlock()
+        guard let candidate, let scene = validate(candidate.scene) else { return nil }
+        // Recheck after Accessibility calls, which can block while the window changes.
+        lock.lock()
+        defer { lock.unlock() }
+        guard let display, unchanged(candidate.started, window, display) else { return nil }
+        return scene
+    }
+
     func actionStarted() {
         lock.lock()
+        preview = nil
         boundary = Self.now
         pending = nil
         latest = nil
@@ -114,6 +159,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
         lock.lock()
         if requested { wantedUntil = Self.now + Self.ahead }
         if next != window {
+            preview = nil
             window = next
             boundary = Self.now
             lastComplete = 0
@@ -122,6 +168,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
             lock.broadcast()
         }
         guard id != display || visual != requested else { lock.unlock(); return }
+        preview = nil
         visual = requested
         generation += 1
         let token = generation
@@ -176,6 +223,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func invalidateLocked() {
+        preview = nil
         generation += 1
         stream = nil
         pending = nil

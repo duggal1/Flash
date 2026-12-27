@@ -23,8 +23,14 @@ for raw in sys.stdin:
         if "New request" in head: reply = "say Having a look.\ngather 1"
         elif "wheel: scrolled" in said: reply = "press Bookmark near Post 2\nsay I saved it.\ndone"
         else: reply = "wheel -8"
+    elif "read once" in head:
+        reply = "talk Storm over the sea.\ngather 1" if "New request" in head else "talk Storm over the sea.\ndone"
     elif "lazy" in head: reply = "gather 2" if "New request" in head else "say Should I save that one?\ndone"
     elif "liar" in head: reply = "say I saved it.\ndone"
+    elif "timeout after saving" in head:
+        if "New request" in head: reply = "press Bookmark near Post 1\npress Bookmark near Post 1\ndone"
+        elif "AXPress uncertain." in said and "Bookmarked" in said: reply = "say The bookmark is there.\ndone"
+        else: reply = "stuck Unexpected retry"
     elif "stubborn" in head: reply = "press Bookmark near Post 1\nsay I saved it.\ndone"
     elif "vague" in head: reply = "press first video\nsay Playing it.\ndone" if "New request" in head else "say I can't tell.\ndone"
     else: reply = "done"
@@ -33,7 +39,7 @@ for raw in sys.stdin:
 "#;
 
 #[derive(Default)]
-struct Feed { open: bool, top: i64, saved: Vec<usize>, reads: u64, dead: bool, posts: Vec<(Instant, String)> }
+struct Feed { open: bool, top: i64, saved: Vec<usize>, reads: u64, dead: bool, uncertain: bool, posts: Vec<(Instant, String)> }
 struct Desk(Mutex<Feed>, Mutex<mpsc::Sender<Value>>);
 const WORDS: [&str; 10] = ["Post 0", "Post 1", "Post 2", "Post 3", "Post 4", "Storm over the sea", "Post 6", "Post 7", "Post 8", "Post 9"];
 impl Host for Desk {
@@ -71,6 +77,7 @@ impl Host for Desk {
                 let at = key[0].parse().unwrap();
                 if !f.dead && key[1] == "Bookmark" { f.saved.push(at); }
                 f.posts.push((Instant::now(), format!("press {} {at}", key[1])));
+                if f.uncertain { return Err("AXPress uncertain. Inspect the result.".into()); }
                 json!({})
             }
             "act" => {
@@ -129,10 +136,18 @@ fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
     println!("open, read seven screens, choose, go back and save: {whole:?}, two model replies");
 
     let ready = || Feed { open: true, ..Feed::default() };
+    // A verification turn must not replay the report. A new request may ask for it again.
+    for _ in 0..2 {
+        let (_, said, end, ..) = run("read once", ready());
+        assert_eq!((said.as_str(), end.as_str()), ("Storm over the sea.", "end Done"));
+    }
     // Words come first, and a scroll halfway does not end the request.
     let (did, said, end, saved, ..) = run("wander down and save the second one", ready());
     assert_eq!((did, end.as_str(), saved), (vec!["press Bookmark 2".to_owned()], "end Done", vec![2]));
     assert!(said.starts_with("Having a look.") && said.ends_with("I saved it."), "{said}");
+    // A late AX reply must stop the rest of this batch. The next look proves the result.
+    let (did, said, end, saved, ..) = run("timeout after saving", Feed { uncertain: true, ..ready() });
+    assert_eq!((did, said.as_str(), end.as_str(), saved), (vec!["press Bookmark 1".to_owned()], "The bookmark is there.", "end Done", vec![1]));
     // The button did nothing. No words about success, and it is not pressed again.
     let (did, said, end, ..) = run("find the stubborn one and save it", Feed { dead: true, ..ready() });
     assert_eq!((did.len(), said.as_str()), (1, ""), "{did:?}");
@@ -144,5 +159,9 @@ fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
     let (did, .., took) = run("read the vague one", ready());
     assert!(did.is_empty() && took < Duration::from_millis(4000), "{did:?} {took:?}");
     assert_eq!(desk.0.lock().unwrap().top, 0, "left where they were reading");
+    let prompts = fs::read_to_string(bin.join("claude.log")).unwrap();
+    let first = prompts.lines().filter_map(|line| serde_json::from_str::<String>(line).ok())
+        .find(|text| text.starts_with("New request") && text.lines().next().unwrap().contains("read the vague one")).unwrap();
+    assert!(first.contains("Bookmark") && !first.contains("gather 4"), "A short, populated page needs no loading hint");
     fs::remove_dir_all(home).unwrap();
 }
