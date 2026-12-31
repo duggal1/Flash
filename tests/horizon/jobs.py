@@ -8,7 +8,7 @@ root = Path(__file__).resolve().parents[2]
 
 
 def jobs():
-    with (root / 'docs/use-cases-long-horizon.csv').open() as f:
+    with (root / 'docs/history/use-cases-long-horizon.csv').open() as f:
         cases = {int(row['Case']): row for row in csv.DictReader(f)}
     seen = set()
     for line in Path(__file__).with_name('fixtures.txt').read_text().splitlines():

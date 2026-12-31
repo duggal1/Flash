@@ -15,3 +15,6 @@ pub mod runtime;
 pub mod trace;
 #[cfg(feature = "native")]
 pub mod voice;
+
+#[cfg(feature = "native")]
+mod pipe;

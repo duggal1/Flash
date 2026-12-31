@@ -15,7 +15,33 @@ func flash_open() {}
         precondition(PressTargets.Outcome(.failure) == .uncertain)
         precondition(PressTargets.Outcome(.actionUnsupported) == .refused)
         precondition(PressTargets.result(.uncertain, note: "sent")["note"] == nil)
+        // Saturate both slots with unresponsive reads. A late observation
+        // must not leak into the next request or trigger unbounded work.
+        let reads = WindowReads(limit: 2)
+        let release = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
+        for _ in 0..<2 {
+            let stalled = reads.read(timeout: 0.05) {
+                release.wait()
+                finished.signal()
+                return ["old": true]
+            }
+            precondition(stalled["failure"] != nil)
+        }
+        for _ in 0..<2000 {
+            precondition(reads.read { fatalError("unbounded window read") }["failure"] != nil)
+        }
+        for _ in 0..<2 { release.signal() }
+        for _ in 0..<2 { precondition(finished.wait(timeout: .now() + 2) == .success) }
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        while reads.read({ ["fresh": true] })["fresh"] as? Bool != true {
+            precondition(ProcessInfo.processInfo.systemUptime < deadline)
+            Thread.sleep(forTimeInterval: 0.001)
+        }
         let eyes = Eyes()
+        precondition(isFlashElement(AXUIElementCreateApplication(getpid())))
+        precondition(axWindow(getpid(), 1) == nil && windows(getpid()).isEmpty)
+        precondition(eyes.readWindow(getpid(), 1)["failure"] != nil)
+        precondition((eyes.read(.current) as? Object)?["failure"] != nil)
         let left = CGRect(x: 0, y: 25, width: 720, height: 850)
         precondition(Hands.placed(left, at: left))
         precondition(!Hands.placed(left.offsetBy(dx: 720, dy: 0), at: left))

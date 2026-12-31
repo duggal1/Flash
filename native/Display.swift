@@ -222,6 +222,7 @@ final class FloatModel {
     private var clearLive: Timer?
     private var sweep: Timer?
     static let shown = 3
+    var showTaskDeck = false
 
     private var now: Double { CACurrentMediaTime() }
     var still: Bool { !motion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -235,10 +236,18 @@ final class FloatModel {
         return !mic ? "Not listening" : paused ? "Paused" : dictating ? "Dictating" : "Listening"
     }
     /// What the pill says while Flash works.
-    var doing: String { cards.first { $0.state == .working }?.status ?? (running > 0 ? "Needs you" : "") }
+    var doing: String {
+        if cards.contains(where: { $0.state == .waiting }) { return "Needs you" }
+        if !showTaskDeck && running > 1 { return "Working" }
+        return cards.first { $0.state == .working }?.status ?? ""
+    }
     var running: Int { cards.filter { $0.state == .working || $0.state == .waiting }.count }
     /// Work in progress always keeps its place. Finished cards give way first.
     var visible: [Card] {
+        if !showTaskDeck {
+            if let pending = cards.first(where: { $0.state == .waiting }) { return [pending] }
+            return Array(cards.filter { $0.id < 0 }.prefix(1))
+        }
         var room = FloatModel.shown - running
         return cards.filter { card in
             if card.state == .working || card.state == .waiting { return true }
@@ -294,6 +303,7 @@ final class FloatModel {
         let id = e["id"] as? Int ?? 0, value = e["value"], text = value as? String ?? "", data = value as? Object ?? [:]
         switch e["kind"] as? String ?? "" {
         case "partial", "transcript":
+            let text = e["request"] as? String ?? text
             let final = e["kind"] as? String == "transcript"
             clearLive?.invalidate()
             move { live.set(text, keep: 24) }
@@ -321,7 +331,7 @@ final class FloatModel {
             move { cards[i].line.set(reply, keep: 320) }
         case "end":
             edit(id) {
-                $0.state = text == "Stopped" ? .stopped : text == "Not finished" ? .failed : .done
+                $0.state = text == "Stopped" ? .stopped : ["Not finished", "Needs approval", "Issues found"].contains(text) ? .failed : .done
                 $0.status = text
                 $0.ended = now
                 $0.grant = nil

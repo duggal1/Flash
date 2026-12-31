@@ -5,7 +5,7 @@ mod metal;
 use std::sync::{Arc, Mutex};
 
 /// One lane of the resident Nemotron worker. Every block goes to the model the moment it
-/// arrives: the model streams cache-aware 320 ms chunks and keeps its own lookahead.
+/// arrives. The model buffers its own lookahead.
 pub struct Ear {
     worker: Arc<Mutex<metal::Worker>>,
     lane: u32,
@@ -37,6 +37,10 @@ impl Ear {
     #[cfg(test)]
     pub(crate) fn terminate_worker(&mut self) {
         self.worker.lock().unwrap().terminate();
+    }
+    #[cfg(test)]
+    pub(crate) fn freeze_worker(&mut self) {
+        self.worker.lock().unwrap().freeze();
     }
     pub fn reset(&mut self) -> Result<()> {
         self.rate = 0;
@@ -88,14 +92,20 @@ impl Voice {
         if text.trim().is_empty() {
             return Ok(());
         }
-        if self.worker.is_none() {
-            self.worker = Some(metal::Worker::spawn("FlashVoice", &[&self.dir])?);
-        }
-        let result = self.worker.as_mut().unwrap().speak(text, voice, callback);
-        if result.is_err() {
-            // Never replay a partially delivered phrase. Reconnect for the next phrase.
+        if text.len() > 65536 || text.contains('\0') { return Err("Invalid speech input".into()); }
+        let mut started = false;
+        for attempt in 0..2 {
+            if self.worker.is_none() {
+                self.worker = Some(metal::Worker::spawn("FlashVoice", &[&self.dir])?);
+            }
+            let result = self.worker.as_mut().unwrap().speak(text, voice, &mut |data| {
+                started |= !data.is_empty();
+                callback(data)
+            });
+            if result.is_ok() { return result; }
             self.worker.take();
+            if started || attempt == 1 { return result; }
         }
-        result
+        unreachable!()
     }
 }

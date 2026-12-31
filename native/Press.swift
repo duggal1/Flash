@@ -60,7 +60,7 @@ final class PressTargets {
         let target = saved.removeValue(forKey: key)
         lock.unlock()
         let stale = error("Control expired, moved or covered. Read the window again.")
-        guard let target, ProcessInfo.processInfo.systemUptime - target.created < 30 else { return stale }
+        guard let target, !isFlashElement(target.control), ProcessInfo.processInfo.systemUptime - target.created < 30 else { return stale }
         let e = target.control
         AXUIElementSetMessagingTimeout(e, 0.6)
         // The very same control, with the same name, in the same window. Where it stands now does not matter:
@@ -69,13 +69,21 @@ final class PressTargets {
             guard text(e, "AXRole") == target.role, !Self.protected(e), attr(e, "AXEnabled") as? Bool != false, attr(e, "AXHidden") as? Bool != true else { return false }
             if target.role == "AXMenuItem" { return text(e, "AXTitle") == target.name }
             guard label(e) == target.name else { return false }
-            return element(e, "AXWindow").map { CFEqual($0, target.window) } ?? true
+            return element(e, "AXWindow").map { CFEqual($0, target.window) } ?? false
         }
         guard same() else { return stale }
-        let frame = bounds(e) ?? target.frame
+        guard let frame = bounds(e), !frame.isEmpty else { return stale }
         let p = CGPoint(x: frame.midX, y: frame.midY)
         // Many pages arm a row's buttons only while the pointer is on it.
-        if target.role != "AXMenuItem", !under(e, p) { hover(p); usleep(60_000); guard same() else { return stale } }
+        if target.role != "AXMenuItem", !under(e, p) {
+            hover(p)
+            let until = ProcessInfo.processInfo.systemUptime + 0.06
+            while !under(e, p) {
+                guard ProcessInfo.processInfo.systemUptime < until else { return stale }
+                usleep(5_000)
+            }
+            guard same(), bounds(e) == frame else { return stale }
+        }
         guard ready(p) else { return error("The person is using the mouse right now. Try again.") }
         if Self.fields.contains(target.role) {
             let system = AXUIElementCreateSystemWide()

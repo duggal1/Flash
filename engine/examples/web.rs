@@ -57,6 +57,19 @@ fn main() {
     app.configure(std::env::var("FLASH_PLANNER").unwrap_or_else(|_| app.planner().into()), "Be concise and direct.".into(), false).unwrap();
     app.warm();
     support::check_warmup(|wait| rx.recv_timeout(wait));
+    // Exercises the real speech worker with a silent output. Never open a device.
+    let narrate = std::env::var_os("FLASH_WEB_NARRATION").is_some();
+    if narrate {
+        let models = std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+        std::os::unix::fs::symlink(models.canonicalize().unwrap().join("speak"), root.join("speak")).unwrap();
+        app.settings("zoey", 70, true).unwrap();
+        app.start_voice("speak".into());
+        loop {
+            let event = rx.recv_timeout(Duration::from_secs(60)).expect("speaker warmup");
+            if event["kind"] == "speak" && event["value"]["ready"] == true { break; }
+            assert_ne!(event["kind"], "audio", "{event}");
+        }
+    }
     let mut limited = false;
     let (mut passed, mut total, mut times) = (0, 0, vec![]);
     let spacing = Duration::from_millis(std::env::var("FLASH_CASE_INTERVAL_MS").ok()
@@ -94,7 +107,11 @@ fn main() {
                 }
             });
         }
+        let mut update = false;
+        let mut report = false;
+        let mut audio_errors = vec![];
         let began = Instant::now();
+        let mut activity = vec![];
         for (i, said) in job["say"].as_array().unwrap().iter().enumerate() {
             if i > 0 {
                 std::thread::sleep(Duration::from_millis(job["gap"].as_u64().unwrap_or(200)));
@@ -104,12 +121,22 @@ fn main() {
         }
         let (mut open, mut any, mut spoken, mut steps, mut ends, mut replies, mut first) = (HashSet::new(), false, vec![], vec![], vec![], 0, None);
         loop {
-            let wait = if any && open.is_empty() { Duration::from_millis(job["settle"].as_u64().unwrap_or(700)) } else { Duration::from_secs(if job["during_scroll"] == true { 30 } else { job["within"].as_u64().unwrap_or(0).max(90) }).saturating_sub(began.elapsed()) };
+            let wait = if any && open.is_empty() { Duration::from_millis(job["settle"].as_u64().unwrap_or(700)) } else { Duration::from_secs(if job["during_scroll"] == true { job["observe_seconds"].as_u64().unwrap_or(30) } else { job["within"].as_u64().unwrap_or(0).max(90) }).saturating_sub(began.elapsed()) };
             let Ok(e) = rx.recv_timeout(wait) else { break };
             let (id, value) = (e["id"].as_u64().unwrap_or(0), e["value"].as_str().unwrap_or_default().to_owned());
+            if matches!(e["kind"].as_str(), Some("begin"|"step"|"delta"|"error"|"end"|"drop"|"review"|"timing")) {
+                activity.push(json!({"ms":began.elapsed().as_millis(),"event":e}));
+            }
             match e["kind"].as_str().unwrap_or_default() {
                 "begin" => { any = true; open.insert(id); }
                 "delta" => spoken.push(value),
+                "audio" if narrate => audio_errors.push(value),
+                "timing" if narrate && e["value"]["first_pcm_ms"].is_number() => {
+                    let progress = e["value"]["progress"] == true;
+                    println!("non-silent PCM after {} ms, progress {}, job active {}", e["value"]["first_pcm_ms"], progress, open.contains(&id));
+                    update |= progress && open.contains(&id);
+                    report |= !progress && id != 0;
+                }
                 "step" if value.contains("learned the sound") => { learned.store(true, std::sync::atomic::Ordering::Release); steps.push(format!("{:>5} [{id}] {value}", began.elapsed().as_millis())); }
                 "step" => { first.get_or_insert(began.elapsed()); steps.push(format!("{:>5} [{id}] {value}", began.elapsed().as_millis())); }
                 "timing" if e["value"]["reply_ms"].is_number() => {
@@ -121,7 +148,9 @@ fn main() {
                 _ => {}
             }
         }
-        let took = began.elapsed().as_secs_f64() - if open.is_empty() { job["settle"].as_f64().unwrap_or(700.) / 1000. } else { 0. };
+        let took = if any && open.is_empty() {
+            activity.last().and_then(|a| a["ms"].as_f64()).unwrap_or_default() / 1000.
+        } else { began.elapsed().as_secs_f64() };
         next = began + spacing * replies.max(1);
         app.stop(None);
         if ends.iter().any(|e: &String| e.contains("hit your") && e.contains("limit") || e.contains("Codex limit:")) {
@@ -136,7 +165,9 @@ fn main() {
         let words = spoken.concat().to_lowercase();
         let pages = state["all"].to_string().to_lowercase();
         let list = |k: &str| job[k].as_array().into_iter().flatten().map(|v| v.as_str().unwrap().to_lowercase()).collect::<Vec<_>>();
-        let mut wrong: Vec<String> = vec![];
+        let mut wrong: Vec<String> = audio_errors;
+        if narrate && !update { wrong.push("no progress audio while working".into()); }
+        if narrate && !report { wrong.push("no report audio".into()); }
         if let Some(expected) = job["selection"].as_object() {
             let saved = &state["records"][0];
             if state["records"].as_array().map(Vec::len) != Some(1) || saved["chosen"].as_object() != Some(expected) {
@@ -161,6 +192,13 @@ fn main() {
         // Pages Flash opened and left behind count against it.
         if let Some(most) = job["most_tabs"].as_u64() { if state["tabs"].as_u64().unwrap_or(0) > most { wrong.push(format!("{} tabs are open, {most} would do", state["tabs"])); } }
         if job["during_scroll"] == true {
+            if let Some(minimum) = job["scroll_seconds"].as_f64() {
+                let stats = &state["scrollStats"];
+                let span = (stats["last"].as_f64().unwrap_or_default() - stats["first"].as_f64().unwrap_or_default()) / 1000.;
+                println!("{} DOM scroll events over {span:.2}s", stats["count"]);
+                if span < minimum { wrong.push(format!("scroll lasted less than {minimum}s")); }
+                if !open.is_empty() { wrong.push("scroll failed to finish".into()); }
+            }
             if state["savedVisible"] != true { wrong.push("did not save a post in view at speech".into()); }
             if state["resumed"] != true { wrong.push("scroll did not resume after saving".into()); }
         }
@@ -173,6 +211,15 @@ fn main() {
         let normalized = words.replace('’', "'");
         if ["couldn't", "can't", "cannot", "unable"].iter().any(|w| normalized.contains(w)) { wrong.push("said it could not".into()); }
         let count = spoken.concat().split_whitespace().count();
+        if job["acceptance"] == true {
+            if ends.is_empty() || ends.iter().any(|e| !e.starts_with("end ") || e == "end Not finished" || e == "end Stopped") {
+                wrong.push("task did not complete".into());
+            }
+            if let Some(expected) = job["expected"].as_array() {
+                if state["records"].as_array()!=Some(expected) { wrong.push("saved workflow differs from expected records".into()); }
+            }
+            println!("METRICS {}",json!({"name":job["name"],"events":activity,"elapsed":took,"open":open,"errors":wrong,"state":state,"speech":spoken,"ends":ends,"replies":replies,"refused":web.calls.lock().unwrap().clone()}));
+        }
         total += 1; passed += wrong.is_empty() as usize; times.push(took);
         println!("{} {} {took:.1}s {replies} replies, {count} words: {}\n     did {logs:?} {ends:?}", if wrong.is_empty() { "PASS" } else { "FAIL" }, job["name"].as_str().unwrap(), spoken.concat().trim());
         if !wrong.is_empty() || std::env::var_os("FLASH_STEPS").is_some() { println!("     wrong: {wrong:?}\n     {}\n     refused: {:?}", steps.join("\n     "), web.calls.lock().unwrap()); }

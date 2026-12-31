@@ -11,6 +11,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "stockfish.rs"]
+mod stockfish;
+#[path = "uci.rs"]
+mod uci;
+
 const ENGINE: &str = "/System/Applications/Chess.app/Contents/Resources/sjeng.ChessEngine";
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 /// No answer for this long, and the planner looks at what is on screen.
@@ -150,8 +155,12 @@ fn best(board: &Board) -> Result<Move> {
     let legal = board.legal();
     // What is taken, as a last resort: a legal move is always better than standing still.
     let plain = || legal.iter().copied().max_by_key(|m| b".pnbrq".iter().position(|p| *p == board.cells[m.to].to_ascii_lowercase()).unwrap_or(0)).ok_or_else(|| "there is no move left".to_owned());
+    mac_move(board)?.filter(|m| legal.contains(m)).map_or_else(plain, Ok)
+}
+
+fn mac_move(board: &Board) -> Result<Option<Move>> {
     // It leaves its learning files wherever it runs.
-    let Ok(mut engine) = Command::new(ENGINE).current_dir(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return plain() };
+    let Ok(mut engine) = Command::new(ENGINE).current_dir(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return Ok(None) };
     let mut input = engine.stdin.take().ok_or("no chess engine")?;
     let output = engine.stdout.take().ok_or("no chess engine")?;
     let (tell, told) = std::sync::mpsc::channel();
@@ -167,7 +176,7 @@ fn best(board: &Board) -> Result<Move> {
     let said = told.recv_timeout(Duration::from_secs(2));
     let _ = engine.kill();
     let _ = engine.wait();
-    said.ok().and_then(|m| Some(Move { from: square(&m)?, to: square(m.get(2..)?)? })).filter(|m| legal.contains(m)).map_or_else(plain, Ok)
+    Ok(said.ok().and_then(|m| Some(Move { from: square(&m)?, to: square(m.get(2..)?)? })))
 }
 
 /// A board whose squares have names, like the Mac's own: "white pawn, e2" and "e4". With what presses each.
@@ -311,10 +320,18 @@ impl Runtime {
         self.chess_named(id, white, turn, cancelled)
     }
 
+    fn chess_engine(&self, id: u64, cancelled: &dyn Fn() -> bool) -> Result<Option<uci::Search>> {
+        if cancelled() { return Err("Stopped".into()); }
+        let search = uci::Search::start(&self.root, cancelled, &|message| self.emit(id, "status", message));
+        if cancelled() { return Err("Stopped".into()); }
+        if search.is_none() { self.emit(id, "status", "Using the Mac chess engine as fallback"); }
+        Ok(search)
+    }
+
     fn chess_named(&self, id: u64, white: bool, turn: &mut Turn, cancelled: &dyn Fn() -> bool) -> Result<String> {
         let opened = Instant::now();
         let read = |turn: &mut Turn| -> Result<(Value, Option<([u8; 64], HashMap<usize, Value>)>)> { let view = self.page(id, turn)?; let seen = named(&view); Ok((view, seen)) };
-        let (view, (cells, mut keys)) = loop {
+        let (view, (cells, _)) = loop {
             let (view, seen) = read(turn)?;
             if let Some(seen) = seen { break (view, seen); }
             if opened.elapsed() > Duration::from_secs(3) || cancelled() { return Err("no chess board is in front. Close what covers it, start the game on this page, or write open Chess, the Mac's own, then chess".into()); }
@@ -322,26 +339,34 @@ impl Runtime {
         };
         let theirs = view["title"].as_str().is_some_and(|t| t.contains(if white { "(Black to Move)" } else { "(White to Move)" })) || !white && cells == Board::parse(START, true).ok_or("no start")?.cells;
         let mut board = Board::from(cells, white != theirs).ok_or("that game is already over. key cmd+n starts a new one")?;
+        let mut search = self.chess_engine(id, cancelled)?;
         for moves in 0..MOST_MOVES {
             if let Some(end) = board.over(white) { return Ok(format!("finished: the game is over, {end}, after {moves} moves")); }
             if board.white == white {
-                let m = best(&board)?;
+                let m = uci::Search::choose(&mut search, &board, cancelled)?;
                 if cancelled() { return Err("Stopped".into()); }
                 let next = board.play(m);
                 self.emit(id, "status", format!("Playing {} to {}", name(m.from), name(m.to)));
                 let mut landed = false;
                 for _ in 0..3 {
                     for s in [m.from, m.to] {
+                        // A selection can replace every accessibility element on a web board.
+                        // Resolve both presses against the live position, including after thinking.
+                        if cancelled() { return Err("Stopped".into()); }
+                        let (current, keys) = read(turn)?.1.ok_or("The board is no longer visible.")?;
+                        if current != board.cells { return Err("Position changed before the move. Read the board again.".into()); }
                         self.grab(id)?;
                         let done = keys.get(&s).ok_or_else(|| "a square is gone".to_owned()).and_then(|key| self.host.native(json!({"cmd":"press","key":key})));
                         self.free(id);
                         done?;
-                        wait_for_feedback(Instant::now() + Duration::from_millis(120), cancelled);
+                        wait_for_feedback(Instant::now() + Duration::from_millis(24), cancelled);
                     }
                     let sent = Instant::now();
                     while !landed && sent.elapsed() < Duration::from_secs(2) && !cancelled() {
-                        if let Some((cells, fresh)) = read(turn)?.1 { keys = fresh; landed = cells[m.from] == b'.' && ours(cells[m.to], white) || cells == next.cells; }
-                        if !landed { wait_for_feedback(Instant::now() + Duration::from_millis(80), cancelled); }
+                        if let Some((cells, _)) = read(turn)?.1 {
+                            landed = cells == next.cells || (cells != board.cells && next.legal().iter().any(|reply| next.play(*reply).cells == cells));
+                        }
+                        if !landed { wait_for_feedback(Instant::now() + Duration::from_millis(25), cancelled); }
                     }
                     if landed || cancelled() { break; }
                 }
@@ -352,19 +377,19 @@ impl Runtime {
                 let (waiting, legal) = (Instant::now(), board.legal());
                 board = loop {
                     // Its title stops saying whose move it is when the game is over.
-                    let (seen, now) = (&view["title"], read(turn)?.0);
+                    let (now, position) = read(turn)?;
+                    let seen = &view["title"];
                     if let (Some(then), Some(now)) = (seen.as_str(), now["title"].as_str()) {
                         if then.contains(" to Move)") && !now.contains(" to Move)") && !now.is_empty() && now.contains('(') { return Ok(format!("finished: the game is over, {now}")); }
                     }
                     if cancelled() { return Err("Stopped".into()); }
-                    if let Some((cells, fresh)) = read(turn)?.1 {
-                        keys = fresh;
+                    if let Some((cells, _)) = position {
                         if let Some(m) = legal.iter().find(|m| board.play(**m).cells == cells) { break board.play(*m); }
                         // They made it into something else than a queen, or took a move back.
                         if cells != board.cells && waiting.elapsed() > Duration::from_secs(6) { break Board::from(cells, white).ok_or("the board changed, look at it")?; }
                     }
                     if waiting.elapsed() > PATIENCE * 3 { return Ok("not finished: the other side has not moved for a minute. Look, then write chess again to go on".into()); }
-                    wait_for_feedback(Instant::now() + Duration::from_millis(150), cancelled);
+                    wait_for_feedback(Instant::now() + Duration::from_millis(if waiting.elapsed().as_secs() < 1 { 25 } else { 100 }), cancelled);
                 };
             }
         }
@@ -380,15 +405,17 @@ impl Runtime {
         // A frame that two pictures agree on: nothing slides any more.
         let rest = || -> Result<Seen> {
             let mut last = see()?;
-            for _ in 0..8 {
-                wait_for_feedback(Instant::now() + Duration::from_millis(120), cancelled);
+            for _ in 0..20 {
+                wait_for_feedback(Instant::now() + Duration::from_millis(48), cancelled);
+                if cancelled() { return Err("Stopped".into()); }
                 let next = see()?;
                 if next.changed(&last).is_empty() { return Ok(next); }
                 last = next;
             }
-            Ok(last)
+            Err("The board is still moving. Wait for a stable position.".into())
         };
         let point = |s: usize| { let s = if white { s } else { 63 - s }; (at[0] + (at[2] - at[0]) / 7. * (s % 8) as f64, at[1] + (at[3] - at[1]) / 7. * (s / 8) as f64) };
+        let mut search = self.chess_engine(id, cancelled)?;
         let mut still = rest()?;
         let mut mine = None;
         // What the page says while the other side thinks. A line that was never there, and stays, is news: they resigned.
@@ -396,7 +423,7 @@ impl Runtime {
         for moves in 0..MOST_MOVES {
             if let Some(end) = board.over(white) { return Ok(format!("finished: the game is over, {end}, after {moves} moves")); }
             if board.white == white {
-                let m = best(&board)?;
+                let m = uci::Search::choose(&mut search, &board, cancelled)?;
                 let next = board.play(m);
                 self.emit(id, "status", format!("Playing {} to {}", name(m.from), name(m.to)));
                 for s in [m.from, m.to] {
@@ -406,10 +433,10 @@ impl Runtime {
                     let done = self.host.native(json!({"cmd":"act","verb":"click","at":[x.round(), y.round()],"text":"","expected":window}));
                     self.free(id);
                     done?;
-                    wait_for_feedback(Instant::now() + Duration::from_millis(90), cancelled);
+                    wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
                 }
                 let before = still;
-                wait_for_feedback(Instant::now() + Duration::from_millis(120), cancelled);
+                wait_for_feedback(Instant::now() + Duration::from_millis(48), cancelled);
                 still = see()?;
                 let changed = before.changed(&still);
                 if !changed.contains_key(&m.from) || !changed.contains_key(&m.to) {
@@ -433,7 +460,7 @@ impl Runtime {
                 let mut news: Option<(Vec<String>, Instant)> = None;
                 loop {
                     if cancelled() { return Err("Stopped".into()); }
-                    wait_for_feedback(Instant::now() + Duration::from_millis(200), cancelled);
+                    wait_for_feedback(Instant::now() + Duration::from_millis(if waiting.elapsed().as_secs() < 1 { 42 } else { 100 }), cancelled);
                     if moves > 0 && waiting.elapsed() > Duration::from_millis(1500) {
                         let fresh: Vec<String> = super::plan::notes(&self.page(id, turn)?).into_iter().filter(|n| !usual.contains(n)).collect();
                         match &news {
@@ -520,6 +547,9 @@ mod tests {
         // The last resort would take the guarded pawn with the queen here, or play a knight first.
         let taken = best(&Board::parse("rnbqkbnr/ppp2ppp/3p4/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR", true).unwrap()).unwrap();
         assert!(!["e5", "f7", "h7"].contains(&name(taken.to).as_str()), "{}{}", name(taken.from), name(taken.to));
-        assert!([square("e2"), square("d2")].contains(&Some(best(&Board::parse(START, true).unwrap()).unwrap().from)));
+        // Opening book choices vary. Require an actual engine reply, excluding fallback moves.
+        let start = Board::parse(START, true).unwrap();
+        let opening = mac_move(&start).unwrap().expect("missing engine reply");
+        assert!(start.legal().contains(&opening));
     }
 }

@@ -424,3 +424,21 @@ p, h1 { margin: 0; font-weight: 400; }
 .glass:not(.setup) .row { border-radius: 14px; margin: 0 -10px; padding: 0 10px; transition: background 300ms var(--out); }
 .glass:not(.setup) .row:hover { background: rgb(255 255 255 / .12); }
 .switch:active::before, .btn:active { transition-timing-function: var(--spring); }
+
+.reviews { gap: 12px; background: var(--tint); box-shadow: none; }
+.reviews :is(button, textarea) { box-shadow: none; }
+.reviews :is(button, textarea, summary):focus-visible { box-shadow: none; background: var(--ink); color: var(--on-ink); }
+.reviews summary:focus-visible small { color: inherit; }
+.reviews table { width: 100%; table-layout: fixed; margin-block: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.reviews :is(td, th) { padding: 4px; text-align: right; font-weight: 400; }
+.reviews th:first-child { text-align: left; }
+.reviews :is(tfoot, thead) { color: var(--soft); }
+.reviews .history > * { flex-shrink: 0; }
+.reviews details[open] > * + * { margin-top: 8px; }
+.reviews .history { flex: 1; min-height: 0; gap: 16px; }
+.reviews summary { cursor: pointer; }
+.reviews small, .reviews .note { color: var(--soft); display: block; line-height: 1.4; }
+.reviews p, .reviews details { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.reviews [role="status"] { max-height: 90px; overflow-y: auto; }
+.reviews textarea { width: 100%; }
+.row .label .folder-name { display: block; }

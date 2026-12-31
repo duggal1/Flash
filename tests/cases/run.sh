@@ -18,7 +18,7 @@ out,lanes=os.environ["OUT"],int(os.environ["LANES"]); want=set()
 for part in filter(None,os.environ["ONLY"].split(",")):
     a,_,b=part.partition("-"); want|=set(range(int(a),int(b or a)+1))
 groups={}
-for r in csv.DictReader(open("docs/use-cases.csv")):
+for r in csv.DictReader(open("docs/history/use-cases.csv")):
     if not want or int(r["Case"]) in want: groups.setdefault(r["Domain"],[]).append(r)
 load=[[] for _ in range(lanes)]
 for rows in sorted(groups.values(),key=len,reverse=True): min(load,key=len).extend(rows)

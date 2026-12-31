@@ -53,7 +53,7 @@ This review uses the working tree based on `d281ad8`, including local changes. T
 | 51 of those 78 timeouts have a first-token sample. Median first text was 1.20 s, p90 12.31 s across 473 samples. Cases 491–500 all timed out in a row. | A faster first token alone cannot explain the whole tail. Randomize case order and interleave a known-good task. Check service state before attributing the cluster to task difficulty. |
 | 8/20 multitasking, 7/20 compound sessions, 5/20 Claude Code projects. | The last number is especially misleading. [The simulator](../../tests/cases/run.sh) disables Rex and sets a test home. [Project review](../../engine/src/brain.rs) explicitly refuses that environment. No inference about live project success follows. |
 | Browser snapshot through case 637 recorded 103 passes in 137 subchecks. The [runner](../../tests/horizon/run.py) exercises part of a request on a local site. | Keep browser and desktop denominators separate. Neither proves a voice conversation or independent verification of a real app. |
-| All 500 [original cases](../use-cases.csv) and 200 [longer cases](../use-cases-long-horizon.csv) are marked Unverified on Mac. The report records 12/16 exact clean streaming transcriptions on repeated samples. | Prove a narrow set with actual speakers. A typed-input win cannot support a hands-free claim. |
+| All 500 [original cases](../history/use-cases.csv) and 200 [longer cases](../history/use-cases-long-horizon.csv) are marked Unverified on Mac. The report records 12/16 exact clean streaming transcriptions on repeated samples. | Prove a narrow set with actual speakers. A typed-input win cannot support a hands-free claim. |
 
 ### What to keep and where it can fail
 

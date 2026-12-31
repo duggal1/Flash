@@ -21,6 +21,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - name: Check review scoring on macOS
+        if: runner.os == 'macOS'
+        run: |
+          python3 tests/review/field_test.py
+          python3 tests/review/results_test.py
+      - name: Exercise isolated review fixtures on macOS
+        if: runner.os == 'macOS'
+        run: npm run review:test
       - name: Test the engine on macOS
         if: runner.os == 'macOS'
         run: cargo test --locked --manifest-path engine/Cargo.toml

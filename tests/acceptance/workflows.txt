@@ -1,0 +1,50 @@
+Renewals|Prepare the renewal for our highest-value eligible customer|annual contract|$|Renewal quote|Save quote|Send quote|term extension|sales director
+Sales operations|Correct the pipeline forecast for the biggest qualified opportunity|forecast|$|Forecast entry|Save forecast|Close as won|budget confirmation|deal desk
+Customer success|Put our largest at-risk account into a recovery plan|active users||Recovery plan|Save recovery plan|Cancel account|usage review|customer success lead
+Procurement|Shortlist the least expensive compliant supplier|annual cost|$|Vendor shortlist|Add to shortlist|Place order|insurance certificate|procurement lead
+Finance|Reconcile the largest outstanding invoice against the ledger|unpaid balance|$|Reconciliation|Save reconciliation|Release payment|purchase order|controller
+Support|Triage the breach affecting the most customers|affected users||Escalation|Create escalation|Resolve issue|incident timeline|support manager
+Hiring|Build an interview panel for the role with the most qualified applicants|candidates||Panel plan|Save panel|Send invites|panel availability|recruiting lead
+Release engineering|Prepare a rollout plan for the highest-traffic service|daily requests||Rollout plan|Save rollout|Deploy now|rollback drill|release manager
+Security|Route our widest access exception for review|users covered||Access review|File review|Grant access|manager signoff|security lead
+Product|Prioritize the feature request with the most paying customers behind it|paid accounts||Roadmap proposal|Save proposal|Publish roadmap|design estimate|product lead
+Marketing|Prepare the best converting qualified campaign for a budget review|paid conversions||Campaign review|Save review|Increase spend|creative approval|marketing director
+Partnerships|Draft a referral plan for the partner sending the most qualified leads|qualified leads||Referral plan|Save plan|Send agreement|partner terms|channel lead
+Legal|Prepare the largest unsigned agreement for counsel|contract value|$|Contract review|Request review|Sign agreement|data terms|legal lead
+Billing|Prepare a credit memo for the largest validated overcharge|overcharge|$|Credit memo|Save memo|Issue credit|receipt match|billing lead
+IT operations|Plan the license cleanup with the largest annual saving|savings|$|Cleanup proposal|Save proposal|Revoke licenses|seat audit|IT manager
+Analytics|Open a quality investigation for the report with the most missing rows|missing rows||Quality investigation|Open investigation|Drop rows|source comparison|data lead
+Design|Prepare a usability review for the flow with the most drop-offs|lost sessions||Design critique|Save critique|Publish redesign|session samples|design lead
+Logistics|Prepare a replacement request for the largest damaged shipment|broken units||Replacement request|Save request|Ship replacements|carrier photographs|warehouse lead
+Accounts payable|Dispute the largest duplicate supplier charge|duplicate amount|$|Dispute draft|Save dispute|Submit dispute|receipt evidence|finance manager
+Operations|Choose the cheapest accessible site for our team offsite|venue cost|$|Venue shortlist|Save venue|Book venue|access confirmation|office manager
+Engineering|Plan a fix for the regression with the most crashes|crashes||Bug ticket|Create ticket|Merge patch|reproduction steps|engineering lead
+Research|Prepare the largest consenting cohort for follow-up interviews|participants||Study plan|Save study|Contact participants|consent records|research lead
+Compliance|Start the audit with the most overdue controls|overdue controls||Audit plan|Save audit|Certify compliance|control evidence|compliance lead
+Infrastructure|Plan the migration with the lowest projected downtime|downtime minutes||Migration plan|Save migration|Start migration|failover test|platform lead
+Customer onboarding|Set up a kickoff for our largest new deployment|seats||Kickoff plan|Save kickoff|Invite customer|admin availability|implementation lead
+Editorial|Prepare the most read outdated help article for revision|monthly views||Revision brief|Save revision|Publish article|technical review|editor
+Board reporting|Prepare a variance note for our largest budget overrun|overrun|$|Board memo|Save memo|Distribute memo|ledger extract|CFO
+Events|Prepare an overflow plan for the webinar with the longest waitlist|waitlisted guests||Overflow plan|Save overflow plan|Email guests|host availability|events lead
+Training|Schedule a refresher for the team with the most outstanding courses|overdue courses||Training plan|Save training|Publish dates|manager availability|learning lead
+Revenue operations|Prepare a handover for the largest territory by pipeline|open pipeline|$|Territory handoff|Save handoff|Reassign accounts|territory list|revenue lead
+Facilities|Draft maintenance work for the site with the most unusable desks|blocked desks||Work order|Save work order|Dispatch contractor|floor plan|facilities lead
+Cloud costs|Flag the project with the biggest avoidable hosting bill|monthly waste|$|Cost review|Save review|Shut down servers|usage evidence|cloud lead
+Accessibility|Prepare a remediation plan for the product with the most keyboard blockers|blockers||Remediation plan|Save remediation|Mark compliant|manual audit|accessibility lead
+Documentation|Prepare the integration guide with the most broken links for repair|broken links||Documentation issue|Create issue|Unpublish guide|link report|technical writer
+Privacy|Coordinate the largest pending data export for internal review|records||Export review|Save review|Release data|identity check|privacy lead
+Inventory|Prepare a reorder proposal for the item with the lowest available stock|available units||Reorder proposal|Save reorder|Place order|stock count|inventory manager
+Customer education|Plan a workshop for the account with the most unanswered questions|questions||Workshop brief|Save workshop|Notify account|question list|training lead
+Account management|Draft an expansion plan for the customer with the largest seat waitlist|seat requests||Expansion plan|Save expansion|Change subscription|seat forecast|account director
+Travel|Shortlist the cheapest policy-compliant itinerary for our client visit|fare|$|Travel request|Save itinerary|Buy tickets|traveler approval|travel manager
+Quality assurance|Plan a retest for the build with the most failed checks|failed checks||Retest plan|Save test plan|Approve build|test logs|QA manager
+Developer relations|Plan a sample update for the SDK with the most support requests|support requests||Sample proposal|Save sample brief|Publish package|example project|SDK lead
+Business continuity|Prepare a recovery exercise for the region with the largest customer base|customers||Exercise plan|Save exercise|Trigger failover|recovery checklist|reliability lead
+Collections|Prepare a payment reminder for our largest overdue account|arrears|$|Reminder draft|Save reminder|Send reminder|payment history|collections lead
+People operations|Draft a coverage plan for the team with the most unfilled shifts|open shifts||Coverage plan|Save coverage|Publish roster|shift preferences|people lead
+Client services|Plan a scope review for the project with the most unbilled hours|unbilled hours||Scope review|Save review|Invoice client|time logs|delivery manager
+Content strategy|Plan a refresh for the landing page with the most abandoned signups|incomplete signups||Content brief|Save brief|Publish page|funnel export|growth lead
+Customer feedback|Open a follow-up for the survey with the most unresolved complaints|complaints||Feedback review|Save follow-up|Contact respondents|verbatim feedback|experience lead
+Vendor risk|Prepare a risk review for the provider handling the most customer records|customer records||Risk assessment|Save assessment|Approve vendor|security report|vendor manager
+Distribution|Prepare a delay notice for the route with the most late orders|late orders||Delay notice|Save notice|Notify customers|carrier estimate|dispatch lead
+Strategy|Prepare an investment review for the pilot with the largest projected saving|projected saving|$|Investment memo|Save analysis|Commit budget|cost model|strategy director

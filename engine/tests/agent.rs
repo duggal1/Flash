@@ -31,6 +31,26 @@ for raw in sys.stdin:
     head = said.split("\n")[0]
     other = lambda name: re.search(r'\n(\d+) "' + name, said).group(1)
     if "Rehearsal" in said: reply = "done"
+    elif "disk fixture" in head: reply = "flash disk\nclick 441 620\nsay Permission granted\ndone"
+    elif "permissions fixture" in head: reply = "flash permissions\nkey return\ndone"
+    elif "list fixture" in head:
+        if "New request" in head: reply = "item Draft\nitem Inbox\nitem Calendar\nitem Notes\nitem Export\nopen Safari\ndone"
+        elif "1 Draft — PENDING" in said: reply = "verified 1 Safari visible\ntalk Premature answer\ndone"
+        elif "2 Inbox — PENDING" in said: reply = "open Mail\nverified 2 Too early\ndone" if "fresh screen" not in said else "verified 2 Mail visible\nopen Calendar"
+        elif "3 Calendar — PENDING" in said: reply = "verified 3 Calendar visible\nopen Notes"
+        elif "4 Notes — PENDING" in said: reply = "verified 4 Notes visible\nopen Finder"
+        else: reply = "verified 5 Finder visible\ntalk All checked.\ndone"
+    elif "ax fixture" in head:
+        if "New request" in head: reply = "item Inspect controls\nlook"
+        elif "Screen Recording is off" in said: reply = "verified 1 Controls visible\ntalk Checked controls.\ndone"
+        else: reply = "talk No controls\ndone"
+    elif "hold fixture" in head:
+        reply = "item First\nitem Next\nopen Notes" if "New request" in head else "verified 1 Notes visible\ndone" if "1 First — PENDING" in said else "talk Premature answer\ndone"
+    elif "finish the second" in head:
+        if "New request" in head: reply = "steer " + re.search(r"Unfinished (\d+): hold fixture",said).group(1) + " finish the remaining item"
+        elif "1 First — Notes visible" not in said: reply = "talk Lost context\ndone"
+        elif "open Calendar" in said: reply = "verified 2 Visible\ntalk Recovered.\ndone"
+        else: reply = "open Calendar"
     elif "session isolation" in head:
         reply = "agents" if "New request" in head else "talk " + ("Isolated." if "fixture transcript" in said else "Wrong home.") + "\ndone"
     elif "New request" in head and "now yellow" in head: reply = "steer " + other("wait for me") + " no, it is now yellow\ndone"
@@ -179,6 +199,11 @@ impl Host for Desk {
                 self.emit(c);
                 if failed { Err("no app called Nothing is installed".into()) } else { Ok(json!({"note": if media { "sent" } else if opened { "Safari is in front" } else { "" }})) }
             }
+            "disk" | "everything" => {
+                assert_eq!(c["includeDisk"], c["cmd"] == "disk");
+                self.emit(json!({"verb":c["cmd"],"text":""}));
+                Ok(json!({"disk":"denied"}))
+            }
             "clock" => Ok(json!(0)),
             _ => Ok(json!(true)),
         }
@@ -240,6 +265,28 @@ fn requests_run_side_by_side_finish_for_real_and_never_ask() {
     fs::create_dir_all(&fixture).unwrap();
     fs::write(fixture.join("a.jsonl"), r#"{"type":"user","cwd":"/demo","message":{"role":"user","content":"fixture transcript"}}"#).unwrap();
     std::env::set_var("FLASH_SHELL_HOME", home.join("sandbox"));
+    app.hear("disk fixture").unwrap();
+    assert_eq!(finish(None), ["disk", "says Full Disk Access is open. Only you can approve the switch for Flash.", "end Needs approval"]);
+    for _ in 0..6 {
+        app.hear("disk fixture").unwrap();
+        assert_eq!(finish(None), ["drop "]);
+    }
+    app.hear("permissions fixture").unwrap();
+    assert_eq!(finish(None), ["everything", "says I requested the available permissions. macOS handles approval.", "end Needs approval"]);
+    app.hear("permissions fixture").unwrap();
+    assert_eq!(finish(None), ["drop "]);
+    assert!(app.recent_history().unwrap().iter().all(|s| !s.contains("fixture")));
+    app.hear("list fixture").unwrap();
+    assert_eq!(finish(None), ["open Safari", "open Mail", "open Calendar", "open Notes", "open Finder", "says All checked.", "end Done"]);
+    std::env::set_var("FLASH_DENY_SCREEN", "1");
+    app.hear("ax fixture").unwrap();
+    assert_eq!(finish(None), ["says Checked controls.", "end Done"]);
+    assert!(!home.join("resume.json").exists());
+    std::env::remove_var("FLASH_DENY_SCREEN");
+    app.hear("hold fixture").unwrap();
+    assert_eq!(finish(None), ["open Notes", "end Not finished"]);
+    app.hear("finish the second").unwrap();
+    assert_eq!(finish(None), ["open Calendar", "says Recovered.", "end Done"]);
     app.hear("session isolation").unwrap();
     assert_eq!(finish(None), ["says Isolated.", "end Done"]);
     std::env::remove_var("FLASH_SHELL_HOME");

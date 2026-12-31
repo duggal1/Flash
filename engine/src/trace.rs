@@ -36,6 +36,19 @@ const HUSH: u64 = 2;
 const LOAD: Duration = Duration::from_secs(5);
 
 static ON: AtomicBool = AtomicBool::new(false);
+static REVIEWS: AtomicU64 = AtomicU64::new(0);
+/// Review has a separate retention policy. Never duplicate evidence or speech
+/// into a general-purpose flight recording, even while the recorder stays on.
+pub(crate) struct PrivateReview;
+impl PrivateReview {
+    pub(crate) fn begin() -> Self {
+        REVIEWS.fetch_add(1,Ordering::AcqRel);
+        Self
+    }
+}
+impl Drop for PrivateReview {
+    fn drop(&mut self) { REVIEWS.fetch_sub(1,Ordering::AcqRel); }
+}
 static COUNT: AtomicU64 = AtomicU64::new(0);
 static TAPE: Mutex<Option<Tape>> = Mutex::new(None);
 thread_local! {
@@ -56,12 +69,14 @@ enum Note {
 }
 
 pub fn on() -> bool { ON.load(Ordering::Acquire) }
-fn tape() -> Option<Tape> { if on() { TAPE.lock().unwrap().clone() } else { None } }
+fn tape() -> Option<Tape> {
+    if on() && REVIEWS.load(Ordering::Acquire)==0 { TAPE.lock().unwrap().clone() } else { None }
+}
 pub fn folder() -> Option<PathBuf> { tape().map(|t| t.folder) }
 
 /// Everything this thread records from now on belongs to this task and reply.
 pub fn enter(task: u64, turn: u64) { AT.set((task, turn)); }
-pub fn think(text: &str) { if on() { THOUGHT.with_borrow_mut(|t| t.push_str(text)); } }
+pub fn think(text: &str) { if on() && REVIEWS.load(Ordering::Acquire)==0 { THOUGHT.with_borrow_mut(|t| t.push_str(text)); } }
 pub fn thought() -> String { THOUGHT.with_borrow_mut(std::mem::take) }
 
 pub fn note(kind: &str, body: Value) { note_as(AT.get().0, kind, body); }
@@ -70,7 +85,8 @@ pub fn note_for(task: u64, kind: &str, body: Value) { note_as(task, kind, body);
 /// A moment on the recording's clock, in ms.
 pub fn clock(at: Instant) -> Option<u64> { tape().map(|t| at.saturating_duration_since(t.began).as_millis() as u64) }
 fn note_as(task: u64, kind: &str, mut body: Value) -> u64 {
-    let Some(tape) = tape() else { return 0 };
+    let selected = if matches!(kind,"session"|"closed") { TAPE.lock().unwrap().clone() } else { tape() };
+    let Some(tape) = selected else { return 0 };
     let n = COUNT.fetch_add(1, Ordering::AcqRel) + 1;
     if !body.is_object() { body = json!({"value": body}); }
     let o = body.as_object_mut().unwrap();

@@ -11,7 +11,10 @@ extern "C" {
 #ifdef __OBJC__
 AVAudioSinkNode *flash_input_create(int32_t rate);
 #endif
+void flash_playback(double seconds);
+bool flash_holding(void);
 void flash_input_close(void);
+bool flash_input_stalled(void);
 bool flash_input_open(int32_t rate);
 void flash_input_push(const float *pcm, uint32_t count, uint32_t stride);
 void flash_stop(void);

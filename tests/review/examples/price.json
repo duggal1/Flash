@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "project": "field-notes",
+  "sites": [
+    {
+      "id": "candidate",
+      "directory": ".",
+      "files": ["index.html", "site.css", "visits.js", "price.js", "station.svg"],
+      "fixture": "groups",
+      "profile": "visitor"
+    }
+  ],
+  "checks": [
+    {
+      "id": "group",
+      "title": "Six visitors",
+      "goal": "Increase the group size from five to six. Confirm the discount applies to every visitor.",
+      "steps": [
+        {"op": "open", "path": "/"},
+        {"op": "fill", "selector": "input", "value": "5"},
+        {"op": "click", "selector": "button"}
+      ],
+      "expect": [
+        {"kind": "value", "selector": "input", "equals": "6", "label": "Party size"},
+        {"kind": "text", "selector": "output", "equals": "$48", "label": "Total after discount"}
+      ]
+    }
+  ]
+}

@@ -12,6 +12,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[path = "checklist.rs"]
+pub(super) mod checklist;
 #[path = "shortcuts.rs"]
 mod shortcuts;
 #[path = "vision.rs"]
@@ -41,6 +43,8 @@ pub(super) struct Parent {
 /// A request being worked on now.
 pub(super) struct Live {
     id: u64,
+    list: checklist::Checklist,
+    private: bool,
     title: String,
     /// Its window, as process and window number, once it has one.
     home: Option<(i64, u64)>,
@@ -56,6 +60,8 @@ pub(super) struct Live {
     waiting: bool,
     /// It has said something, and it has done something besides talking.
     spoke: bool,
+    report_queued: bool,
+    update_at: Option<Instant>,
     worked: bool,
     /// The tab it opened for itself. The next address goes there, so reading ten pages leaves one tab.
     tab: Option<String>,
@@ -78,12 +84,16 @@ enum End {
     Done,
     Stopped,
     Ignored,
+    Permission(&'static str),
     /// It said why it could not do it. Never shown as done.
     Unfinished,
 }
 /// What one reply did.
 #[derive(Default)]
 struct Turn {
+    pending: bool,
+    items_added: bool,
+    terminals: Vec<panes::Pane>,
     major: Option<u64>,
     tick: Option<u64>,
     dispatch_ms: u64,
@@ -210,8 +220,7 @@ fn target_at<'a>(controls: &'a [Value], at: &[f64]) -> Result<Option<&'a Value>>
     let mut matches = controls.iter().filter(|c| c["x"].as_f64() == Some(*x) && c["y"].as_f64() == Some(*y));
     let target = matches.next();
     if matches.next().is_some() {
-        // One on top of the other. A real click lands on the upper one, as it would for a person.
-        return Ok(None);
+        return Err("Overlapping controls. Read the screen and use a unique target.".into());
     }
     Ok(target)
 }
@@ -235,6 +244,7 @@ fn wait_for_feedback(deadline: Instant, cancelled: &dyn Fn() -> bool) {
 
 #[derive(Default)]
 struct View {
+    terminals: Vec<panes::Pane>,
     frame_age_ms: Option<u64>,
     frame_sequence: Option<u64>,
     major: Option<u64>,
@@ -381,9 +391,10 @@ impl Runtime {
             }
         }
         // A terminal is one big field to the accessibility read: Rex says what runs in each pane.
-        if get(&read, "app") == "Rex" {
-            if let Some(found) = panes::panes(&title) { line += &panes::listing(&found); }
-        }
+        let terminals = if get(&read, "app") == "Rex" && read["sensitive"] != true {
+            panes::panes(&title).unwrap_or_default()
+        } else { Vec::new() };
+        if !terminals.is_empty() { line += &panes::listing(&terminals); }
         if read["complete"] == false {
             line += "\nThe accessibility read was partial. More controls may exist: press finds them by name.";
         }
@@ -433,7 +444,7 @@ impl Runtime {
             _ => Vec::new(),
         };
         let items = json!({"app":read["app"],"title":read["title"],"window":read["window"],"items":read["items"],"controls":controls});
-        Ok(View { items, frame_age_ms, frame_sequence, major: read["motion"]["major"].as_u64(), controls, image, hash, line, home, prompt })
+        Ok(View { items, terminals, frame_age_ms, frame_sequence, major: read["motion"]["major"].as_u64(), controls, image, hash, line, home, prompt })
     }
 
     /// Waits until macOS reports `name` allowed. Opens the right pane once, shows what is
@@ -519,23 +530,28 @@ impl Runtime {
         let stop = Arc::new(AtomicBool::new(false));
         let first = {
             let mut live = self.live.lock().unwrap();
-            // Spoken words have a reserved slot even when every child slot is busy.
-            if live.iter().filter(|t| !t.joining).count() >= self.workers + usize::from(parent.is_none()) && question.is_none() { return None; }
             let mut jobs = self.jobs.lock().unwrap();
-            if *generation != self.stops.load(Ordering::Acquire) { return None; }
-            if parent.as_ref().is_some_and(|p| jobs.get(&p.id).is_none_or(|f| f.load(Ordering::Acquire))) { return None; }
+            if *generation != self.stops.load(Ordering::Acquire) || self.reviewing() { return None; }
+            let active = |id| jobs.get(&id).is_some_and(|flag| !flag.load(Ordering::Acquire));
+            if parent.as_ref().is_some_and(|p| !active(p.id)) { return None; }
+            // Reserve a speech slot. Cancelled tasks can still be draining an
+            // old request, but must not block the next generation of work.
+            let mut running = live.iter().filter(|t| active(t.id)).peekable();
+            let first = running.peek().is_none();
+            let slots = self.workers + usize::from(parent.is_none());
+            if question.is_none() && running.filter(|t| !t.joining && !t.waiting).count() >= slots {
+                return None;
+            }
             jobs.insert(id, stop.clone());
-            live.push(Live { id, title: words.clone(), home: None, words: tx, parent: parent.as_ref().map(|p| p.id), children: Vec::new(), joining: false, scrolling: false, moved: 0, waiting: false, spoke: false, worked: false, tab: None, own: None, finishing: false });
-            live.len() == 1
+            live.push(Live { id, list: checklist::Checklist::new(words.clone()), private: false, title: words.clone(), home: None, words: tx, parent: parent.as_ref().map(|p| p.id), children: Vec::new(), joining: false, scrolling: false, moved: 0, waiting: false, spoke: false, report_queued: false, update_at: None, worked: false, tab: None, own: None, finishing: false });
+            first.then(|| self.next_activity())
         };
-        if first {
-            let _ = self.host.native(json!({"cmd":"working","on":true}));
-        }
         let app = self.clone();
         thread::spawn(move || {
-            app.emit(id, "begin", json!({"goal":words,"parent":parent.as_ref().map(|p|p.id),"queue_ms":queued.elapsed().as_millis()}));
             let mut mind = None;
             let mut result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if let Some(revision) = first { app.working(true, revision); }
+                app.emit(id, "begin", json!({"goal":words,"parent":parent.as_ref().map(|p|p.id),"queue_ms":queued.elapsed().as_millis()}));
                 app.pursue(id, words, question, &rx, &stop, &mut mind)
             })).unwrap_or_else(|_| {
                 mind = None;
@@ -561,7 +577,7 @@ impl Runtime {
                     }
                 }
             }
-            let spoke = app.live.lock().unwrap().iter().any(|l| l.id == id && l.spoke);
+            let spoke = app.live.lock().unwrap().iter().any(|l| l.id == id && l.report_queued);
             // A failed request is finished. Do not prepend its words to the next utterance.
             // A newer sentence may already be queued by the time this thread exits.
             if result.is_err() && parent.is_none() {
@@ -570,14 +586,20 @@ impl Runtime {
             }
             let idle = {
                 let mut live = app.live.lock().unwrap();
-                live.retain(|l| l.id != id);
+                if let Some(pos) = live.iter().position(|l| l.id == id) {
+                    let me = live.remove(pos);
+                    if !me.private && !stop.load(Ordering::Acquire) && me.list.pending()
+                        && matches!(result, Ok(End::Unfinished | End::Permission(_)) | Err(_)) {
+                        let mut saved = app.unfinished.lock().unwrap();
+                        saved.push_back((id, me.list));
+                        while saved.len() > 4 { saved.pop_front(); }
+                    }
+                }
                 app.changed.notify_all();
-                live.is_empty()
+                live.is_empty().then(|| app.next_activity())
             };
             let _ = app.inbox.send(Inbox::Reschedule);
-            if idle {
-                let _ = app.host.native(json!({"cmd":"working","on":false}));
-            }
+            if let Some(revision) = idle { app.working(false, revision); }
             app.jobs.lock().unwrap().remove(&id);
             if stop.load(Ordering::Acquire) {
                 app.emit(id, "end", "Stopped");
@@ -586,7 +608,7 @@ impl Runtime {
             let verified = matches!(result, Ok(End::Done));
             // Silence after a request feels like it was never heard. One word says it was, when nothing else did.
             if !spoke && parent.is_none() {
-                match &result { Ok(End::Done) => app.speak(id, "Done."), Ok(End::Unfinished) => app.speak(id, "I couldn't finish that."), Err(e) => app.speak(id, e), _ => {} }
+                match &result { Ok(End::Done) => app.speak(id, hearing::COMPLETION), Ok(End::Unfinished) => app.speak(id, "I couldn't finish that."), Err(e) => app.speak(id, e), _ => {} }
             }
             match result {
                 Ok(End::KeySent) => app.emit(id, "end", "Key sent"),
@@ -594,6 +616,7 @@ impl Runtime {
                 Ok(End::Dispatched) => app.emit(id, "end", "Press sent"),
                 Ok(End::Done) => app.emit(id, "end", "Done"),
                 Ok(End::Stopped) => app.emit(id, "end", "Stopped"),
+                Ok(End::Permission(status)) => app.emit(id, "end", status),
                 Ok(End::Unfinished) => app.emit(id, "end", "Not finished"),
                 Ok(End::Ignored) => app.emit(id, "drop", ""),
                 Err(e) => {
@@ -700,6 +723,7 @@ impl Runtime {
     fn set_waiting(&self, id: u64, on: bool) {
         if let Some(me) = self.live.lock().unwrap().iter_mut().find(|l| l.id == id) {
             me.waiting = on;
+            if on { let _ = self.inbox.send(Inbox::Reschedule); }
             self.changed.notify_all();
         }
     }
@@ -711,7 +735,9 @@ impl Runtime {
         let live_parent = live.iter().find(|l| l.id == id).and_then(|l| l.parent);
         live.iter()
             .filter(|l| l.id != id && !l.joining && !l.finishing && live_parent != Some(l.id))
-            .map(|l| format!("{} \"{}\"{}", l.id, l.title.chars().take(120).collect::<String>(), if l.waiting { " (waiting for them to do a step)" } else { "" }))
+            .map(|l| if l.private { format!("{} (private task)",l.id) } else {
+                format!("{} \"{}\"{}{}", l.id, l.title.chars().take(160).collect::<String>(), if l.waiting { " (waiting for them to do a step)" } else { "" }, l.list.summary())
+            })
             .collect()
     }
     fn is_part(&self, id: u64) -> bool {
@@ -721,6 +747,9 @@ impl Runtime {
         let live = self.live.lock().unwrap();
         let other = live.iter().find(|l| l.id == task).ok_or("that task has already ended")?;
         if other.joining { return Err("Steer the running child task instead.".into()); }
+        if other.finishing || self.cancelled_parent(task) {
+            return Err("That task is ending.".into());
+        }
         other.words.send(words.into()).map_err(|_| "That task ended before it could be steered.")?;
         self.changed.notify_all();
         Ok("passed on".into())
@@ -752,6 +781,7 @@ impl Runtime {
         let mut cut = false;
         let mut proof: Option<(vision::Scene, Vec<(f64,f64)>, Option<(i64,u64)>)> = None;
         let mut wants_picture = false;
+        let mut offered_text = false;
         let mut reaction = None;
         let mut repaint_until: Option<Instant> = None;
         let mut verify_press = false;
@@ -764,6 +794,8 @@ impl Runtime {
         let mut voiced = self.is_part(id);
         let mut previous_report = String::new();
         let (mut tried, mut refused) = (false, 0);
+        let mut premature = 0;
+        let child = self.is_part(id);
         // It called their words no request once. They are read a second time before silence.
         let mut doubted = false;
         let (mut gathered, mut frames, mut trail) = (String::new(), Vec::<String>::new(), Vec::new());
@@ -909,7 +941,7 @@ impl Runtime {
                     if self.spoken.load(Ordering::Acquire) { "on" } else { "off" });
                 let pages: Vec<String> = self.pages.lock().unwrap().iter().rev().take(12).map(|p| p.1.chars().take(90).collect()).collect();
                 if !pages.is_empty() { message += &format!("\nPages you opened lately, newest first. close mine closes exactly these: {}", pages.join(" | ")); }
-                message += "\nDo it now, however short, odd or misheard: it is about what is in front or what you just did together, and words that make no sense sound like the ones they said. Continue means the newest thing above that is not finished. Never answer with a question, never say you are not sure. Write ignore only when the words ask for nothing at all.";
+                message += "\nAct on their current request. Use context to resolve references, never to invent a request from noise. Ignore unintelligible fragments or background speech. Continue the latest related unfinished work. A past permission message is never unfinished work.";
             }
             if let Some(q) = self.question.lock().unwrap().as_ref().filter(|q| Some(q.grant) == question) {
                 message += &format!("\nYou had just asked them: {}\nIf their words answer it, write answer yes or answer no, then done. A yes must be clear. If they say something else, that is a new request.", q.text);
@@ -934,9 +966,13 @@ impl Runtime {
                     message += &format!("\nSelected project: {}. Use run there for requested edits. Check permissions with test -w and inspect the diff. Respect denied access. Use code only for reviews.", path.display());
                 }
             }
+            if self.permission_setup.load(Ordering::Acquire) != 0 {
+                message += "\nPermission setup was already presented. Never repeat its warning or reopen it for a follow-up. Approval is outside Flash. Continue unrelated work normally.";
+            }
+            let pending_items = self.checklist_context(id, &mut message, looks == 0);
             let others = self.others(id);
             if !others.is_empty() {
-                message += "\nsteer N TEXT continues or corrects task N. stop N ends that task. To stop everything, stop each listed task.";
+                message += "\nFor a follow-up, keep the existing task. Progress alone: report its current state without restarting it. For a correction or continuation write steer N TEXT then done, never open the same work again. stop N ends that task. To stop everything, stop each listed task.";
                 message += &format!("\nOther tasks running at the same time, each in its own window. They do their own work, never do it for them:\n{}", others.join("\n"));
                 let told: Vec<String> = self.told.lock().unwrap().iter().filter(|t| t.0 != id && t.2.elapsed() < Duration::from_secs(60)).map(|t| t.1.clone()).collect();
                 if !told.is_empty() { message += &format!("\nAll tasks share one voice. Already said by the others, never say it again: {}", told.join(" ")); }
@@ -978,10 +1014,11 @@ impl Runtime {
 
 
             let failed = previous_failure;
-            let mut turn = Turn { question, scene, generation: stops, major: view.major, window: view.home, guide, controls: view.controls, layout,
+            let mut turn = Turn { pending: pending_items, question, scene, generation: stops, terminals: view.terminals, major: view.major, window: view.home, guide, controls: view.controls, layout,
                 previous_report: std::mem::take(&mut previous_report),
                 refused, idle: !guide && !tried, later: looks > 1, fails: if begs > 1 { 3 } else { fails }, dead: dead.clone(), posted: std::mem::take(&mut posted), entered: entered.take(), boxes: boxes.take(), chosen: std::mem::take(&mut choices), items: view.items, trail: std::mem::take(&mut trail), panes: std::mem::take(&mut panes), asked: asked_once, did, returned, ..Turn::default() };
             let mut line = String::new();
+            let mut block = crate::script::LiteralBlock::default();
             // `gather` pictures stand in for the screen's own.
             let pictures: Vec<&str> = if frames.is_empty() { view.image.as_deref().into_iter().collect() } else { frames.iter().map(String::as_str).collect() };
             let recording = crate::trace::on();
@@ -1005,6 +1042,7 @@ impl Runtime {
                         line.push(c);
                         // A long answer starts speaking at its first full sentence.
                         let sentence = c == ' '
+                            && !block.active()
                             && line.len() > 24
                             && line.starts_with("say ")
                             && line.trim_end().ends_with(['.', '?', '!']);
@@ -1013,7 +1051,7 @@ impl Runtime {
                         }
                     }
                     first_line.get_or_insert(asked.elapsed().as_millis());
-                    let full = std::mem::take(&mut line);
+                    let Some(full) = block.accept(std::mem::take(&mut line)) else { continue };
                     if c != '\n' {
                         line.push_str("say ");
                     }
@@ -1029,7 +1067,13 @@ impl Runtime {
             frames.clear();
             if matches!(result, Ok(true)) {
                 if !line.is_empty() { first_line.get_or_insert(asked.elapsed().as_millis()); }
-                self.line(id, &line, &mut turn, &cancelled);
+                if let Some(full) = block.accept(line) {
+                    self.line(id, &full, &mut turn, &cancelled);
+                } else {
+                    turn.blocked = true;
+                    turn.look = true;
+                    turn.ran.push("Incomplete file command discarded. Close the literal block or use a single line of python.".into());
+                }
                 if let Some(why) = turn.spare.take() { turn.blocked = true; turn.ran.push(why); turn.look = true; }
                 if let Some(slow) = turn.slow.take() { self.slowly(id, &slow, &mut turn, &cancelled); }
                 turn.look |= turn.reading;
@@ -1041,6 +1085,30 @@ impl Runtime {
                     let words = turn.held.take().unwrap_or_default();
                     turn.ran.push(format!("NOT said: {words} Nothing has run for it yet. Write the steps now, all of them"));
                     turn.look = true;
+                }
+                if child && turn.talk && tried && !turn.acted && !turn.pending && !turn.items_added && !turn.guide && !turn.look
+                    && self.live.lock().unwrap().iter().any(|t| t.id == id && t.list.empty()) {
+                    // A conversational answer after a partial attempt is not evidence that a delegated job succeeded.
+                    if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) {
+                        me.list.add(&me.title);
+                    }
+                    turn.pending = true;
+                }
+                if turn.pending && !turn.waiting && !matches!(turn.terminal, Some(Ok(End::Stopped | End::Unfinished | End::Permission(_))) | Some(Err(_))) {
+                    turn.held = None;
+                    if turn.done || turn.ignored || (!turn.acted && !turn.look && !turn.items_added) {
+                        if !turn.acted && !turn.items_added && !turn.look {
+                            premature += 1;
+                            if premature >= 4 { return Ok(End::Unfinished); }
+                            if premature == 2 { session.retire(&reply); }
+                        }
+                        turn.ran.push("Unfinished items remain. Check the actual result, try another route or continue the next item. A blocker is not success.".into());
+                    } else if turn.acted { premature = 0; }
+                    turn.done = false;
+                    turn.ignored = false;
+                    turn.look = true;
+                    turn.terminal = None;
+                    turn.tool = None;
                 }
                 if let Some(words) = turn.held.take() {
                     if looks > 1 && !turn.done { turn.ran.push(format!("not told them: {words}. Write the next step, or say the answer together with done")); turn.look = true; }
@@ -1121,7 +1189,8 @@ impl Runtime {
                 turn.look = true;
             }
             if let Some(end) = turn.terminal {
-                if let Ok(End::Stopped) = end { return Ok(End::Stopped); }
+                // A macOS handoff is neither completed work nor a new conversational goal.
+                if matches!(end, Ok(End::Stopped | End::Ignored | End::Permission(_))) { return end; }
                 if let Ok(outcome) = &end {
                     let note = if turn.said.is_empty() {
                         match outcome {
@@ -1212,7 +1281,7 @@ impl Runtime {
                 doubted = true;
                 if looks > 1 { return Ok(if self.is_part(id) { End::Unfinished } else { End::Ignored }); }
                 ran.push(if self.is_part(id) { "This is an assigned task. Nothing has run. Carry it out or report the blocker." }
-                    else { "Check once more. Someone who cannot use their hands may have said this to you, and silence would leave them stuck. If it asks for, forbids or corrects anything, act on it or answer it in one sentence. If it is background speech, ignore it." }.into());
+                    else { "You chose ignore. Keep that decision unless the current utterance itself clearly asks for something or corrects an active task. For unclear fragments, background speech or an affirmation with nothing awaiting confirmation, output only ignore. Never ask for repetition or infer an instruction from a visible permission pane." }.into());
                 continue;
             }
             if turn.ignored && ran.is_empty() && !executed {
@@ -1257,7 +1326,18 @@ impl Runtime {
             // Changed frames travel with the next decision. Explicit looks can wait for a fresh image.
             // After a step that failed, words alone were not enough to see why.
             // That never asks for a permission by itself.
-            wants_picture = turn.picture || turn.blocked && self.host.native(json!({"cmd":"permissions","only":"screen"})).map_or(true, |p| p["screen"] != false);
+            // A checklist often asks to look after every press. Show the new accessibility
+            // state first when capture is off. A second explicit look still requests permission.
+            if turn.acted { offered_text = false; }
+            let optional = turn.pending && !offered_text;
+            let can_capture = || self.host.native(json!({"cmd":"permissions","only":"screen"})).map_or(true, |p| p["screen"] != false);
+            wants_picture = if turn.picture && optional && !can_capture() {
+                offered_text = true;
+                ran.push("Screen Recording is off. Inspect the fresh accessibility results below. Continue using named controls. Request look again only if pixels are essential.".into());
+                false
+            } else {
+                turn.picture || turn.blocked && can_capture()
+            };
             idle = if ran.is_empty() && turn.said.is_empty() { idle + 1 } else { 0 };
             if idle > 5 {
                 self.free(id);
@@ -1325,6 +1405,14 @@ impl Runtime {
             return self.carry_out(id, "gather 2", turn, cancelled);
         }
         if let Some(Ok(step)) = &parsed {
+            if step.verb == "progress" {
+                if !turn.private && !turn.guide && !turn.pending && !turn.blocked && !turn.unseen
+                    && !self.paused.load(Ordering::Acquire) && !step.text.is_empty()
+                    && step.text.chars().count() <= 100 && !step.text.ends_with(['?', '？']) {
+                    self.narrate(id, &step.text);
+                }
+                return;
+            }
             if let Some(slow) = turn.slow.take() {
                 if matches!(step.verb, "say" | "talk" | "done") {
                     self.slowly(id, &slow, turn, cancelled);
@@ -1379,6 +1467,7 @@ impl Runtime {
             return;
         }
         if step.verb == "private" {
+            if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) { me.private = true; }
             turn.private = true;
             crate::trace::secret(id);
             return;
@@ -1392,6 +1481,14 @@ impl Runtime {
             turn.ran.push("Blocked in guide mode. Only explain and point.".into());
             return;
         }
+        if matches!(step.verb, "item" | "verified") {
+            if let Err(reason) = self.checklist_step(id, &step, turn) {
+                turn.ran.push(reason);
+                turn.look = true;
+            }
+            return;
+        }
+        if turn.pending && step.verb == "say" { return; }
         let follows = !matches!(step.verb, "say" | "done" | "look" | "ignore" | "stuck");
         if step.verb == "say" && !turn.flushing && (!turn.later || !turn.did) && !turn.talk && !turn.acted && !turn.guide && !turn.returned && turn.said.is_empty() && turn.held.is_none() && turn.ran.is_empty() {
             turn.held = Some(step.text.clone());
@@ -1417,7 +1514,7 @@ impl Runtime {
             turn.ran.push(format!("NOT said: {} Pages were only opened and read for this, nothing was pressed, typed or run. If they wanted something done with it, do that now. If this is the answer they asked for, or an open page was all they wanted, write it as talk TEXT, then done", step.text));
             return;
         }
-        // One line when the work starts, one when it is over. Talk about the steps between is never spoken.
+        // Hold result claims until verified. Mid-task updates use the separate progress command.
         if step.verb == "say" && !turn.flushing && (turn.later || turn.acted || !turn.said.is_empty() || turn.held.is_some() || !self.others(id).is_empty()) {
             if let Some(earlier) = turn.held.replace(step.text.clone()) {
                 if !turn.acted { self.say_held(id, &earlier, turn, cancelled); } else { turn.held = Some(format!("{earlier} {}", step.text)); }
@@ -1433,13 +1530,41 @@ impl Runtime {
         turn.idle &= matches!(step.verb, "say" | "done" | "look" | "ignore");
         if follows || step.verb == "say" {
             if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) {
-                if follows { me.worked = true; } else { me.spoke = true; }
+                if follows { me.worked = true; me.report_queued = false; }
                 if let Some(last) = self.last_said.lock().unwrap().as_mut().filter(|l| me.asked(&l.words)) {
                     if follows { last.worked = true; } else { last.spoke.get_or_insert_with(Instant::now); }
                 }
             }
             // They went on talking a moment ago: this half of the sentence does nothing.
             if cancelled() { return; }
+        }
+        if step.verb == "flash" && matches!(step.text.as_str(), "disk" | "permissions") {
+            let all = step.text == "permissions";
+            let (first, include_disk) = self.request_setup(all);
+            turn.terminal = Some(Ok(End::Permission("Needs approval")));
+            if !first {
+                if !turn.pending { turn.terminal = Some(Ok(End::Ignored)); }
+                return;
+            }
+            self.emit(id, "status", "Opening permissions");
+            let result = self.host.native(json!({
+                "cmd": if all { "everything" } else { "disk" },
+                "includeDisk": include_disk
+            }));
+            if cancelled() { return; }
+            let message = match result {
+                Err(reason) => { turn.terminal = Some(Err(reason)); return; }
+                Ok(status) if !all && status["disk"] == "detected" => {
+                    turn.terminal = Some(Ok(End::Permission("Access checked")));
+                    "Flash can already read protected folders."
+                }
+                Ok(_) if !all => "Full Disk Access is open. Only you can approve the switch for Flash.",
+                Ok(_) => "I requested the available permissions. macOS handles approval.",
+            };
+            turn.said = message.into();
+            self.emit(id, "delta", format!("{message} "));
+            self.speak(id, message);
+            return;
         }
         if follows {
             turn.confirmed = false;
@@ -1473,7 +1598,9 @@ impl Runtime {
             return;
         }
         // On a page that is only just opening, these wait for their target like press does.
-        if matches!(step.verb, "badge" | "badges" | "button" | "field" | "wheel") && !(turn.opened && matches!(step.verb, "button" | "field")) {
+        let contextual = matches!(step.verb, "button" | "field")
+            && (turn.opened || plan::target(&step.text).1.is_some());
+        if matches!(step.verb, "badge" | "badges" | "button" | "field" | "wheel") && !contextual {
             let began = Instant::now();
             let outcome = self.access_tool(id, &step, turn, cancelled);
             turn.dispatch_ms += began.elapsed().as_millis() as u64;
@@ -1595,6 +1722,18 @@ impl Runtime {
         turn.flushing = false;
     }
 
+    fn narrate(&self, id: u64, text: &str) {
+        {
+            let mut live = self.live.lock().unwrap();
+            let Some(job) = live.iter_mut().find(|job| job.id == id) else { return };
+            if job.parent.is_some() || job.private || job.waiting || job.finishing || job.report_queued
+                || job.update_at.is_some_and(|at| at.elapsed() < Duration::from_secs(8)) { return; }
+            job.update_at = Some(Instant::now());
+        }
+        self.emit(id, "status", text);
+        self.enqueue(id, text, true);
+    }
+
     fn say_held(self: &Arc<Self>, id: u64, words: &str, turn: &mut Turn, cancelled: &dyn Fn() -> bool) {
         turn.flushing = true;
         self.line(id, &format!("say {words}"), turn, cancelled);
@@ -1636,6 +1775,21 @@ impl Runtime {
         };
         if !matches!(step.verb, "done" | "look" | "ignore" | "say") {
             self.emit(id, "status", status);
+        }
+        // The planner can omit the opening line. Describe actual work only,
+        // never read a draft, URL, shell command or private screen into the room.
+        if !turn.private && !turn.guide && !turn.pending && !turn.blocked
+            && !self.paused.load(Ordering::Acquire) && turn.said.is_empty()
+            && self.spoken.load(Ordering::Acquire) {
+            let activity = match step.verb {
+                "press" | "button" | "field" if plan::target(text).1.is_some() => Some(hearing::LOCATING),
+                "gather" => Some(hearing::READING),
+                "fill" => Some(hearing::FILLING),
+                "open" | "add" if text.contains("://") => Some(hearing::OPENING),
+                "run" | "python" => Some(hearing::RUNNING),
+                _ => None,
+            };
+            if let Some(line) = activity { self.narrate(id, line); }
         }
         if step.verb == "key" && matches!(text.trim().to_lowercase().as_str(), "return" | "enter") {
             if let Some(note) = self.still_sending(id, turn, plan::SENDS, cancelled)? { return Ok(Some(note)); }
@@ -1762,7 +1916,11 @@ impl Runtime {
                 }
                 turn.said = format!("{} {text}", turn.said).trim().into();
                 self.emit(id, "delta", format!("{text} "));
-                self.speak(id, text);
+                let queued = self.enqueue(id, text, false);
+                if let Some(me) = self.live.lock().unwrap().iter_mut().find(|t| t.id == id) {
+                    me.spoke = true;
+                    me.report_queued |= queued;
+                }
                 return Ok(None);
             }
             "wait" => {
@@ -1805,8 +1963,8 @@ impl Runtime {
             "flash" => return self.adjust(text).map(Some),
             "later" => return self.later(text).map(Some),
             "task" => {
-                if self.is_part(id) {
-                    return Err("this is already one part, so do it yourself".into());
+                if self.is_part(id) || turn.pending || turn.items_added {
+                    return Err("Work through this assignment here, one item at a time.".into());
                 }
                 // The second independent goal proves this is a split. Don't wait for end of stream.
                 turn.tasks.push(text.into());
@@ -1814,7 +1972,18 @@ impl Runtime {
                 if turn.split || turn.tasks.len() == 2 { self.split(id, turn, cancelled)?; }
                 return Ok(None);
             }
-            "steer" => return self.steer(step.at[0] as u64, text).map(Some),
+            "steer" => {
+                let target = step.at[0] as u64;
+                if target == 0 || target == id || step.at[0].fract() != 0. {
+                    return Err("Choose a different listed task number.".into());
+                }
+                let saved = self.unfinished.lock().unwrap().iter().any(|(key, _)| *key == target);
+                if saved {
+                    self.checklist_step(id, step, turn)?;
+                    return Ok(None);
+                }
+                return self.steer(target, text).map(Some);
+            }
             "stop" => {
                 let task = step.at[0] as u64;
                 if task == id {
@@ -1912,13 +2081,13 @@ impl Runtime {
             self.free(id);
             return Ok(None);
         }
-        if step.verb == "click" && turn.scene.is_some() && !self.others(id).is_empty() {
+        if matches!(step.verb, "click" | "right" | "double") && turn.scene.is_some() && (turn.major.is_some() || !self.others(id).is_empty()) {
             let fresh = self.host.native(json!({"cmd":"look","expected":window,"liveOnly":true,"ocr":false}));
             let valid = fresh.ok().and_then(|v|v["image"].as_str().and_then(vision::Scene::decode))
                 .is_some_and(|now|turn.scene.as_ref().is_some_and(|old|old.stable(&now) && !old.changed(&now,step.at[0],step.at[1])));
             if !valid {
                 self.free(id);
-                return Err("The target changed while another task was working. Read it again.".into());
+                return Err("The target changed or a current image was unavailable. Read it again.".into());
             }
         }
         // Places read before the windows were rearranged point at the wrong thing now.
@@ -2156,7 +2325,7 @@ impl Runtime {
                 self.emit(0, "voice_setting", json!({"voice":name}));
             }
             ["replies", value @ ("on" | "off")] => {
-                self.spoken.store(value == "on", Ordering::Release);
+                self.set_spoken(value == "on");
                 self.emit(0, "voice_setting", json!({"spoken":value == "on"}));
             }
             ["sensitivity", value] => {
@@ -2244,6 +2413,10 @@ impl Runtime {
                 thread::sleep(Duration::from_secs((item.at - unix()).clamp(1, 20)));
             }
             let Some(app) = weak.upgrade() else { return };
+            // Keep a scheduled desktop action on disk while review owns the runtime.
+            let mut guard=app.live.lock().unwrap();
+            while app.reviewing() { guard=app.changed.wait(guard).unwrap(); }
+            drop(guard);
             let guard = app.dates.lock().unwrap();
             let mut all = app.load_later();
             let Some(n) = all.iter().position(|x| *x == item) else { return };
@@ -2291,9 +2464,9 @@ impl Runtime {
                 self.project.lock().unwrap().clone().ok_or("no folder chosen")?
             }
         };
-        let left = Arc::new(AtomicUsize::new(agents));
+        let batch = Arc::new(ProposalBatch::new(agents));
         for n in 0..agents {
-            let (app, project, goal, left) = (self.clone(), project.clone(), goal.to_owned(), left.clone());
+            let (app, project, goal, batch) = (self.clone(), project.clone(), goal.to_owned(), batch.clone());
             let (id, stop) = (self.id(), Arc::new(AtomicBool::new(false)));
             self.jobs.lock().unwrap().insert(id, stop.clone());
             self.emit(id, "begin", json!({"goal":goal,"agent":n + 1,"count":agents}));
@@ -2303,15 +2476,22 @@ impl Runtime {
                 let result = app
                     .brain
                     .review(&project, &prompt, &|| stop.load(Ordering::Acquire))
-                    .and_then(|answer| proposals::save(&app.root, &project, id, &answer));
+                    .and_then(|answer| {
+                        if answer.trim().is_empty() || stop.load(Ordering::Acquire) {
+                            return Err("No review was returned.".into());
+                        }
+                        proposals::save(&app.root, &project, id, &answer)
+                    });
                 app.jobs.lock().unwrap().remove(&id);
+                let stopped = stop.load(Ordering::Acquire);
+                let saved = !stopped && result.is_ok();
                 match result {
-                    _ if stop.load(Ordering::Acquire) => app.emit(id, "end", "Stopped"),
+                    _ if stopped => app.emit(id, "end", "Stopped"),
                     Ok(note) => app.emit(id, "end", note),
                     Err(e) => app.emit(id, "error", e),
                 }
-                if left.fetch_sub(1, Ordering::AcqRel) == 1 && !stop.load(Ordering::Acquire) {
-                    app.speak(id, "The coding agents are done. Say show proposals to see them.");
+                if let Some(report) = batch.finished(saved) {
+                    if !stopped && !app.reviewing() { app.speak(id, &report); }
                 }
             });
         }
@@ -2319,9 +2499,98 @@ impl Runtime {
     }
 }
 
+struct ProposalBatch {
+    total: usize,
+    remaining: AtomicUsize,
+    saved: AtomicUsize,
+}
+
+impl ProposalBatch {
+    fn new(total: usize) -> Self {
+        Self { total, remaining: AtomicUsize::new(total), saved: AtomicUsize::new(0) }
+    }
+
+    fn finished(&self, saved: bool) -> Option<String> {
+        if saved { self.saved.fetch_add(1, Ordering::Relaxed); }
+        if self.remaining.fetch_sub(1, Ordering::AcqRel) != 1 { return None; }
+        Some(match self.saved.load(Ordering::Acquire) {
+            0 => "No coding review was saved.".into(),
+            1 if self.total == 1 => "One review saved. Say show proposals to see it.".into(),
+            n => format!("{n} of {} reviews saved. Say show proposals to see them.", self.total),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn blocked_indicator_and_waiting_tasks_do_not_swallow_followups() {
+        struct Desk {
+            events: mpsc::Sender<Value>,
+            gate: std::sync::Condvar,
+            released: std::sync::Mutex<bool>,
+        }
+        impl Desk {
+            fn hold(&self, event: Value) {
+                let _ = self.events.send(event);
+                let _guard = self.gate.wait_while(self.released.lock().unwrap(), |done| !*done).unwrap();
+            }
+        }
+        impl Host for Desk {
+            fn native(&self, c: Value) -> Result<Value> {
+                if c["cmd"] == "working" && c["on"] == true { self.hold(c); }
+                Ok(Value::Null)
+            }
+            fn emit(&self, e: Value) {
+                if e["kind"] == "begin" { self.hold(e); }
+                else if e["kind"] == "end" { let _ = self.events.send(e); }
+            }
+            fn pcm(&self, _: &[f32]) -> f64 { unreachable!() }
+        }
+        let (events, rx) = mpsc::channel();
+        let desk = Arc::new(Desk { events, gate: Default::default(), released: Default::default() });
+        let app = Runtime::new(desk.clone(), std::env::temp_dir().join(format!("flash-scheduling-{}",std::process::id())));
+        let next = || rx.recv_timeout(Duration::from_secs(3)).expect("scheduler stopped");
+        app.hear("first").unwrap();
+        let revision = next()["revision"].as_u64().unwrap();
+        for n in 0..app.workers {
+            app.hear(&format!("task {n}")).unwrap();
+            assert_eq!(next()["value"]["goal"], format!("task {n}"));
+        }
+        app.hear("follow up").unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        let first = app.live.lock().unwrap()[0].id;
+        app.set_waiting(first, true);
+        assert_eq!(next()["value"]["goal"], "follow up");
+        app.stop(None);
+        app.hear("after cancellation").unwrap();
+        let fresh = next();
+        assert!(fresh["revision"].as_u64().unwrap() > revision);
+        // No worker can leave its begin event until it is cancelled.
+        app.stop(None);
+        *desk.released.lock().unwrap() = true;
+        desk.gate.notify_all();
+        let mut ended = 0;
+        while ended < app.workers + 3 {
+            let e = next();
+            if e["kind"] == "end" {
+                assert_eq!(e["value"], "Stopped");
+                ended += 1;
+            }
+        }
+        assert!(app.live.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn proposal_report_counts_every_worker() {
+        for (first, last) in [(false,true),(true,false)] {
+            let batch = ProposalBatch::new(2);
+            assert!(batch.finished(first).is_none());
+            assert!(batch.finished(last).unwrap().starts_with("1 of 2"));
+        }
+        assert_eq!(ProposalBatch::new(1).finished(false).unwrap(),"No coding review was saved.");
+    }
     #[test]
     fn live_frame_is_bound_to_window_and_protected_views_are_withheld() {
         struct Desk(AtomicUsize);
@@ -2364,7 +2633,7 @@ mod tests {
     fn press_requires_a_unique_exact_target() {
         let button = json!({"x":10,"y":20,"key":"one"});
         let controls = vec![button.clone(), button];
-        assert!(target_at(&controls, &[10.,20.]).unwrap().is_none());
+        assert!(target_at(&controls, &[10.,20.]).is_err());
         assert!(target_at(&controls, &[10.,21.]).unwrap().is_none());
         assert_eq!(target_at(&controls[..1], &[10.,20.]).unwrap().unwrap()["key"], "one");
     }

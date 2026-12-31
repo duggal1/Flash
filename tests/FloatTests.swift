@@ -59,11 +59,21 @@ func flash_open() {fatalError("Unexpected settings event")}
         precondition(model.cards.count==1)
         model.event(["kind":"begin","id":9,"value":["goal":"Already finished"]])
         model.event(["kind":"end","id":9,"value":"Done"])
+        precondition(model.visible.isEmpty)
+        model.showTaskDeck = true
         precondition(model.visible.contains { $0.id == 9 })
         for id in 1...4 {
             model.event(["kind":"begin","id":id,"value":["goal":"Old \(id)"]])
         }
         precondition(!model.cards.contains { $0.id == 9 } && model.running == 5)
+        model.showTaskDeck = false
+        draw()
+        precondition(model.regions.count == 1 && model.visible.isEmpty && model.doing == "Working")
+        model.event(["kind":"review","id":7,"value":["grant":11,"preview":"Confirm?"]])
+        draw()
+        precondition(model.visible.map(\.id) == [7] && button("Yes") != nil)
+        model.event(["kind":"dismiss","id":7,"value":11])
+        model.showTaskDeck = true
         for id in 1...4 {
             model.event(["kind":"delta","id":id,"value":"Answer \(id)"])
             model.event(["kind":"end","id":id,"value":"Done"])

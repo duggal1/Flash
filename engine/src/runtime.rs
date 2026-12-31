@@ -29,6 +29,8 @@ mod hearing;
 mod recognition;
 #[path = "memory.rs"]
 mod memory;
+#[path = "reviews.rs"]
+mod reviews;
 #[path = "room.rs"]
 mod room;
 #[path = "shell.rs"]
@@ -96,6 +98,7 @@ pub struct Runtime {
     root: PathBuf,
     brain: Arc<brain::Brain>,
     serial: AtomicU64,
+    activity: AtomicU64,
 
     inbox: Sender<Inbox>,
     /// What each task said lately, so no other task says it again.
@@ -107,6 +110,8 @@ pub struct Runtime {
     /// The requests being worked on now, oldest first.
     changed: Condvar,
     live: Mutex<Vec<agent::Live>>,
+    unfinished: Mutex<VecDeque<(u64, agent::checklist::Checklist)>>,
+    permission_setup: AtomicUsize,
     /// The front task owns physical input. Waiters keep their arrival order.
     hands: Mutex<VecDeque<u64>>,
     handed: Condvar,
@@ -119,6 +124,9 @@ pub struct Runtime {
     partial_at: Mutex<Option<Instant>>,
     jobs: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     project: Mutex<Option<PathBuf>>,
+    reviews: Mutex<Option<Arc<reviews::Reviews>>>,
+    review_mode: AtomicBool,
+    review_lifecycle: Mutex<()>,
     /// Held while the saved reminders are read and written.
     dates: Mutex<()>,
 
@@ -200,6 +208,7 @@ impl Runtime {
             root,
             brain,
             serial: AtomicU64::new(1),
+            activity: AtomicU64::new(0),
             inbox,
             // CLI requests mostly wait for I/O. Leave room for simultaneous speech
             // even on machines reporting very few available cores.
@@ -209,6 +218,8 @@ impl Runtime {
             stops: AtomicU64::new(0),
             changed: Condvar::new(),
             live: Mutex::default(),
+            unfinished: Mutex::default(),
+            permission_setup: AtomicUsize::new(0),
             hands: Mutex::default(),
             handed: Condvar::new(),
             last_hands: AtomicU64::new(0),
@@ -218,6 +229,9 @@ impl Runtime {
             partial_at: Mutex::default(),
             jobs: Mutex::default(),
             project: Mutex::default(),
+            reviews: Mutex::default(),
+            review_mode: AtomicBool::new(false),
+            review_lifecycle: Mutex::default(),
             dates: Mutex::default(),
             paused: AtomicBool::new(false),
             dictating: AtomicBool::new(false),
@@ -248,6 +262,15 @@ impl Runtime {
         thread::spawn(move || agent::work(weak, rx));
         app
     }
+    // Allocate while the task list is locked. Native delivery can arrive out of order.
+    fn next_activity(&self) -> u64 {
+        self.activity.fetch_add(1, Ordering::AcqRel) + 1
+    }
+    fn working(&self, on: bool, revision: u64) {
+        if self.activity.load(Ordering::Acquire) == revision {
+            let _ = self.host.native(json!({"cmd":"working","on":on,"revision":revision}));
+        }
+    }
     fn id(&self) -> u64 {
         self.serial.fetch_add(1, Ordering::Relaxed)
     }
@@ -274,6 +297,10 @@ impl Runtime {
         let text = text.trim();
         if text.is_empty() {
             return Ok(());
+        }
+        if self.reviewing() {
+            let review = self.reviews.lock().unwrap().clone().ok_or("Review is opening.")?;
+            return self.submit_review(review, text, stops).map(|_|());
         }
         match () {
             // Everything they say is typed, so this is the only way out of dictation by voice.
@@ -341,25 +368,40 @@ impl Runtime {
         drop(self.hands.lock().unwrap());
         self.handed.notify_all();
     }
+    /// Disk setup is included in the full flow. Reserve the handoff before
+    /// opening Settings so simultaneous voice turns cannot both present it.
+    pub fn request_setup(&self, all: bool) -> (bool, bool) {
+        let scope = if all { 2 } else { 1 };
+        let previous = self.permission_setup.fetch_max(scope, Ordering::AcqRel);
+        (previous < scope, previous == 0)
+    }
+
     /// Ends the work, never the microphone.
     /// `None` ends everything, `Some` one task.
     pub fn stop(&self, task: Option<u64>) {
         crate::trace::note_for(task.unwrap_or(0), "control", json!({"name":"stop","everything":task.is_none()}));
         if let Some(id) = task {
             self.cancel_group(id);
+            if let Some(r)=self.reviews.lock().unwrap().as_ref() { r.cancel(Some(id)); }
             self.wake_tasks();
             return;
         }
         self.stops.fetch_add(1, Ordering::AcqRel);
+        self.unfinished.lock().unwrap().clear();
+        if let Some(r)=self.reviews.lock().unwrap().as_ref() { r.cancel(None); }
         self.question.lock().unwrap().take();
-        for job in self.jobs.lock().unwrap().values() {
-            job.store(true, Ordering::Release);
-        }
+        let revision = {
+            let jobs = self.jobs.lock().unwrap();
+            for job in jobs.values() {
+                job.store(true, Ordering::Release);
+            }
+            self.next_activity()
+        };
         self.hush();
-        let _ = self.host.native(json!({"cmd":"halt"}));
+        let _ = self.host.native(json!({"cmd":"halt","revision":revision}));
         self.wake_tasks();
         self.dictate(false);
-        let _ = self.host.native(json!({"cmd":"hide"}));
+        let _ = self.host.native(json!({"cmd":"hide","revision":revision}));
     }
 
     // MARK: Settings
@@ -375,6 +417,7 @@ impl Runtime {
     }
     pub fn configure(self: &Arc<Self>, model: String, personality: String, autostart: bool) -> Result<bool> {
         let changed = self.brain.configure(&model, &personality)?;
+        if let Some(r)=self.reviews.lock().unwrap().clone() { r.configure(&model)?; }
         let first = !self.configured.swap(true, Ordering::AcqRel);
         if first || self.listener.lock().unwrap().is_none() {
             self.listening_wanted.store(autostart, Ordering::Release)
@@ -395,14 +438,19 @@ impl Runtime {
         }
         result
     }
+    fn set_spoken(&self, spoken: bool) {
+        if self.spoken.swap(spoken, Ordering::AcqRel) && !spoken { self.hush(); }
+    }
     pub fn settings(&self, voice: &str, sensitivity: u64, spoken: bool) -> Result<()> {
         let voice = voice_index(voice).ok_or("Unknown voice")?;
-        self.spoken.store(spoken, Ordering::Release);
+        self.set_spoken(spoken);
         self.voice.store(voice, Ordering::Release);
         self.sensitivity.store(sensitivity.min(100), Ordering::Release);
         Ok(())
     }
     pub fn choose(&self) -> Result<String> {
+        let _transition = self.review_lifecycle.lock().unwrap();
+        if self.reviewing() { return Err("Close review before changing project.".into()); }
         let path = self.host.native(json!({"cmd":"choose"}))?;
         let path = PathBuf::from(path.as_str().ok_or("No folder chosen")?);
         if !path.is_dir() {
@@ -416,6 +464,8 @@ impl Runtime {
     }
     /// Reads the saved project folder and shows its name.
     pub fn restore(&self) {
+        let _transition = self.review_lifecycle.lock().unwrap();
+        if self.reviewing() { return; }
         let path = std::fs::read_to_string(self.root.join("trusted-folder"))
             .ok()
             .map(PathBuf::from)
@@ -425,6 +475,7 @@ impl Runtime {
         *self.project.lock().unwrap() = path;
     }
     pub fn forget(&self) {
+        self.close_review();
         *self.project.lock().unwrap() = None;
         let _ = std::fs::remove_file(self.root.join("trusted-folder"));
     }

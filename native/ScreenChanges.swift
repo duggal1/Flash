@@ -16,6 +16,8 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private var latest: VisualFrame?
     private var pending: (CVPixelBuffer, Double, Int)?
     private var scheduled = false
+    private var readers = 0
+    private var encodingSeconds = 0.0
     private var lastComplete = 0.0
     private var idleThrough = 0.0
     private var sequence: UInt64 = 0
@@ -83,6 +85,9 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     func frame(for expected: [Int], waitMS: Int) -> VisualFrame? {
         lock.lock()
         defer { lock.unlock() }
+        guard visual, expected.count == 2, expected == window, display != nil else { return nil }
+        readers += 1
+        defer { readers -= 1 }
         let deadline = Date(timeIntervalSinceNow: Double(waitMS) / 1000)
         let token = generation
         wantedUntil = Self.now + Self.ahead
@@ -99,7 +104,10 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private func scheduleLocked() {
         guard !scheduled, pending != nil, Self.now < wantedUntil else { return }
         scheduled = true
-        let delay = latest == nil || latest?.major != major ? 0 : max(0, lastEncode + Self.frameInterval.seconds - Self.now)
+        // A waiting planner gets priority. Under load leave some time for speech
+        // between background encodes and discard superseded frames in the mailbox.
+        let interval = min(0.033, max(Self.frameInterval.seconds, encodingSeconds * 1.25))
+        let delay = readers > 0 || latest == nil || latest?.major != major ? 0 : max(0, lastEncode + interval - Self.now)
         encoder.asyncAfter(deadline: .now() + delay) { [weak self] in self?.encodeLatest() }
     }
 
@@ -126,7 +134,11 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
         lock.lock()
         defer { lock.unlock() }
         scheduled = false
-        if let encoded, let image, generation == token, time >= boundary, major == revision, visual {
+        if generation == token {
+            encodingSeconds = 0.8 * encodingSeconds + 0.2 * (Self.now - lastEncode)
+        }
+        if let encoded, let image, generation == token, time >= boundary, major == revision,
+           lastComplete - time <= 0.05, visual {
             sequence &+= 1
             latest = VisualFrame(sequence: sequence, captured: time, major: revision, picture: encoded, image: image)
             lock.broadcast()
@@ -171,6 +183,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
         preview = nil
         visual = requested
         generation += 1
+        encodingSeconds = 0
         let token = generation
         display = id
         let old = stream
@@ -225,6 +238,7 @@ final class ScreenChanges: NSObject, SCStreamOutput, SCStreamDelegate {
     private func invalidateLocked() {
         preview = nil
         generation += 1
+        encodingSeconds = 0
         stream = nil
         pending = nil
         latest = nil

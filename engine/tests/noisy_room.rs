@@ -53,7 +53,14 @@ fn a_sentence_ends_with_its_words_in_a_noisy_room() {
     let mut wrong = 0;
     for (id, line) in fs::read_to_string(wav.join("ref.txt")).unwrap().lines().map(|l| l.split_once('|').unwrap()) {
         let bytes = fs::read(wav.join(format!("{id}.wav"))).unwrap();
-        let speech: Vec<f32> = bytes[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.).collect();
+        // macOS can write JUNK and FLLR chunks before the PCM.
+        let mut chunks = &bytes[12..];
+        let pcm = loop {
+            let len = u32::from_le_bytes(chunks[4..8].try_into().unwrap()) as usize;
+            if &chunks[..4] == b"data" { break &chunks[8..8 + len]; }
+            chunks = &chunks[8 + len + len % 2..];
+        };
+        let speech: Vec<f32> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.).collect();
         // The last sound of the sentence, not the silence a recording ends with.
         let last = speech.iter().rposition(|v| v.abs() > 0.02).unwrap();
         play(&vec![0.; 24000]);
@@ -61,16 +68,19 @@ fn a_sentence_ends_with_its_words_in_a_noisy_room() {
         play(&speech[..last]);
         let ended = Instant::now();
         play(&vec![0.; 16000 * 5]);
-        let heard: Vec<(Instant, String)> = rx.try_iter().filter(|(_, e)| e["kind"] == "transcript").map(|(t, e)| (t, e["value"].as_str().unwrap().to_owned())).collect();
+        let events: Vec<_> = rx.try_iter().collect();
+        let bounds=events.iter().filter_map(|(_,e)|e["value"]["boundary"].as_str()).collect::<Vec<_>>().join("/");
+        let heard: Vec<(Instant, String)> = events.into_iter().filter(|(_, e)| e["kind"] == "transcript").map(|(t, e)| (t, e["value"].as_str().unwrap().to_owned())).collect();
         let wait = heard.last().map_or(9999, |h| h.0.saturating_duration_since(ended).as_millis());
         let text = heard.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" / ");
         let plain = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
         wrong += usize::from(plain(&text) != plain(line));
-        println!("{wait:>5} ms  {line}  ->  {text}");
+        println!("{wait:>5} ms  {line}  ->  {text} [{bounds}]");
         waits.push(wait);
     }
     waits.sort();
-    println!("median {} ms, worst {} ms, {wrong} of {} not word for word", waits[waits.len() / 2], waits[waits.len() - 1], waits.len());
+    let median = (waits[(waits.len() - 1) / 2] + waits[waits.len() / 2]) as f64 / 2.;
+    println!("median {median} ms, worst {} ms, {wrong} of {} not word for word", waits[waits.len() - 1], waits.len());
     fs::remove_dir_all(&root).unwrap();
     assert!(waits[waits.len() - 1] < 2000, "a sentence was left waiting");
 }

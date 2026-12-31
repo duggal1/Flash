@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import '@fontsource-variable/instrument-sans/index.css'
 import './style.css'
+import { Reviews, review } from './Reviews'
 import { Words } from './Words'
 import { Select } from './Select'
 import { Carry, Drop, List, Mic, Move, Swap } from './Setup'
@@ -60,11 +61,11 @@ function speaker(value: unknown): Voice {
   return value === 'harper' ? 'harper' : 'zoey'
 }
 type Prefs = typeof defaults & { model: Planner; voice: Voice; theme: Theme; mood: Mood; instructions: string }
-type Access = { mic: boolean; access: boolean; screen: boolean; all?: boolean; drag?: boolean; placed?: boolean }
+type Access = { mic: boolean; access: boolean; screen: boolean; missing?: string[]; disk?: 'denied' | 'detected' | 'unknown'; requestPermissions?: boolean; drag?: boolean; placed?: boolean }
 type Brain = { ready?: boolean; error?: string }
 // Setup, in order. Moving into Applications appears only for a copy macOS runs from a download.
-type Stage = 'hello' | 'move' | 'mic' | 'access' | 'screen' | 'all' | 'try'
-const stageNames: Stage[] = ['hello', 'move', 'mic', 'access', 'screen', 'all', 'try']
+type Stage = 'hello' | 'move' | 'mic' | 'access' | 'screen' | 'all' | 'disk' | 'try'
+const stageNames: Stage[] = ['hello', 'move', 'mic', 'access', 'screen', 'all', 'disk', 'try']
 const stageOf = (v: unknown): Stage | null => (stageNames.includes(v as Stage) ? (v as Stage) : null)
 type Model = { ready?: boolean; downloading?: boolean; done?: number; total?: number; error?: string }
 // Settings are split so nothing scrolls or clips at the fixed window size.
@@ -121,9 +122,11 @@ function App() {
   const [prefs, setPrefs] = useState(() => ({ ...load(), ...(preview.has('theme') && { theme: theme(preview.get('theme')) }) }))
   useEffect(() => paint(prefs.theme), [prefs.theme])
   const [access, setAccess] = useState<Access>({
-    mic: preview.has('allowed'), access: preview.has('allowed'), screen: preview.has('allowed'), all: preview.has('allowed'),
+    mic: preview.has('allowed'), access: preview.has('allowed'), screen: preview.has('allowed'), missing: preview.has('allowed') ? [] : undefined, disk: preview.has('allowed') ? 'detected' : 'unknown',
     drag: !preview.has('plus'), placed: !preview.has('downloaded'),
   })
+  const otherAccess = access.missing?.length === 0
+  const diskDetected = access.disk === 'detected'
   const stages = stageNames.filter((s) => s !== 'move' || access.placed === false)
   const [stage, setStage] = useState<Stage | null>(() =>
     native ? (read('flash.ready') ? null : stageOf(read('flash.step')) ?? 'hello') : preview.has('step') ? stages[Number(preview.get('step'))] ?? 'hello' : null)
@@ -143,6 +146,8 @@ function App() {
   useEffect(() => localStorage.setItem('flash.tab', JSON.stringify(tab)), [tab])
   const [history, setHistory] = useState<string[] | null>(null)
   const [heard, setHeard] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [project, setProject] = useState('')
   const [error, setError] = useState('')
   const first = useRef(true)
@@ -180,8 +185,15 @@ function App() {
               set({ sensitivity: value.sensitivity })
             }
           }
+          else if (kind === 'review_mode') setReviewing(value === true)
           else if (kind === 'project') setProject(String(value))
           else if (kind === 'error' && !id) setError(String(value))
+        }),
+        await listen<string>('permission_setup', ({ payload }) => {
+          setTab('permissions')
+          setReviewing(false)
+          if (payload === 'disk') guide('disk')
+          else setStage(null)
         }),
         await listen<boolean>('visibility', (e) => setVisible(e.payload)),
       )
@@ -190,6 +202,17 @@ function App() {
       await invoke('settings', sent({ ...prefs, model }))
       const allowed = await invoke<Access>('boot')
       setAccess(allowed)
+      if (allowed.requestPermissions) {
+        setTab('permissions')
+        setReviewing(false)
+        if (allowed.disk !== 'detected') guide('disk')
+        else setStage(null)
+        await getCurrentWindow().show()
+        setVisible(true)
+        await action('everything')
+        return
+      }
+      if (await review('snapshot')) setReviewing(true)
       // Without these two Flash can hear but not see or touch anything, so ask right away.
       if (setup || !allowed.access || !allowed.screen) {
         await getCurrentWindow().show()
@@ -220,7 +243,7 @@ function App() {
     if (native && stage) localStorage.setItem('flash.step', JSON.stringify(stage))
   }, [stage])
   const allowed = (s: Stage | null) =>
-    s === 'mic' ? access.mic : s === 'access' ? access.access : s === 'screen' ? access.screen : s === 'all' ? !!access.all : s === 'move' && !!access.placed
+    s === 'mic' ? access.mic : s === 'access' ? access.access : s === 'screen' ? access.screen : s === 'all' ? otherAccess : s === 'disk' ? diskDetected : s === 'move' && !!access.placed
   const next = () => {
     if (guided) return setGuided(false), setStage(null)
     setStage(stages[stages.indexOf(stage!) + 1] ?? 'try')
@@ -230,7 +253,7 @@ function App() {
     if (!allowed(stage)) return
     const id = setTimeout(next, 900)
     return () => clearTimeout(id)
-  }, [stage, access.mic, access.access, access.screen, access.all, access.placed])
+  }, [stage, access.mic, access.access, access.screen, otherAccess, diskDetected, access.placed])
   const guide = (s: Stage) => (setError(''), setGuided(true), setStage(s))
 
   if (stage) {
@@ -264,9 +287,13 @@ function App() {
         ? ['Flash can see', 'It looks only while it works on something you asked.', '', undefined, undefined, <List title="Screen & System Audio Recording" on drag={drag} />]
         : ['Let Flash see the screen', 'Turn on Flash in the list. If macOS reopens Flash, setup picks up here.', 'Open Settings', () => go(() => action('screen')), next,
           <><List title="Screen & System Audio Recording" on={false} drag={drag} />{carry(false)}</>],
-      all: access.all
-        ? ['The whole Mac is yours', 'Apps, files, calendars, contacts, photos and sound.', '', undefined, undefined, <Drop done />]
-        : ['Give Flash the whole Mac', 'Apps, files, calendars, contacts, photos and sound, asked once. Say no to anything you like.', 'Allow All', () => go(() => action('everything')), next, <Drop />],
+      all: otherAccess
+        ? ['App permissions ready', 'Full Disk Access is checked separately.', '', undefined, undefined, <Drop done />]
+        : ['Allow other permissions', access.missing?.join(', ') || 'Input, automation, calendars, reminders, contacts and photos.', 'Request permissions', () => go(() => action('everything')), next, <Drop />],
+      disk: diskDetected
+        ? ['Protected folders readable', 'Check Flash’s switch in Full Disk Access to confirm.', 'Open Settings', () => go(() => action('disk')), next, <List title="Full Disk Access" on drag={drag} />]
+        : ['Full Disk Access', drag ? 'Drag Flash into the list, then approve in macOS. Reopen Flash if prompted.' : 'Press +, choose Flash and approve in macOS. Reopen Flash if prompted.', 'Open Settings', () => go(() => action('disk')), next,
+          <><List title="Full Disk Access" on={false} drag={drag} />{carry(false)}</>],
       try: heard
         ? ['You’re set', 'Just talk. Answers open under the pill.', 'Done', finish, undefined, <Drop done />]
         : mic
@@ -330,6 +357,7 @@ function App() {
     const box = e.currentTarget.getBoundingClientRect()
     set({ sensitivity: Math.round(Math.min(1, Math.max(0, (e.clientX - box.left - 10) / (box.width - 20))) * 100) })
   }
+  if (reviewing) return <Reviews close={() => setReviewing(false)} />
   if (history !== null) {
     return (
       <main className="glass">
@@ -352,7 +380,7 @@ function App() {
     total: sum('total'),
     text: `Downloading ${moving.length > 1 ? 'voice and hearing' : moving[0] === speech ? 'voice' : 'hearing'} · ${Math.floor((sum('done') / sum('total')) * 100)}%`,
   }
-  const missing = [access.mic, access.access, access.screen, !!access.all].filter((on) => !on).length
+  const missing = [access.mic, access.access, access.screen, otherAccess, diskDetected].filter((on) => !on).length
   const general = (
     <>
       <div className="row">
@@ -398,10 +426,14 @@ function App() {
         </div>
       </div>
       <div className="row">
-        <span>Code folder</span>
+        <span className="label">Code folder{project && <small className="folder-name">{project.split('/').pop()}</small>}</span>
         <div className="pick">
-          {project && <small className="folder-name">{project.split('/').pop()}</small>}
-          <button className="btn" onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
+          {project && <button className="btn bare" disabled={opening} title={project} onClick={() => {
+            setOpening(true)
+            setError('')
+            void review('open').then(() => setReviewing(true)).catch(fail).finally(() => setOpening(false))
+          }}>{opening ? 'Opening…' : 'Review'}</button>}
+          <button className="btn" disabled={opening} title={project} onClick={() => go(() => invoke<string>('choose'), setProject)}>{project ? 'Change' : 'Choose'}</button>
         </div>
       </div>
     </>
@@ -473,8 +505,12 @@ function App() {
       {permission('Microphone', 'Hears you, on this Mac.', access.mic, 'mic')}
       {permission('App control', 'Clicks and types for you.', access.access, 'access')}
       {permission('Screen', 'Sees what it works on.', access.screen, 'screen')}
-      {permission('Everything else', 'Calendars, contacts, files.', !!access.all, 'all')}
-      <p className="note">When a task needs a permission it waits, then carries on by itself the moment you allow it.</p>
+      <div className="row">
+        <span className="label">Full Disk Access<small className="hint">{diskDetected ? 'Protected folders readable' : access.disk === 'denied' ? 'Protected folders blocked' : 'Check in System Settings'}</small></span>
+        <button className="btn" onClick={() => { guide('disk'); go(() => action('disk')) }}>Open Settings</button>
+      </div>
+      {permission('Other permissions', access.missing?.join(', ') || 'Input, automation, calendars, reminders, contacts and photos.', otherAccess, 'all')}
+      <p className="note">macOS requires your approval. Automation permissions are specific to each app.</p>
     </>
   )
   return (

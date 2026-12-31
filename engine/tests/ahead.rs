@@ -165,3 +165,86 @@ fn steps_run_ahead_of_the_screen_and_only_a_seen_result_is_done() {
     assert!(first.contains("Bookmark") && !first.contains("gather 4"), "A short, populated page needs no loading hint");
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+#[ignore = "requires local Phonon, isolated planner, no desktop"]
+fn narration_never_holds_the_hands() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Condvar;
+    struct SlowSpeaker {
+        desk: Desk,
+        attempts: AtomicUsize,
+        release: (Mutex<bool>, Condvar),
+    }
+    impl Host for SlowSpeaker {
+        fn emit(&self, v: Value) { self.desk.emit(v); }
+        fn native(&self, cmd: Value) -> Result<Value> { self.desk.native(cmd) }
+        fn pcm(&self, data: &[f32]) -> f64 {
+            assert!(!data.is_empty());
+            match self.attempts.fetch_add(1,Ordering::SeqCst) {
+                0 => -1., // Device is reopening. This buffer was not accepted.
+                1 => {
+                    self.desk.emit(json!({"kind":"waiting_for_device"}));
+                    let (lock, signal) = &self.release;
+                    let (released, timeout) = signal.wait_timeout_while(lock.lock().unwrap(),
+                        Duration::from_secs(12), |v| !*v).unwrap();
+                    assert!(*released && !timeout.timed_out());
+                    0.
+                }
+                _ => 0.
+            }
+        }
+    }
+    let home = std::env::temp_dir().join(format!("flash-narrate-{}",std::process::id()));
+    let bin = home.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let planner = CLAUDE.replace("open https://x.com/home\\ngather",
+        "progress Checking the feed.\\nprogress Another update.\\nopen https://x.com/home\\ngather");
+    fs::write(bin.join("claude"),planner).unwrap();
+    fs::set_permissions(bin.join("claude"),fs::Permissions::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink(std::path::PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap()).join("speak"),home.join("speak")).unwrap();
+    std::env::set_var("HOME",&home);
+    let (tx,rx) = mpsc::channel();
+    let host = Arc::new(SlowSpeaker {desk: Desk(Mutex::default(), Mutex::new(tx)),
+        attempts: AtomicUsize::new(0), release: Default::default()});
+    let app = Runtime::new(host.clone(),home.clone());
+    app.configure("haiku".into(),"Brief.".into(),false).unwrap();
+    app.settings("zoey",70,true).unwrap();
+    app.start_voice("speak".into());
+    let next = || rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    while next()["value"]["ready"] != true {}
+    app.warm();
+    while next()["kind"] != "brain" {}
+    app.hear("Open Twitter, find the best art post and save it").unwrap();
+    let mut waiting = false;
+    let mut updates = 0;
+    loop {
+        let e = next();
+        match e["kind"].as_str().unwrap() {
+            "waiting_for_device" => waiting = true,
+            "status" if e["value"] == "Checking the feed." || e["value"] == "Another update." => updates += 1,
+            "audio" | "error" => panic!("{e}"),
+            "end" => {
+                assert_eq!(e["value"], "Done");
+                assert!(waiting, "Speech never started during work");
+                assert_eq!(updates,1);
+                assert_eq!(host.desk.0.lock().unwrap().saved,[5]);
+                break;
+            }
+            _ => {}
+        }
+    }
+    *host.release.0.lock().unwrap() = true;
+    host.release.1.notify_all();
+    let mut delivery = Vec::new();
+    // Keep the sink alive through the final worker acknowledgement.
+    let mut completed = 0;
+    while completed < 2 {
+        let e = next();
+        assert_ne!(e["kind"],"audio");
+        if e["value"]["synthesis_ms"].is_u64() { completed += 1; }
+        if e["value"]["first_pcm_ms"].is_u64() {delivery.push(e["value"]["progress"].as_bool().unwrap());}
+    }
+    assert_eq!(delivery,[true,false]);
+    fs::remove_dir_all(home).unwrap();
+}

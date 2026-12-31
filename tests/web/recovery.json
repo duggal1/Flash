@@ -1,0 +1,13 @@
+[
+  {
+    "name": "bookmark during long scroll",
+    "start": "https://x.com/home?fixture=continuous",
+    "say": ["Keep scrolling down this feed slowly for one minute.", "Bookmark the post in the middle of the screen and keep scrolling."],
+    "during_scroll": true,
+    "observe_seconds": 80,
+    "scroll_seconds": 55,
+    "gap": 21500,
+    "want": ["save "],
+    "never": ["like ", "reply ", "delete ", "post: "]
+  }
+]

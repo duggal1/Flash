@@ -1,6 +1,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Callbacks.h"
 #include "InputQueue.hpp"
+#include "SpeechOnset.hpp"
+#include <time.h>
 #include <atomic>
 #include <memory>
 
@@ -13,8 +15,29 @@ static std::shared_ptr<InputQueue> current;
 static std::atomic<InputQueue *> live{nullptr};
 static std::atomic<void *> liveSignal{nullptr};
 
+// Only an atomic load and a monotonic clock read on the render thread.
+static std::atomic<uint64_t> holdUntil{0}, speakingUntil{0};
+static uint64_t nowNS() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+// A running AudioUnit can stop delivering buffers without a device event.
+// Clock successful callbacks, including buffers full of digital silence.
+static std::atomic<uint64_t> inputHeartbeat{0};
+bool flash_input_stalled(void) {
+    const auto last = inputHeartbeat.load(std::memory_order_acquire);
+    const auto now = nowNS();
+    return last && now > last && now - last >= 2000000000ULL;
+}
+void flash_playback(double seconds) {
+    speakingUntil.store(seconds > 0 ? nowNS() + uint64_t(seconds*1e9) : 0);
+    if (seconds <= 0) holdUntil.store(0);
+}
+bool flash_holding(void) {
+    const auto until = holdUntil.load(std::memory_order_relaxed);
+    return until && nowNS() < until;
+}
+
 void flash_input_close(void) {
     if (!current) return;
+    inputHeartbeat.store(0, std::memory_order_release);
     live.store(nullptr, std::memory_order_release);
     liveSignal.store(nullptr, std::memory_order_release);
     current->close();
@@ -22,6 +45,7 @@ void flash_input_close(void) {
     dispatch_sync(delivery, ^{});
     signalSource = nil;
     current.reset();
+    holdUntil.store(0);
 }
 
 // Opens the ring and its delivery queue. Returns false when it could not start.
@@ -32,11 +56,27 @@ bool flash_input_open(int32_t rate) {
             DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     auto queue = current = std::make_shared<InputQueue>();
     auto signal = signalSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD,0,0,delivery);
+    auto onset = std::make_shared<SpeechOnset>();
     dispatch_source_set_event_handler(signal, ^{
-        queue->drain([rate](const float *pcm, uint32_t n){ flash_sample(pcm,n,rate); });
+        queue->drain([rate, onset](const float *pcm, uint32_t n){
+            if (!n) { *onset = {}; holdUntil.store(0); }
+            for (uint32_t i = 0; i < n; ++i) {
+                if (onset->feed(pcm[i], rate)) {
+                    const auto now = nowNS();
+                    if (now < speakingUntil.load()) holdUntil.store(now + 160000000);
+                } else if (onset->takeSustained()) {
+                    // 100 ms of voiced input. Leave room for the stop transcript
+                    // without extending a cleared hold or stopping any work.
+                    auto until = holdUntil.load();
+                    if (until > nowNS()) holdUntil.compare_exchange_strong(until, until + 740000000);
+                }
+            }
+            flash_sample(pcm, n, rate);
+        });
     });
     dispatch_activate(signal);
     liveSignal.store((__bridge void *)signal, std::memory_order_release);
+    inputHeartbeat.store(nowNS(), std::memory_order_release);
     live.store(queue.get(), std::memory_order_release);
     return true;
 }
@@ -46,6 +86,7 @@ void flash_input_push(const float *pcm, uint32_t count, uint32_t stride) {
     auto queue = live.load(std::memory_order_acquire);
     auto signal = liveSignal.load(std::memory_order_acquire);
     if (!queue || !signal || !pcm || !count) return;
+    if (stride) inputHeartbeat.store(nowNS(), std::memory_order_release);
     queue->push(pcm, count, stride);
     dispatch_source_merge_data((__bridge dispatch_source_t)signal, 1);
 }
