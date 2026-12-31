@@ -20,6 +20,12 @@ I built Flash for people who need to use a Mac without reaching for a mouse or k
 - **“Guide me”** lets Flash point and explain.
 - **“Stop”** ends the work. **“Mute microphone”** closes the audio input.
 
+## Personalize Flash
+
+In **General → Theme**, choose Sky, Flash pink, Orange, Citrine, Jade, Blue, Iris or Graphite. The theme follows the cursor and floating controls. In **Voice**, select Juniper, Everly, Bryony, Zoey or Harper and press Preview. Speech runs locally after the voice files download.
+
+Version 0.3 switches the previous pink and Zoey defaults to Sky and Juniper once. You can switch back at any time.
+
 ## How it works
 
 ![Local speech recognition feeds a Rust task engine. Free-form requests go to Claude Code or Codex. Native macOS controls act and check the result. Phonon speaks replies locally.](docs/art/architecture.svg)

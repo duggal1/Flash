@@ -1,5 +1,5 @@
 *, ::before, ::after { box-sizing: border-box; }
-:where(button) { all: unset; box-sizing: border-box; cursor: default; }
+:where(button) { all: unset; box-sizing: border-box; cursor: pointer; }
 
 :root {
   --ink: #111113;
@@ -9,9 +9,9 @@
   --pane: rgb(255 255 255 / .3);
   --well: rgb(17 17 19 / .1);
   --knob: rgb(255 255 255 / .78);
-  --hi: #ff9cc4;
-  --live: #fa428d;
-  --lo: #c71f68;
+  --hi: #94e2ff;
+  --live: #00a6f4;
+  --lo: #0077bf;
   --shade: color-mix(in srgb, var(--lo) 30%, #120a10);
   --bad: #a3122a;
   --out: cubic-bezier(.22, 1, .36, 1);
@@ -127,10 +127,10 @@ p, h1 { margin: 0; font-weight: 400; }
 /* Setup: one stage where each scene condenses out of the last, then the words, then the step. */
 .setup { align-items: center; text-align: center; padding: 58px 30px 22px; }
 .stage { position: relative; width: 300px; height: 236px; margin: auto 0 26px; flex: none; }
-.scene { position: absolute; inset: 0; display: grid; place-items: center; animation: arrive 760ms var(--out) both; }
-.scene.leave { animation: melt 440ms var(--out) both; pointer-events: none; }
-@keyframes arrive { from { opacity: 0; transform: translateY(14px) scale(.94); filter: blur(14px); } }
-@keyframes melt { to { opacity: 0; transform: translateY(-10px) scale(1.04); filter: blur(16px); } }
+.scene { position: absolute; inset: 0; display: grid; place-items: center; animation: arrive 240ms var(--out) both; }
+.scene.leave { animation: melt 150ms var(--out) both; pointer-events: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px) scale(.94); } }
+@keyframes melt { to { opacity: 0; transform: translateY(-10px) scale(1.04); } }
 
 .drop {
   position: relative; width: 168px; height: 168px; flex: none; display: grid; place-items: center; overflow: hidden;
@@ -237,7 +237,7 @@ p, h1 { margin: 0; font-weight: 400; }
   background: var(--knob);
   box-shadow: inset 0 -4px 7px color-mix(in srgb, var(--shade) 14%, transparent), inset 1px 3px 4px rgb(255 255 255 / .95), 0 10px 24px -10px color-mix(in srgb, var(--shade) 40%, transparent);
   transition: transform 420ms var(--spring), box-shadow 300ms var(--out);
-  animation: arrive 760ms var(--out) 180ms both;
+  animation: arrive 240ms var(--out) 180ms both;
 }
 .carry:hover { transform: translateY(-2px); }
 .carry img { width: 30px; height: 30px; flex: none; transition: opacity 260ms var(--out), transform 420ms var(--spring); }
@@ -370,7 +370,7 @@ p, h1 { margin: 0; font-weight: 400; }
   font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden;
   background: linear-gradient(rgb(255 255 255 / .34), rgb(255 255 255 / .12)), var(--well);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), inset 0 -1px 2px color-mix(in srgb, var(--shade) 14%, transparent), 0 1px 3px color-mix(in srgb, var(--shade) 10%, transparent);
-  transition: transform 380ms var(--spring), box-shadow 260ms var(--out), background 260ms;
+  transition: transform 120ms var(--out), box-shadow 260ms var(--out), background 260ms;
 }
 .select-face span { overflow: hidden; text-overflow: ellipsis; }
 .select-face:hover { transform: translateY(-1px); background: linear-gradient(rgb(255 255 255 / .48), rgb(255 255 255 / .18)), var(--well); }
@@ -387,21 +387,21 @@ p, h1 { margin: 0; font-weight: 400; }
   position: absolute; z-index: 20; top: 38px; right: 0; min-width: 100%; margin: 0; padding: 5px; list-style: none; outline: none;
   border-radius: 16px; overflow: hidden;
   background: linear-gradient(180deg, rgb(255 255 255 / .82), rgb(255 255 255 / .66));
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
   box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgb(255 255 255 / .6), 0 18px 40px -12px color-mix(in srgb, var(--shade) 45%, transparent), 0 2px 8px color-mix(in srgb, var(--shade) 14%, transparent);
   transform-origin: top right;
-  animation: pour-open 460ms var(--spring) both;
+  animation: pour-open 130ms var(--out) both;
 }
 @keyframes pour-open {
-  0% { opacity: 0; transform: translateY(-10px) scale(.6, .35); border-radius: 40px; filter: blur(6px); }
+  0% { opacity: 0; transform: translateY(-10px) scale(.6, .35); border-radius: 40px; }
   55% { opacity: 1; filter: blur(0); }
   100% { opacity: 1; transform: none; border-radius: 16px; }
 }
 .select-list li {
   position: relative; z-index: 1; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 30px 0 10px; border-radius: 11px;
   font-size: 15px; white-space: nowrap; color: var(--ink);
-  animation: drip 420ms var(--spring) both; animation-delay: calc(var(--i) * 26ms + 60ms);
+  cursor: pointer;
 }
 @keyframes drip { from { opacity: 0; transform: translateY(-6px); } }
 .select-list li.on { color: color-mix(in srgb, var(--lo) 80%, var(--ink)); }
@@ -411,7 +411,7 @@ p, h1 { margin: 0; font-weight: 400; }
   position: absolute; z-index: 0; top: 0; left: 5px; right: 5px; border-radius: 11px; pointer-events: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 60%, #fff), color-mix(in srgb, var(--live) 30%, #fff));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .9), inset 0 -2px 5px color-mix(in srgb, var(--live) 30%, transparent);
-  transition: transform 420ms var(--spring), height 420ms var(--spring);
+  transition: transform 90ms var(--out), height 90ms var(--out);
 }
 @media (prefers-color-scheme: dark) {
   .select-face { background: linear-gradient(rgb(255 255 255 / .12), rgb(255 255 255 / .04)), var(--well); box-shadow: inset 0 1px 0 rgb(255 255 255 / .18); }

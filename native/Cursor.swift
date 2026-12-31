@@ -96,7 +96,7 @@ final class Beacon {
     private var last: CGPoint?
     private var jelly = Jelly()
     private var trail = [(at: CGPoint, time: Double)]()
-    var tint = NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1) { didSet { paint() } }
+    var tint = NSColor(srgbRed: 0, green: 166/255, blue: 244/255, alpha: 1) { didSet { if tint != oldValue { paint() } } }
     var travel: Double = 1
 
     init() {

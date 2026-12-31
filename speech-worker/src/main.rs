@@ -80,6 +80,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .device(DeviceKind::Cpu)
         .add_voice("Zoey", dir.join("NbpkqMVS3CJeq2j8.safetensors"))
         .add_voice("Harper", dir.join("4SZHfMpw-p46Ywgs.safetensors"))
+        .add_voice("Juniper", dir.join("NIWIOv5vTi5eRMj8.safetensors"))
+        .add_voice("Everly", dir.join("vjFyp2BcCyTlUmYb.safetensors"))
+        .add_voice("Bryony", dir.join("gfP44RlHwr2kEwk7.safetensors"))
         .build()?;
     if model.sample_rate() != 24000 {
         return Err("Unexpected Phonon sample rate".into());
@@ -87,6 +90,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let voices = [
         model.session_default(&SpeechOptions::default().voice("Zoey"))?,
         model.session_default(&SpeechOptions::default().voice("Harper"))?,
+        model.session_default(&SpeechOptions::default().voice("Juniper"))?,
+        model.session_default(&SpeechOptions::default().voice("Everly"))?,
+        model.session_default(&SpeechOptions::default().voice("Bryony"))?,
     ];
     let mut input = io::stdin().lock();
     let mut out = io::BufWriter::new(io::stdout().lock());

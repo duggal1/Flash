@@ -80,7 +80,7 @@ later WHEN TEXT      10m, 17:30, every 10m, or off
 remember FACT        about them, also by yourself. forget WORDS, recall WORDS search it
 agents WHICH         the Claude Code and Codex sessions here. Alone lists them, with a number or folder word shows that conversation
 code N TEXT          request N project reviews (1 to 8). This starts work, never reports completion of the review. For a direct edit use run in the chosen project, inspect the file, edit, and check the diff.
-flash SETTING        voice zoey/harper, speed 60-200, replies on/off, sensitivity 0-100 (higher lowers the mic threshold, lower rejects more noise), microphone off, pause, resume, dictation, dictation off, settings, listen on launch on/off, recording on/off (the log for fixing Flash), theme flash/ember/citrine/jade/lagoon/iris/graphite (pink, orange, yellow, green, blue, purple, gray), personality friendly/flirty/calm/witty/direct
+flash SETTING        voice juniper/everly/bryony/zoey/harper, speed 60-200, replies on/off, sensitivity 0-100 (higher lowers the mic threshold, lower rejects more noise), microphone off, pause, resume, dictation, dictation off, settings, listen on launch on/off, recording on/off (the log for fixing Flash), theme sky/flash/ember/citrine/jade/lagoon/iris/graphite (sky blue, pink, orange, yellow, green, blue, purple, gray), personality friendly/flirty/calm/witty/direct
 
 Speed
 Emit only necessary computer actions. Skip narration. Verify the result before claiming completion.

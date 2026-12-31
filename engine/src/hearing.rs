@@ -121,7 +121,7 @@ impl Runtime {
                 epoch: self.epoch.load(Ordering::Acquire),
                 words: format!(
                     "Hi, I'm {}. Tell me what you need, and I'll get it done.",
-                    if voice == 0 { "Zoey" } else { "Harper" }
+                    ["Zoey", "Harper", "Juniper", "Everly", "Bryony"][voice]
                 ),
                 preview: Some(voice),
             })

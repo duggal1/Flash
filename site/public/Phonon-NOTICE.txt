@@ -1,4 +1,4 @@
-Phonon 31M English and the Zoey and Harper voices, by Gradium.
+Phonon 31M English and the Juniper, Everly, Bryony, Zoey and Harper voices, by Gradium.
 Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 https://huggingface.co/gradium/phonon-31m-en
 https://huggingface.co/gradium/phonon-voices

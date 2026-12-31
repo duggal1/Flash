@@ -214,7 +214,7 @@ final class FloatModel {
     var below = true { didSet { changed?() } }
     var setup = [String: String]()
     var over = false
-    var accent = NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1)
+    var accent = NSColor(srgbRed: 0, green: 166/255, blue: 244/255, alpha: 1)
     var hovered: Int?
     var regions = [String: CGRect]()
     private var said: (text: String, at: Double)?
@@ -398,7 +398,7 @@ final class Capsule: NSObject {
     private var grab: (mouse: NSPoint, frame: NSPoint)?
     private static let size = NSSize(width: 384 + FloatView.pad * 2, height: 860)
     var motion = true { didSet { model.motion = motion } }
-    var tint = NSColor.systemPink { didSet { model.accent = tint } }
+    var tint = NSColor(srgbRed: 0, green: 166/255, blue: 244/255, alpha: 1) { didSet { model.accent = tint } }
     /// While Flash moves the mouse, its own glass lets every click through.
     var acting = false { didSet { if acting { panel.ignoresMouseEvents = true } else { aim() } } }
 

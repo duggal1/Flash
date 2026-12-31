@@ -27,11 +27,11 @@ test('Every cursor path have closed geometry and generated Swift output', () => 
 })
 test('Only Nemotron 3.5 ASR Streaming 0.6B and Phonon are pinned by version and digest', () => {
   const files = JSON.parse(readFileSync('engine/models.json', 'utf8'))
-  assert.equal(files.filter(f => f.role === 'speak').length, 5)
+  assert.equal(files.filter(f => f.role === 'speak').length, 8)
   const listen = files.filter(f => f.role === 'listen')
   assert.equal(listen.length, 1)
   assert.match(listen[0].url, /^https:\/\/huggingface\.co\/nvidia\/nemotron-3\.5-asr-streaming-0\.6b\/resolve\/[0-9a-f]{40}\/nemotron-3\.5-asr-streaming-0\.6b\.q8_0\.gguf$/)
-  assert.equal(new Set(files.map(f => f.url)).size, 6)
+  assert.equal(new Set(files.map(f => f.url)).size, files.length)
   for (const f of files) {
     assert.match(f.url, /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\/(?:voices\/)?[\w.-]+$/)
     assert.match(f.sha256, /^[0-9a-f]{64}$/)

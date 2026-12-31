@@ -2320,7 +2320,7 @@ impl Runtime {
         let words: Vec<&str> = lower.split_whitespace().collect();
         match words[..] {
             ["voice", name] => {
-                let voice = voice_index(name).ok_or("the voices are zoey and harper")?;
+                let voice = voice_index(name).ok_or("choose Juniper, Everly, Bryony, Zoey or Harper")?;
                 self.voice.store(voice, Ordering::Release);
                 self.emit(0, "voice_setting", json!({"voice":name}));
             }
@@ -2340,7 +2340,7 @@ impl Runtime {
                 self.host.native(json!({"cmd":"speed","value":value}))?;
                 self.emit(0, "voice_setting", json!({"speed":value}));
             }
-            ["theme", name @ ("flash" | "ember" | "citrine" | "jade" | "lagoon" | "iris" | "graphite")] => self.emit(0, "voice_setting", json!({"theme": name})),
+            ["theme", name @ ("sky" | "flash" | "ember" | "citrine" | "jade" | "lagoon" | "iris" | "graphite")] => self.emit(0, "voice_setting", json!({"theme": name})),
             ["personality", name @ ("friendly" | "flirty" | "calm" | "witty" | "direct")] => self.emit(0, "voice_setting", json!({"mood": name})),
             ["listen", "on", "launch", value @ ("on" | "off")] => self.emit(0, "voice_setting", json!({"autostart":value == "on"})),
             ["recording", value @ ("on" | "off")] => {
@@ -2358,7 +2358,7 @@ impl Runtime {
             ["proposals"] => {
                 self.proposals()?;
             }
-            ["theme", ..] => return Err("the themes are flash, which is pink, ember orange, citrine yellow, jade green, lagoon blue, iris purple and graphite gray".into()),
+            ["theme", ..] => return Err("the themes are sky, flash, which is pink, ember orange, citrine yellow, jade green, lagoon blue, iris purple and graphite gray".into()),
             _ => return Err("no such setting. See flash SETTING in your rules".into()),
         }
         Ok(String::new())

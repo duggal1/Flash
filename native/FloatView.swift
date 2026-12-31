@@ -7,7 +7,7 @@ private final class Hit: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func draw(_ dirtyRect: NSRect) {}
     @objc func invokeControl() { invoke() }
-    static let pointer = CursorShape.pointer("point", tint: NSColor(srgbRed: 250/255, green: 66/255, blue: 141/255, alpha: 1))
+    static var pointer = CursorShape.pointer("point", tint: NSColor(srgbRed: 0, green: 166/255, blue: 244/255, alpha: 1))
     override func resetCursorRects() { addCursorRect(bounds, cursor: Hit.pointer) }
 }
 private func measure(_ text: String, _ font: NSFont) -> CGFloat {
@@ -60,6 +60,8 @@ final class FloatView: NSView {
     private var arrow: NSCursor {
         if arrowTint != model.accent || arrowCursor == nil {
             arrowCursor = CursorShape.pointer("arrow", tint: model.accent)
+            Hit.pointer = CursorShape.pointer("point", tint: model.accent)
+            for case let hit as Hit in subviews { window?.invalidateCursorRects(for: hit) }
             arrowTint = model.accent
             window?.invalidateCursorRects(for: self)
         }

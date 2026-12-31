@@ -64,11 +64,11 @@ impl Ear {
     }
 }
 /// Names the resident worker loads, in wire order. The first is the default.
-pub const VOICES: [&str; 2] = ["zoey", "harper"];
+pub const VOICES: [&str; 5] = ["zoey", "harper", "juniper", "everly", "bryony"];
 pub fn voice_index(name: &str) -> Option<usize> {
     VOICES.iter().position(|v| *v == name)
 }
-/// One Phonon process holds the shared weights and both voices.
+/// One Phonon process holds the shared weights and all voices.
 pub struct Voice {
     worker: Option<metal::Worker>,
     dir: PathBuf,

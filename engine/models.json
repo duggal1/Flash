@@ -34,5 +34,23 @@
     "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/4SZHfMpw-p46Ywgs.safetensors",
     "size": 256136,
     "sha256": "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/NIWIOv5vTi5eRMj8.safetensors",
+    "size": 256136,
+    "sha256": "444378eb06b7c492b86e8fc7d13e4db1a3c0cf3e68891a960bf6f0a41a13ef35"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/vjFyp2BcCyTlUmYb.safetensors",
+    "size": 256136,
+    "sha256": "958ea94da14f46dd48c7f64adac11ed2ad2aa45f7ccd165dfebab5272664402e"
+  },
+  {
+    "role": "speak",
+    "url": "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36/voices/gfP44RlHwr2kEwk7.safetensors",
+    "size": 256136,
+    "sha256": "bcc207a73b7885e45b49ab633d3377a10158292e3a7cef9cd6764ad107f1cb9b"
   }
 ]

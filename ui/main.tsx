@@ -34,17 +34,18 @@ function mood(value: unknown): Mood {
 }
 // Each theme is one liquid: a bright edge, the colour itself, and its deep end.
 const themes = {
+  sky: { name: 'Sky', hi: '#94e2ff', live: '#00a6f4', lo: '#0077bf' },
   flash: { name: 'Flash pink', hi: '#ff9cc4', live: '#fa428d', lo: '#c71f68' },
-  ember: { name: 'Ember', hi: '#ffb48c', live: '#ff6b2c', lo: '#cc4310' },
+  ember: { name: 'Orange', hi: '#ffb48c', live: '#ff6b2c', lo: '#cc4310' },
   citrine: { name: 'Citrine', hi: '#ffdc7a', live: '#f5ac12', lo: '#b87700' },
   jade: { name: 'Jade', hi: '#86e8c2', live: '#14b884', lo: '#087a57' },
-  lagoon: { name: 'Lagoon', hi: '#9cc4ff', live: '#3482ff', lo: '#1750c4' },
+  lagoon: { name: 'Blue', hi: '#9cc4ff', live: '#3482ff', lo: '#1750c4' },
   iris: { name: 'Iris', hi: '#c9b6ff', live: '#8b5cf6', lo: '#5a2fcf' },
   graphite: { name: 'Graphite', hi: '#c3c7cf', live: '#6b7280', lo: '#3b4049' },
 }
 type Theme = keyof typeof themes
 function theme(value: unknown): Theme {
-  return typeof value === 'string' && value in themes ? (value as Theme) : 'flash'
+  return typeof value === 'string' && Object.hasOwn(themes, value) ? (value as Theme) : 'sky'
 }
 function paint(t: Theme) {
   const style = document.documentElement.style
@@ -55,10 +56,10 @@ type Planner = 'haiku' | 'gpt-6.1-terra'
 function planner(value: unknown): Planner {
   return value === 'haiku' ? 'haiku' : 'gpt-6.1-terra'
 }
-const voices = { zoey: 'Zoey', harper: 'Harper' }
+const voices = { juniper: 'Juniper', everly: 'Everly', bryony: 'Bryony', zoey: 'Zoey', harper: 'Harper' }
 type Voice = keyof typeof voices
 function speaker(value: unknown): Voice {
-  return value === 'harper' ? 'harper' : 'zoey'
+  return typeof value === 'string' && Object.hasOwn(voices, value) ? value as Voice : 'juniper'
 }
 type Prefs = typeof defaults & { model: Planner; voice: Voice; theme: Theme; mood: Mood; instructions: string }
 type Access = { mic: boolean; access: boolean; screen: boolean; missing?: string[]; disk?: 'denied' | 'detected' | 'unknown'; requestPermissions?: boolean; drag?: boolean; placed?: boolean }
@@ -92,13 +93,13 @@ const read = (key: string) => {
 }
 function load(): Prefs {
   const saved: unknown = read('flash.voice')
-  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'gpt-6.1-terra', voice: 'zoey', theme: 'flash', mood: 'friendly', instructions: '' }
+  if (!saved || typeof saved !== 'object') return { ...defaults, model: 'gpt-6.1-terra', voice: 'juniper', theme: 'sky', mood: 'friendly', instructions: '' }
   return {
     mood: mood('mood' in saved ? saved.mood : undefined),
     instructions: 'instructions' in saved && typeof saved.instructions === 'string' ? saved.instructions.slice(0, 1500) : '',
-    theme: theme('theme' in saved ? saved.theme : undefined),
+    theme: 'paletteVersion' in saved || ('theme' in saved && saved.theme !== 'flash') ? theme('theme' in saved ? saved.theme : undefined) : 'sky',
     model: planner('model' in saved ? saved.model : undefined),
-    voice: speaker('voice' in saved ? saved.voice : undefined),
+    voice: 'voice' in saved && ('paletteVersion' in saved || saved.voice !== 'zoey') ? speaker(saved.voice) : 'juniper',
     spoken: 'spoken' in saved && typeof saved.spoken === 'boolean' ? saved.spoken : defaults.spoken,
     autostart: 'autostart' in saved && typeof saved.autostart === 'boolean' ? saved.autostart : defaults.autostart,
     macSound: 'macSound' in saved && typeof saved.macSound === 'boolean' ? saved.macSound : defaults.macSound,
@@ -225,18 +226,28 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (native) localStorage.setItem('flash.voice', JSON.stringify({ ...prefs, paletteVersion: 1 }))
     if (first.current) return void (first.current = false)
-    localStorage.setItem('flash.voice', JSON.stringify(prefs))
     const id = setTimeout(() => go(() => invoke('settings', sent(prefs))), 130)
     return () => clearTimeout(id)
   }, [prefs])
 
   useEffect(() => {
     if (!native || !visible) return
-    const refresh = () => action<Access>('permissions').then(setAccess).catch(fail)
+    let pending = false
+    let active = true
+    const refresh = async () => {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        const next = await action<Access>('permissions')
+        if (active) setAccess(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
+      } catch (e) { if (active) fail(e) }
+      finally { pending = false }
+    }
     refresh()
     const id = setInterval(refresh, setup ? 700 : 2200)
-    return () => clearInterval(id)
+    return () => { active = false; clearInterval(id) }
   }, [visible, setup])
 
   useEffect(() => {

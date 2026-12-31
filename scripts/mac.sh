@@ -26,7 +26,7 @@ fetch ../nemo.tgz 97f776f7dfb2c17c591105b1fab5125908ce7ac235d8d34fe0193e47595df3
  done
  ln -sf libnemo_speech_asr_c.2.dylib lib/libnemo_speech_asr_c.dylib
 )
-# One worker streams both Phonon voices. Weights download at runtime.
+# One worker streams all Phonon voices. Weights download at runtime.
 CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path speech-worker/Cargo.toml
 cp speech-worker/target/release/flash-voice "$FLASH_SDK/FlashVoice.new"
 mv "$FLASH_SDK/FlashVoice.new" "$FLASH_SDK/FlashVoice"
@@ -53,7 +53,7 @@ for f in "$FLASH_SDK"/lib/libggml*.dylib "$FLASH_SDK"/lib/libllama*.dylib "$FLAS
  if [[ ! -L "$f" ]]; then cp "$f" "$bundle/Frameworks/"; fi
 done
 cp src-tauri/Info.plist "$bundle/Info.plist"
-for kv in CFBundleExecutable:Flash CFBundleDisplayName:Flash CFBundleName:Flash CFBundleIdentifier:studio.flash.desktop CFBundlePackageType:APPL CFBundleShortVersionString:0.1.2 CFBundleVersion:3 LSMinimumSystemVersion:14.0 CFBundleIconFile:icon.icns; do
+for kv in CFBundleExecutable:Flash CFBundleDisplayName:Flash CFBundleName:Flash CFBundleIdentifier:studio.flash.desktop CFBundlePackageType:APPL CFBundleShortVersionString:0.3.0 CFBundleVersion:4 LSMinimumSystemVersion:14.0 CFBundleIconFile:icon.icns; do
  /usr/libexec/PlistBuddy -c "Add :${kv%%:*} string ${kv#*:}" "$bundle/Info.plist"
 done
 # macOS ties approvals to the signature. One fixed identity keeps them across rebuilds.
