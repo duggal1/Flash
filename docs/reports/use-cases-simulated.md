@@ -2,7 +2,7 @@
 
 Real engine, real Claude Haiku 5.5, pretend screen, shell and apps. One run, four lanes, nothing retried. This shows that requests are
 understood, planned and carried out in the right steps. It does not show that real apps, accounts, hearing or the voice work, so
-`docs/use-cases.csv` stays Unverified.
+`docs/history/use-cases.csv` stays Unverified.
 
 This is the version where Claude decides everything and only "stop" and "stop talking" are matched as words.
 

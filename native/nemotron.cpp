@@ -96,9 +96,9 @@ int main(int argc, char **argv) {
   }
   nemo_speech_asr_model_config model{sizeof(model), path.c_str(), nullptr};
   nemo_speech_asr_backend_config backend{sizeof(backend), 0};
-  // Request 160 ms chunks. The shipped model reports a 320 ms step with default right context.
+  // Six frames of right context give the decoder more speech before it commits a word.
   const char *right = getenv("FLASH_NEMO_RIGHT");
-  nemo_speech_asr_streaming_config streaming{sizeof(streaming), 0.16f, 0, 0, right ? atoi(right) : -1};
+  nemo_speech_asr_streaming_config streaming{sizeof(streaming), 0.16f, 0, 0, right ? atoi(right) : 6};
   nemo_speech_asr_recognizer_config config{};
   config.size = sizeof(config);
   config.model = &model;

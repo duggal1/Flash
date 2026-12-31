@@ -3,9 +3,9 @@ use super::*;
 const NAME: &str = "Nemotron 3.5 ASR Streaming 0.6B";
 
 pub(super) struct Recognition {
-    ear: Ear,
+    ear: Option<Ear>,
     folder: PathBuf,
-    failed: bool,
+    pub(super) failed: bool,
 }
 
 impl Recognition {
@@ -39,30 +39,46 @@ impl Recognition {
         ear.push(&[0.; 5120], 16000, true)?;
         *app.room.decoder.lock().unwrap() = Some(ear.system_audio());
         Ok(Self {
-            ear,
+            ear: Some(ear),
             folder,
             failed: false,
         })
     }
 
-    fn recover(&mut self, app: &Runtime, error: String) -> Result<()> {
-        // Never dispatch a suffix after losing audio. Restart only the recognizer.
-        app.room.decoder.lock().unwrap().take();
-        app.emit(0, "partial", "");
-        app.emit(0, "missed", format!("Speech recognition restarted: {error}"));
-        *self = Self::open(app, self.folder.clone())?;
-        self.failed = true;
-        Ok(())
+    fn reopen(&mut self, app: &Runtime) {
+        match Self::open(app, self.folder.clone()) {
+            Ok(ready) => {
+                self.ear = ready.ear;
+                app.emit(0, "recognizer", NAME);
+            }
+            Err(error) => app.emit(0, "missed", format!("Recognition unavailable. Retrying on next speech. {error}")),
+        }
     }
 
-    pub(super) fn boundary(&mut self, pending: bool) {
-        self.ear.confirmation(pending);
-        self.failed = false;
+    fn recover(&mut self, app: &Runtime, error: String) {
+        self.failed = true;
+        app.room.decoder.lock().unwrap().take();
+        self.ear.take();
+        app.emit(0, "partial", "");
+        app.emit(0, "missed", format!("Restarting recognition. Please repeat. {error}"));
+        self.reopen(app);
+    }
+
+    pub(super) fn boundary(&mut self, app: &Runtime, pending: bool) {
+        if self.ear.is_none() {
+            self.reopen(app);
+        }
+        if let Some(ear) = &mut self.ear {
+            ear.confirmation(pending);
+            self.failed = false;
+        }
     }
 
     pub(super) fn reset(&mut self, app: &Runtime) -> Result<()> {
-        if let Err(e) = self.ear.reset() {
-            self.recover(app, e)?;
+        if let Some(ear) = &mut self.ear {
+            if let Err(e) = ear.reset() {
+                self.recover(app, e);
+            }
         }
         Ok(())
     }
@@ -77,10 +93,11 @@ impl Recognition {
         if self.failed {
             return Ok(None);
         }
-        match self.ear.push(x, rate, end) {
+        let Some(ear) = &mut self.ear else { return Ok(None) };
+        match ear.push(x, rate, end) {
             Ok(text) => Ok(text),
             Err(e) => {
-                self.recover(app, e)?;
+                self.recover(app, e);
                 Ok(None)
             }
         }
@@ -147,14 +164,41 @@ mod tests {
     #[test]
     #[ignore = "requires local pinned models and stop PCM"]
     fn worker_death_discards_interrupted_speech_and_reopens_at_boundary() {
+        recovery(false);
+    }
+
+    #[test]
+    #[ignore = "real Nemotron, suspended process, failed reload, new speech"]
+    fn frozen_worker_after_twenty_seconds_recovers_even_after_failed_reload() {
+        recovery(true);
+    }
+
+    fn recovery(freeze: bool) {
         let root = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
         let dir = root.join("listen");
         let app = Runtime::new(Arc::new(Sealed), root);
         let mut ears = Recognition::open(&app, dir).unwrap();
         ears.push(&app, &[0.; 5120], 16000, false).unwrap();
-        ears.ear.terminate_worker();
+        let model = ears.folder.clone();
+        if freeze {
+            for _ in 0..200 {
+                ears.push(&app, &[0.; 1600], 16000, false).unwrap();
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            ears.ear.as_mut().unwrap().freeze_worker();
+            ears.folder = model.join("missing-during-reload");
+        } else {
+            ears.ear.as_mut().unwrap().terminate_worker();
+        }
+        let began = Instant::now();
         assert_eq!(ears.push(&app, &[0.; 5120], 16000, false).unwrap(), None);
         assert!(ears.failed);
+        if freeze {
+            eprintln!("Frozen worker detected and reload failed after {:?}", began.elapsed());
+            assert!(began.elapsed() < Duration::from_secs(10));
+            assert!(ears.ear.is_none());
+            ears.folder = model;
+        }
         let bytes = std::fs::read(std::env::var_os("FLASH_STOP_PCM").unwrap()).unwrap();
         let samples: Vec<_> = std::iter::repeat_n(0., 5120)
             .chain(
@@ -166,7 +210,7 @@ mod tests {
             .collect();
         for (round, expected) in [None, Some("stop")].into_iter().enumerate() {
             if round == 1 {
-                ears.boundary(true);
+                ears.boundary(&app, true);
             }
             for chunk in samples.chunks(320) {
                 let text = ears.push(&app, chunk, 16000, false).unwrap();
@@ -176,6 +220,9 @@ mod tests {
             }
             let text = ears.push(&app, &[], 16000, true).unwrap();
             assert_eq!(text.map(|s| s.to_lowercase()).as_deref(), expected);
+            if freeze && round == 1 {
+                eprintln!("Next stop recognized after {:?} including failure", began.elapsed());
+            }
         }
     }
 }

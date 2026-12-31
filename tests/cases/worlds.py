@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What is on the pretend screen for each domain of docs/use-cases.csv. Prints JSON for engine/examples/cases.rs."""
+"""What is on the pretend screen for each domain of docs/history/use-cases.csv. Prints JSON for engine/examples/cases.rs."""
 import json
 from copy import deepcopy
 from datetime import date

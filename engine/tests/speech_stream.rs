@@ -13,8 +13,23 @@ use std::{
 
 const REPLY: &str = "I opened Chrome, found the flights to Tokyo, and sorted them by price. The cheapest one leaves Friday at nine in the morning and costs four hundred and twelve dollars. Want me to book it, or keep looking?";
 
+struct CpuLoad {
+    stop: Arc<AtomicBool>,
+    workers: Vec<thread::JoinHandle<()>>,
+}
+
+// Failed assertions must not leave all cores busy for subsequent measurements.
+impl Drop for CpuLoad {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
+    }
+}
+
 /// Every core busy, the way it is while Flash looks, thinks and acts at once.
-fn load(cores: usize) -> (Arc<AtomicBool>, Vec<thread::JoinHandle<()>>) {
+fn load(cores: usize) -> CpuLoad {
     let stop = Arc::new(AtomicBool::new(false));
     let workers = (0..cores)
         .map(|_| {
@@ -27,7 +42,7 @@ fn load(cores: usize) -> (Arc<AtomicBool>, Vec<thread::JoinHandle<()>>) {
             })
         })
         .collect();
-    (stop, workers)
+    CpuLoad { stop, workers }
 }
 
 #[test]
@@ -38,7 +53,7 @@ fn synthesis_outruns_playback_even_under_load() {
     let mut voice = Voice::open(&folder).unwrap();
     voice.run("Ready.", 0, &mut |_| true).unwrap();
     for cores in [0, 4, 8] {
-        let (stop, workers) = load(cores);
+        let _load = load(cores);
         for _ in 0..2 {
             let started = Instant::now();
             let (mut first, mut samples, mut worst) = (None, 0usize, 0f64);
@@ -64,8 +79,6 @@ fn synthesis_outruns_playback_even_under_load() {
                 worst * 1000.
             );
         }
-        stop.store(true, Ordering::Relaxed);
-        workers.into_iter().for_each(|w| w.join().unwrap());
     }
 }
 
@@ -160,7 +173,7 @@ fn every_sentence_is_spoken_in_full_without_gaps_under_load() {
             break;
         }
     }
-    let (stop, workers) = load(8);
+    let _load = load(8);
     let started = Instant::now();
     for s in SAYS {
         app.speak(1, s);
@@ -194,8 +207,6 @@ fn every_sentence_is_spoken_in_full_without_gaps_under_load() {
     println!("stop to silence {:?}", silenced - asked);
     assert!(silenced - asked < std::time::Duration::from_millis(5));
     assert_eq!(host.samples(), 0, "Nothing is queued after a stop");
-    stop.store(true, Ordering::Relaxed);
-    workers.into_iter().for_each(|w| w.join().unwrap());
 }
 
 #[test]
@@ -241,4 +252,53 @@ fn bench_voice_output() {
     }
     timings.sort();
     println!("first non-silent buffer us {timings:?}");
+}
+
+#[test]
+#[ignore = "requires both pinned Phonon voices and a silent sample sink"]
+fn completion_uses_only_its_own_voice_and_never_plays_during_warmup() {
+    use flash_engine::runtime::Runtime;
+    use std::time::Duration;
+
+    let root = PathBuf::from(std::env::var_os("FLASH_MODELS").unwrap());
+    let expected = sample_counts(&root, &["Done."])[0];
+    let (tx, rx) = std::sync::mpsc::channel();
+    let host = Arc::new(Speaker {
+        events: tx,
+        chunks: Default::default(),
+        silenced: Default::default(),
+    });
+    let app = Runtime::new(host.clone(), root);
+    let next = || rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    app.settings("zoey", 70, true).unwrap();
+    app.start_voice("speak".into());
+    loop {
+        let event = next();
+        assert_ne!(event["kind"], "audio", "{event}");
+        if event["kind"] == "speak" && event["value"]["ready"] == true { break; }
+    }
+    assert_eq!(host.samples(), 0);
+    for (voice, text, cached) in [
+        ("zoey", "Done.", true),
+        ("harper", "Done.", false),
+        ("zoey", "Done with the first page.", false),
+        ("zoey", "Done.", true),
+    ] {
+        app.hush();
+        app.settings(voice, 70, true).unwrap();
+        app.speak(1, text);
+        let mut first = 0;
+        loop {
+            let event = next();
+            assert_ne!(event["kind"], "audio", "{event}");
+            if event["value"]["first_pcm_ms"].is_number() { first += 1; }
+            if event["value"]["synthesis_ms"].is_number() {
+                assert_eq!(event["value"]["cached"] == true, cached);
+                break;
+            }
+        }
+        assert_eq!(first, 1);
+        assert!(host.chunks.lock().unwrap().iter().any(|chunk| chunk.2));
+        if cached { assert_eq!(host.samples(), expected); }
+    }
 }

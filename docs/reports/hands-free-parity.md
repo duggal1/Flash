@@ -2,7 +2,7 @@
 
 **Acceptance question** — Can a person start from login, complete real work, correct a mistake, stop immediately and recover from failure without reaching for input devices or asking someone else?
 
-Current answer is **partly, after setup**. The [catalog](../use-cases.csv) lists 500 unverified Mac outcomes. The [two demo reviews](../history/skydive-review.md) establish tasks to reproduce. They supply no matched speed or accuracy distribution. [Component timings](reaction.md) and [earlier desktop observations](accessibility-plan.md) measure different things.
+Current answer is **partly, after setup**. The [catalog](../history/use-cases.csv) lists 500 unverified Mac outcomes. The [two demo reviews](../history/skydive-review.md) establish tasks to reproduce. They supply no matched speed or accuracy distribution. [Component timings](reaction.md) and [earlier desktop observations](accessibility-plan.md) measure different things.
 
 ## Order of work
 

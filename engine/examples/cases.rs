@@ -1,4 +1,4 @@
-//! Every line of docs/use-cases.csv through the real engine and the real planner, on a pretend Mac.
+//! Every line of docs/history/use-cases.csv through the real engine and the real planner, on a pretend Mac.
 //! Nothing here touches the real screen, apps, files or network, except the planner itself.
 //! `FLASH_SHELL=tests/cases/shell cases WORLDS.json CASES.tsv OUT.jsonl`
 use flash_engine::{runtime::{Host, Runtime}, Result};

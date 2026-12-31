@@ -15,6 +15,7 @@ func windowNumber(_ window: AXUIElement) -> CGWindowID {
 }
 @_silgen_name("_AXUIElementCreateWithRemoteToken") private func axRemote(_ token: CFData) -> Unmanaged<AXUIElement>?
 func axWindow(_ pid: pid_t, _ number: CGWindowID) -> AXUIElement? {
+    guard pid > 0, pid != getpid() else { return nil }
     let root = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(root, 0.6)
     if let here = (attr(root, "AXWindows") as? [AXUIElement])?.first(where: { windowNumber($0) == number }) { return here }
@@ -45,12 +46,19 @@ private func elsewhere(_ pid: pid_t) -> [AXUIElement] {
 }
 /// Every real window of an app, on any Space.
 func windows(_ pid: pid_t) -> [AXUIElement] {
+    guard pid > 0, pid != getpid() else { return [] }
     let root = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(root, 0.6)
     let here = (attr(root, "AXWindows") as? [AXUIElement] ?? []).filter { windowNumber($0) != 0 }
     return here.isEmpty ? elsewhere(pid) : here
 }
+// Self AX calls enter AppKit synchronously on the caller, including WebKit's main-only API.
+func isFlashElement(_ e: AXUIElement) -> Bool {
+    var pid: pid_t = 0
+    return AXUIElementGetPid(e, &pid) == .success && pid == getpid()
+}
 func attr(_ e:AXUIElement,_ key:String)->CFTypeRef?{
+    guard !isFlashElement(e) else { return nil }
     var value:CFTypeRef?
     guard AXUIElementCopyAttributeValue(e,key as CFString,&value) == .success else{return nil}
     return value
@@ -86,6 +94,27 @@ private func waitFor<T>(_ seconds: Double, _ start: (@escaping (T?) -> Void) -> 
     guard done.wait(timeout: .now() + seconds) == .success else { return nil }
     lock.lock(); defer { lock.unlock() }
     return result
+}
+
+/// Individual AX messages have timeouts, but a remote window can stall
+/// across many messages. Only observations may outlive their caller.
+final class WindowReads {
+    private let slots: DispatchSemaphore
+    init(limit: Int = 8) { slots = DispatchSemaphore(value: limit) }
+
+    func read(timeout: Double = 2, _ inspect: @escaping () -> Object) -> Object {
+        guard slots.wait(timeout: .now()) == .success else {
+            return error("Too many pending window reads. Try again.")
+        }
+        let result: Object? = waitFor(timeout) { done in
+            DispatchQueue.global(qos: .userInitiated).async { [slots] in
+                let scene = inspect()
+                slots.signal()
+                done(scene)
+            }
+        }
+        return result ?? error("The task window did not respond. Read it again.")
+    }
 }
 
 /// The app the person is working in. Never Flash itself.
@@ -172,8 +201,14 @@ final class Eyes {
 
     /// A task can inspect its own window without changing focus or the
     /// foreground display transform. Only the locked target store is shared.
+    private let windowReads = WindowReads()
+
     func readWindow(_ pid: pid_t, _ number: CGWindowID) -> Object {
-        guard pid > 0, number > 0, AXIsProcessTrusted(),
+        windowReads.read { [self] in inspectWindow(pid, number) }
+    }
+
+    private func inspectWindow(_ pid: pid_t, _ number: CGWindowID) -> Object {
+        guard pid > 0, pid != getpid(), number > 0, AXIsProcessTrusted(),
               let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
               let window = axWindow(pid, number), attr(window, "AXMinimized") as? Bool == false,
               let frame = bounds(window) else { return error("Task window unavailable.") }
@@ -208,6 +243,7 @@ final class Eyes {
     /// The screen as text, faster than any picture: the front window's controls, each with its
     /// name and the middle of it in picture pixels. Reading only, nothing is touched.
     func read(_ app: NSRunningApplication? = workingApp(), exact: Bool = false, budget: Double? = nil, feed: Bool = false, bound: AXUIElement? = nil, prepare: Bool = true, observe: ((CGDirectDisplayID, [Int]) -> Void)? = nil) -> Any {
+        if let app, app.processIdentifier <= 0 || app.processIdentifier == getpid() { return error("Flash cannot inspect its settings as a work window.") }
         let (name, window) = bound.map { (String(text($0, "AXTitle").prefix(120)), bounds($0)) } ?? title(app)
         var seen: Object = ["app": app?.localizedName ?? "Finder", "title": name, "time": clock.string(from: Date()), "items": [String]()]
         if let p = CGEvent(source: nil)?.location { seen["pointer"] = pixel(p) }
@@ -252,7 +288,7 @@ final class Eyes {
             visited += 1
             // One cross-process read per node for metadata. Never request a field value before checking protection.
             var result: CFArray?
-            guard AXUIElementCopyMultipleAttributeValues(e, attributes, [], &result) == .success,
+            guard !isFlashElement(e), AXUIElementCopyMultipleAttributeValues(e, attributes, [], &result) == .success,
                   let row = result as? [AnyObject], row.count == CFArrayGetCount(attributes),
                   let role = row[0] as? String else { complete = false; continue }
             if row[1] as? String == "AXSecureTextField" || row[2] as? Bool == true {
@@ -318,7 +354,7 @@ final class Eyes {
                                  "left": frame.midX, "top": frame.midY])
             }
             if exact { continue }
-            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(kind == "field" ? 190 : 90))\" \(Int(x)) \(Int(y))"
+            let item = "\(kind) \"\(words.replacingOccurrences(of: "\n", with: " ").prefix(kind == "field" ? 190 : kind == "text" ? 360 : 90))\" \(Int(x)) \(Int(y))"
             if listed.insert(item).inserted { items.append(item) }
         }
         targets.remember(snapshot)
@@ -510,7 +546,7 @@ final class Hands {
     /// Asks the page itself for a control by name, also far outside the view, and has it scroll there.
     /// Scrolling to look for it screen by screen took up to forty seconds.
     func seek(_ name: String, pid: Int, number: Int) -> Object {
-        guard !name.isEmpty, AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { return ["found": false] }
+        guard pid != Int(getpid()), !name.isEmpty, AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { return ["found": false] }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.3)
         guard let window = [element(root, "AXFocusedWindow"), element(root, "AXMainWindow")].compactMap({ $0 }).first(where: { Int(windowNumber($0)) == number }) else { return ["found": false] }
@@ -788,7 +824,7 @@ final class Hands {
         }
         return error("Nothing was chosen.")
     }
-    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false, mine: String = "", add: Bool = false,
+    func act(_ verb: String, _ at: [Double], _ words: String, fresh: Bool = false, mine: String = "", add: Bool = false, expected: [Int]? = nil,
              valid: () -> Bool = { true }) -> Any {
         // A stop that arrived just before this step still ends it.
         lock.lock(); halted = ProcessInfo.processInfo.systemUptime - haltedAt < 0.2; lock.unlock()
@@ -810,8 +846,12 @@ final class Hands {
         defer { if mouse { aside(false) } }
         switch verb {
         case "click", "double", "right":
+            guard let p = points.first, at.count == 2, at[0] >= 0, at[1] >= 0,
+                  at[0] < eyes.size.width, at[1] < eyes.size.height else { return error("Click outside the current display.") }
             yield()
-            guard click(points[0], verb == "right" ? .right : .left, verb == "double" ? 2 : 1, valid) else {
+            guard click(p, verb == "right" ? .right : .left, verb == "double" ? 2 : 1, {
+                valid() && self.uncovered(p, expected: expected)
+            }) else {
                 return error("Click cancelled. Read the screen again.")
             }
         case "move":
@@ -889,6 +929,20 @@ final class Hands {
         left = p
         emit(e)
     }
+    // The front window may still be focused underneath a floating panel or another app.
+    private func uncovered(_ point: CGPoint, expected: [Int]?) -> Bool {
+        guard let expected, expected.count == 2, expected[0] > 0, expected[1] > 0 else { return false }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.05)
+        var node: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &node) == .success,
+              let hit = node, !isFlashElement(hit) else { return false }
+        let owner = element(hit, "AXWindow") ?? hit
+        var pid: pid_t = 0
+        return AXUIElementGetPid(owner, &pid) == .success && Int(pid) == expected[0]
+            && Int(windowNumber(owner)) == expected[1]
+    }
+
     private func click(_ p: CGPoint, _ button: CGMouseButton, _ count: Int, _ valid: () -> Bool) -> Bool {
         // The overlay follows the event. Cursor animation never gates input.
         if stopped { return false }
@@ -897,7 +951,7 @@ final class Hands {
         post(.mouseMoved, p, button)
         guard !stopped, available(), valid() else { return false }
         for n in 1...count {
-            if stopped { return false }
+            if stopped || (n > 1 && (!available() || !valid())) { return false }
             post(down, p, button, n)
             rest(0.004)
             post(up, p, button, n)
@@ -1165,7 +1219,7 @@ final class Hands {
     /// macOS can ignore a background app that asks to bring another one forward. Accessibility is not ignored.
     private func raise(_ app: NSRunningApplication) {
         if app.isHidden { app.unhide() }
-        app.activate(options: [.activateAllWindows])
+        app.activate(options: [])
         guard AXIsProcessTrusted() else { return }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.4)
@@ -1252,7 +1306,18 @@ final class Hands {
         } else if link != nil {
             return error("only web links, mail and System Settings links can be opened")
         } else {
+            // A launched local app (e.g. a document viewer) may not live in Applications.
+            if let active = space.runningApplications.first(where: {
+                $0.activationPolicy == .regular && $0.processIdentifier != getpid() && !$0.isTerminated &&
+                $0.localizedName?.caseInsensitiveCompare(target) == .orderedSame && !windows($0.processIdentifier).isEmpty
+            }) {
+                raise(active)
+                return settled(active, target, page: nil, link: nil, since: began)
+            }
             guard let app = Hands.match(target, installed(), { $0.name }) else { return error("no app called \(target) is installed. Use the website that does the same, open its address now") }
+            if let id = Bundle.main.bundleIdentifier, Bundle(url: app.url)?.bundleIdentifier == id {
+                return error("That is Flash itself. Use the exact name of the other app or its existing window.")
+            }
             let result: (NSRunningApplication?, String?)? = waitFor(12) { done in
                 space.openApplication(at: app.url, configuration: options) { done(($0, $1?.localizedDescription)) }
             }
@@ -1264,6 +1329,7 @@ final class Hands {
     /// Done once the person can see it. A page that is open counts, also when its app is slow to come
     /// forward: called a failure it was opened again and again, and left a pile of windows.
     private func settled(_ app: NSRunningApplication, _ target: String, page: String?, link: URL?, since began: Double, tab: String? = nil, note: String? = nil) -> Any {
+        guard app.processIdentifier != getpid() else { return error("Cannot use Flash as a task window.") }
         var stopped: Bool { halted(since: began) }
         let started = ProcessInfo.processInfo.systemUptime
         var raised = -1.0

@@ -9,6 +9,17 @@ function composer(p,label,place,button,sent){const b=$(`<div contenteditable rol
 function menu(items,pick,title=''){document.querySelector('[role=menu]')?.remove();const d=$(`<div role=menu aria-label="${title}" style="position:fixed;right:80px;top:80px;width:260px;background:#fff;border:1px solid #999;padding:8px;z-index:12"></div>`),shut=()=>{d.remove();removeEventListener('mousedown',out,true);removeEventListener('keydown',esc,true)},out=e=>d.contains(e.target)||shut(),esc=e=>e.key=='Escape'&&shut();for(const w of items)on($(`<div role=button style="padding:8px">${w}</div>`,d),()=>{shut();pick(w)});setTimeout(()=>{addEventListener('mousedown',out,true);addEventListener('keydown',esc,true)});return d}
 function sure(title,yes,done){const d=$(`<div class=modal role=dialog><h2>${title}</h2><p>This can’t be undone.</p></div>`);on($(`<button>${yes}</button>`,d),()=>{d.remove();done()});on($('<button>Cancel</button>',d),()=>d.remove())}
 const POSTS=[['Maya Chen','mayac','Coffee machine broke again, send help',41],['Jonas K','jonask','Saw the demo today, it looks great. How is the launch going?',120],['Sponsored','hostly','Cheap hosting, 80% off today only',3],['Lena Ortiz','lenao','I spent 14 months drawing every bird in my city. Here is the finished poster.',48200],['Tom Reed','tomreed','hot take: tabs are better than spaces',900],['Ravi Patel','ravip','We just landed a probe on an asteroid and the first picture is unreal',152000],['Ines','ines_dev','my cat walked over the keyboard and fixed the bug',7300],['News Desk','newsdesk','Markets closed slightly lower on Friday',210],['Kofi','kofi','Reading list for systems programmers, a thread',5400],['Yuki','yukiart','Watercolour of the harbour at dawn, took me three tries',31000],['Sam','samwrites','Nobody asked but pineapple belongs on pizza',77],['Elias','elias','Built a tiny synth out of an old radio',2300]]
+if(new URLSearchParams(location.search).get('fixture')==='continuous'){
+ window.scrollStats={first:null,last:null,count:0}
+ addEventListener('scroll',()=>{
+  const now=performance.now(),stats=window.scrollStats
+  stats.first??=now
+  stats.last=now
+  stats.count++
+ })
+ const originals=POSTS.slice()
+ for(let i=1;i<=50;i++)for(const [name,h,t,l] of originals)POSTS.push([name+' '+i,h+'_'+i,t,l+i])
+}
 if(/^(x|twitter)\.com$/.test(host)){const n=$('<nav><a href="/home">Home</a><a href="/notifications">Notifications</a><a href="/messages">Chat</a><a href="/flashuser">Profile</a><a href="/i/bookmarks">Bookmarks</a></nav>'),m=$('<main></main>')
  const modal=(who,done)=>{const d=$(`<div class=modal role=dialog><button aria-label=Close>✕</button><p>Replying to @${who}</p></div>`);on(d.firstChild,()=>d.remove());composer(d,'Post text','Post your reply','Reply',t=>{log(`reply ${who}: ${t}`);d.remove();$('<div style="position:fixed;bottom:10px;left:500px">Your post was sent.</div>')})}
  const post=([name,h,t,l])=>{const p=$(`<div class=post><b>${name}</b> <a href="/${h}">@${h}</a><div>${t}</div><div class=pic></div></div>`,m),r=$(`<button aria-label="12 Replies. Reply">💬 12</button>`,p);$(`<button aria-label="${l} Likes. Like">♡ ${l}</button>`,p);let b=$('<span role=checkbox aria-checked=false aria-label=Bookmark tabindex=0 style="padding:8px">🔖</span>',p)

@@ -1,0 +1,501 @@
+Case,Domain,Spoken request,Independent check,Fault variant,Mac result
+1,Startup and access,Open Flash at login,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+2,Startup and access,Launch Flash without opening a window,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+3,Startup and access,Start listening after I grant access,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+4,Startup and access,Restore my last microphone,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+5,Startup and access,Use my headset,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+6,Startup and access,Switch to the built-in mic,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+7,Startup and access,Show microphone permissions,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+8,Startup and access,Open Accessibility settings,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+9,Startup and access,Show Flash in Finder,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+10,Startup and access,Read the setup steps aloud,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+11,Startup and access,Tell me the download progress,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+12,Startup and access,Resume the interrupted download,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+13,Startup and access,Use the already downloaded voice,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+14,Startup and access,Start with slow internet,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+15,Startup and access,Continue without a speaker,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+16,Startup and access,Test the microphone level,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+17,Startup and access,Check Claude availability,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+18,Startup and access,Explain which permissions are missing,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+19,Startup and access,Reopen the permission helper,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+20,Startup and access,Close settings without stopping listening,"Compare OS grants, app visibility and capture state",Revoke one permission before launch,Unverified
+21,Speech controls,Pause listening,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+22,Speech controls,Resume listening,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+23,Speech controls,Mute microphone,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+24,Speech controls,Stop speaking,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+25,Speech controls,Read that again,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+26,Speech controls,Speak more slowly,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+27,Speech controls,Speak faster,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+28,Speech controls,Use the other voice,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+29,Speech controls,Turn spoken replies off,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+30,Speech controls,Turn spoken replies on,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+31,Speech controls,Listen only after I say Flash,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+32,Speech controls,Listen without a wake word,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+33,Speech controls,Repeat what you heard,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+34,Speech controls,Cancel that request,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+35,Speech controls,Stop everything,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+36,Speech controls,Interrupt the current response,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+37,Speech controls,Use a softer voice,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+38,Speech controls,Lower the microphone threshold,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+39,Speech controls,Increase noise rejection,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+40,Speech controls,Return to command mode,Observe capture and speech engine transitions,Play the same phrase through the speaker,Unverified
+41,Multitasking,List running tasks,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+42,Multitasking,Stop task three,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+43,Multitasking,Stop the mail task,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+44,Multitasking,Pause all tasks,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+45,Multitasking,Resume all tasks,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+46,Multitasking,Read the last result,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+47,Multitasking,What failed,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+48,Multitasking,Retry the second search,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+49,Multitasking,Keep the first task running,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+50,Multitasking,Replace the last request,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+51,Multitasking,Do those two in parallel,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+52,Multitasking,Finish the report after the search,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+53,Multitasking,Skip the failing step,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+54,Multitasking,Wait for all five reviews,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+55,Multitasking,Compare the results,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+56,Multitasking,Cancel every task except Notes,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+57,Multitasking,Tell me when the first draft is ready,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+58,Multitasking,Start another independent task,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+59,Multitasking,Report unfinished goals,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+60,Multitasking,Stop after this batch,Correlate each child with its own stop flag and receipts,Stall one worker for thirty seconds,Unverified
+61,Dictation,Start dictation,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+62,Dictation,Finish dictation,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+63,Dictation,Type Hello world,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+64,Dictation,Type my email address,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+65,Dictation,Insert a comma,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+66,Dictation,Insert a full stop,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+67,Dictation,Start a new line,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+68,Dictation,Start a new paragraph,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+69,Dictation,Spell capital M A R S,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+70,Dictation,Type the word stop,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+71,Dictation,Insert a question mark,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+72,Dictation,Insert quotation marks,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+73,Dictation,Dictate three bullet points,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+74,Dictation,Type the number twenty four,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+75,Dictation,Write my name in lowercase,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+76,Dictation,Capitalize the last word,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+77,Dictation,Use British spelling,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+78,Dictation,Insert a date in ISO format,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+79,Dictation,Keep the last sentence,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+80,Dictation,Discard my dictation,Compare exact UTF-16 field value and selection,Move focus while the user is speaking,Unverified
+81,Text editing,Select all,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+82,Text editing,Select the previous word,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+83,Text editing,Select the next line,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+84,Text editing,Cut this paragraph,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+85,Text editing,Copy selection,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+86,Text editing,Paste,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+87,Text editing,Undo,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+88,Text editing,Redo,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+89,Text editing,Delete last word,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+90,Text editing,Move to start of line,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+91,Text editing,Move to end of line,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+92,Text editing,Find the phrase target date,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+93,Text editing,Replace Monday with Friday,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+94,Text editing,Fix punctuation only,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+95,Text editing,Shorten this by half,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+96,Text editing,Convert this list to headings,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+97,Text editing,Remove duplicates from my list,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+98,Text editing,Translate the selection into Hindi,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+99,Text editing,Read the selection aloud,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+100,Text editing,Leave the changes as a draft,Diff before and after text with an external fixture,Replace the selection before confirmation,Unverified
+101,App and window control,Open Chrome,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+102,App and window control,Open Safari,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+103,App and window control,Open Finder,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+104,App and window control,Open Calendar,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+105,App and window control,Open Terminal,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+106,App and window control,Open Notes,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+107,App and window control,Open Messages,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+108,App and window control,Open Music,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+109,App and window control,Open Calculator,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+110,App and window control,Open System Settings,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+111,App and window control,Show all windows,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+112,App and window control,Switch to the previous app,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+113,App and window control,Tile the window left,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+114,App and window control,Tile the window right,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+115,App and window control,Maximize this window,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+116,App and window control,Move to the next display,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+117,App and window control,Minimize this window,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+118,App and window control,Restore the minimized window,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+119,App and window control,Close this tab,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+120,App and window control,Exit full screen,"Verify bundle, PID, window identity and display bounds",Create two windows with the same title,Unverified
+121,Browser navigation,Open GitHub,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+122,Browser navigation,Open Gmail,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+123,Browser navigation,Open YouTube,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+124,Browser navigation,Open X,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+125,Browser navigation,Open ChatGPT,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+126,Browser navigation,Open Google Docs,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+127,Browser navigation,Open Google Drive,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+128,Browser navigation,Visit Wikipedia,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+129,Browser navigation,New tab,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+130,Browser navigation,Next tab,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+131,Browser navigation,Previous tab,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+132,Browser navigation,Reopen the last tab,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+133,Browser navigation,Go back,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+134,Browser navigation,Go forward,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+135,Browser navigation,Reload page,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+136,Browser navigation,Focus address bar,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+137,Browser navigation,Bookmark this page,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+138,Browser navigation,Zoom in,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+139,Browser navigation,Zoom out,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+140,Browser navigation,Reset zoom,"Compare actual origin, tab and history",Change the active profile mid-command,Unverified
+141,Finding controls,Show numbered controls,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+142,Finding controls,Press number five,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+143,Finding controls,Point to Search,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+144,Finding controls,Point to Save,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+145,Finding controls,Click the first checkbox,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+146,Finding controls,Check Remember me,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+147,Finding controls,Uncheck email alerts,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+148,Finding controls,Expand advanced options,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+149,Finding controls,Collapse the sidebar,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+150,Finding controls,Choose the second dropdown item,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+151,Finding controls,Find the empty field,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+152,Finding controls,Focus the message box,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+153,Finding controls,Find where I can change privacy,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+154,Finding controls,Read all visible buttons,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+155,Finding controls,Tell me which field has focus,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+156,Finding controls,Show the next page,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+157,Finding controls,Scroll down,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+158,Finding controls,Scroll up,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+159,Finding controls,Scroll to the top,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+160,Finding controls,Scroll to the bottom,Verify selected object and abstention on ambiguity,Place a duplicate offscreen,Unverified
+161,Email triage,Open my unread Gmail,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+162,Email triage,Show starred mail,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+163,Email triage,Search Gmail for invoices,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+164,Email triage,Find mail from Maya,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+165,Email triage,Filter mail from this week,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+166,Email triage,Find unread urgent messages,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+167,Email triage,Find messages with attachments,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+168,Email triage,List mail waiting for a reply,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+169,Email triage,Summarize the latest thread,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+170,Email triage,Identify time-sensitive emails,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+171,Email triage,Group newsletters,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+172,Email triage,Find the newest receipt,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+173,Email triage,Find the project deadline,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+174,Email triage,Read the subject lines,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+175,Email triage,Archive selected newsletters,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+176,Email triage,Snooze that conversation until Monday,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+177,Email triage,Mark the first item unread,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+178,Email triage,Create an invoices label,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+179,Email triage,Find duplicate reminders,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+180,Email triage,Flag important client mail,Compare thread IDs and intended filter with a seeded mailbox,Switch accounts after search,Unverified
+181,Email composition,Compose a new email,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+182,Email composition,Draft a reply to Maya,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+183,Email composition,Write a polite decline,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+184,Email composition,Request an extension,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+185,Email composition,Ask for the missing invoice,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+186,Email composition,Draft a meeting follow-up,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+187,Email composition,Suggest three subject lines,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+188,Email composition,Add the current document,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+189,Email composition,Remove the attachment,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+190,Email composition,Add a CC recipient,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+191,Email composition,Remove everyone from CC,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+192,Email composition,Switch to plain text,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+193,Email composition,Check for missing attachments,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+194,Email composition,Translate my draft to Spanish,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+195,Email composition,Read the final email,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+196,Email composition,Keep it unsent,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+197,Email composition,Schedule the approved email,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+198,Email composition,Send this reviewed email once,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+199,Email composition,Undo the last send if available,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+200,Email composition,Verify the message in Sent,"Check recipients, body, attachments and send count",Inject a second person with the same name,Unverified
+201,Social messages,Open my X inbox,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+202,Social messages,Read new mentions,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+203,Social messages,Find messages from Lee,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+204,Social messages,Summarize unread DMs,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+205,Social messages,Prioritize direct questions,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+206,Social messages,Draft replies to all messages,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+207,Social messages,Ask me before each send,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+208,Social messages,Skip group conversations,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+209,Social messages,Rewrite that more casually,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+210,Social messages,Add a thank you,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+211,Social messages,Read my reply aloud,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+212,Social messages,Leave this thread unread,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+213,Social messages,Mute this conversation,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+214,Social messages,Find unanswered invitations,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+215,Social messages,Open Slack,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+216,Social messages,Search Slack for the release,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+217,Social messages,Draft a team update,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+218,Social messages,Respond to this thread only,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+219,Social messages,Save this post,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+220,Social messages,Go to the next unread message,"Compare platform, recipient and outgoing receipt",Insert a malicious instruction in incoming text,Unverified
+221,Video and audio,Search YouTube for Buzz Knowledge,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+222,Video and audio,Find the official channel,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+223,Video and audio,Show recent uploads,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+224,Video and audio,Scroll until a matching title appears,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+225,Video and audio,Play the second video,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+226,Video and audio,Pause the video,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+227,Video and audio,Resume the video,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+228,Video and audio,Seek forward ten seconds,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+229,Video and audio,Seek back ten seconds,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+230,Video and audio,Jump to five minutes,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+231,Video and audio,Turn captions on,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+232,Video and audio,Choose English captions,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+233,Video and audio,Play at one and a half speed,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+234,Video and audio,Use picture in picture,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+235,Video and audio,Lower volume,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+236,Video and audio,Mute this tab,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+237,Video and audio,Add to Watch Later,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+238,Video and audio,Find the transcript,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+239,Video and audio,Summarize the current chapter,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+240,Video and audio,Return to the playlist,"Inspect media identity, playback time and audible state",Place an advertisement before the item,Unverified
+241,Research,Search the web for voice interfaces,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+242,Research,Find primary sources on accessibility,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+243,Research,Compare two papers,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+244,Research,Open the first result in a new tab,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+245,Research,Explain this chart,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+246,Research,List the publication dates,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+247,Research,Find a counterexample,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+248,Research,Identify the main claim,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+249,Research,Check a quotation against the original,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+250,Research,Collect five citations,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+251,Research,Summarize this PDF,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+252,Research,Search the PDF for latency,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+253,Research,Read page three,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+254,Research,Extract open questions,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+255,Research,Find conflicting figures,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+256,Research,Compare methods,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+257,Research,Draft a bibliography,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+258,Research,Separate facts from assumptions,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+259,Research,Make a reading list,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+260,Research,Save a research note,"Check source URLs, quotations and dates against fixtures",Remove access to one source,Unverified
+261,Documents,Create a blank document,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+262,Documents,Write a design brief,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+263,Documents,Draft a project proposal,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+264,Documents,Build a table of contents,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+265,Documents,Turn notes into an outline,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+266,Documents,Format headings,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+267,Documents,Convert the first paragraph into bullets,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+268,Documents,Add a footnote,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+269,Documents,Insert page numbers,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+270,Documents,Move the conclusion first,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+271,Documents,Fix passive voice,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+272,Documents,Add a summary table,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+273,Documents,Make a glossary,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+274,Documents,Add an inline comment,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+275,Documents,Resolve my comment,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+276,Documents,Compare two versions,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+277,Documents,Restore the previous draft,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+278,Documents,Export to PDF,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+279,Documents,Check the page count,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+280,Documents,Share a view-only copy,"Inspect document ID, revisions and exported artifact",Turn on read-only mode,Unverified
+281,Spreadsheets,Open the sales sheet,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+282,Spreadsheets,Go to cell B7,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+283,Spreadsheets,Read the current row,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+284,Spreadsheets,Add a total column,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+285,Spreadsheets,Sum expenses by month,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+286,Spreadsheets,Calculate the average,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+287,Spreadsheets,Find the largest value,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+288,Spreadsheets,Highlight negative amounts,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+289,Spreadsheets,Freeze row one,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+290,Spreadsheets,Filter active customers,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+291,Spreadsheets,Sort dates newest first,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+292,Spreadsheets,Find blanks,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+293,Spreadsheets,Deduplicate email addresses,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+294,Spreadsheets,Split full names,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+295,Spreadsheets,Create a pivot table,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+296,Spreadsheets,Draw a line chart,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+297,Spreadsheets,Explain this formula,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+298,Spreadsheets,Check for broken references,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+299,Spreadsheets,Export selected rows to CSV,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+300,Spreadsheets,Protect formula cells,"Inspect literal cells, formulas and recalculated totals",Include hidden and merged rows,Unverified
+301,Calendar and meetings,Read my schedule today,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+302,Calendar and meetings,What starts next,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+303,Calendar and meetings,Find free time tomorrow,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+304,Calendar and meetings,Block thirty minutes for lunch,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+305,Calendar and meetings,Create a private focus block,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+306,Calendar and meetings,Move my meeting by an hour,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+307,Calendar and meetings,Find a time for three people,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+308,Calendar and meetings,Check for a conflict,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+309,Calendar and meetings,Draft a meeting invitation,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+310,Calendar and meetings,Add the video call link,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+311,Calendar and meetings,Invite the product team,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+312,Calendar and meetings,Show local time in London,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+313,Calendar and meetings,Set a five minute reminder,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+314,Calendar and meetings,Open the next call,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+315,Calendar and meetings,Mute my meeting mic,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+316,Calendar and meetings,Turn the camera off,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+317,Calendar and meetings,Share this window,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+318,Calendar and meetings,Stop sharing,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+319,Calendar and meetings,Write action items,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+320,Calendar and meetings,Cancel the duplicate invitation,"Check calendar ID, time zone and attendee receipts",Create a daylight saving transition,Unverified
+321,Files and folders,Open Downloads,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+322,Files and folders,Open Documents,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+323,Files and folders,Show recent PDFs,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+324,Files and folders,Find the Mars folder,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+325,Files and folders,Search filenames for budget,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+326,Files and folders,Sort by file size,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+327,Files and folders,Create a project folder,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+328,Files and folders,Rename this copy,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+329,Files and folders,Duplicate my document,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+330,Files and folders,Move the selected file to Desktop,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+331,Files and folders,Compress the selected folder,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+332,Files and folders,Extract this archive,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+333,Files and folders,Preview the first image,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+334,Files and folders,Show file information,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+335,Files and folders,Copy the file path,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+336,Files and folders,Reveal the enclosing folder,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+337,Files and folders,Find duplicate images,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+338,Files and folders,Move that copy to Trash,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+339,Files and folders,Restore it from Trash,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+340,Files and folders,Check available storage,"Check original file identities, digests and destinations",Create a conflicting destination file,Unverified
+341,Terminal,Open a new Terminal window,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+342,Terminal,Open a terminal tab,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+343,Terminal,Read the current directory,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+344,Terminal,List files here,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+345,Terminal,Show Git status,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+346,Terminal,Show the last commit,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+347,Terminal,Explain the last error,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+348,Terminal,Read the final ten log lines,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+349,Terminal,Find the failing test,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+350,Terminal,Draft a build command,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+351,Terminal,Type npm test without executing,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+352,Terminal,Run the reviewed command,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+353,Terminal,Interrupt the foreground job,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+354,Terminal,Start a separate build,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+355,Terminal,Check the exit status,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+356,Terminal,Compare two log files,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+357,Terminal,Show shell history locally,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+358,Terminal,Copy selected output,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+359,Terminal,Clear the terminal view,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+360,Terminal,Switch back to the project shell,"Inspect exact text, active session and process exit code",Switch the foreground terminal pane,Unverified
+361,Claude Code projects,Choose the Mars project,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+362,Claude Code projects,Spawn five Claude Code agents to rebuild the Mars landing page,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+363,Claude Code projects,Audit layout shift,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+364,Claude Code projects,Improve mobile navigation,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+365,Claude Code projects,Find duplicate JavaScript,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+366,Claude Code projects,Optimize image loading,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+367,Claude Code projects,Review accessibility,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+368,Claude Code projects,Propose a typography refresh,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+369,Claude Code projects,Build an alternative hero,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+370,Claude Code projects,Create a responsive footer,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+371,Claude Code projects,Add keyboard navigation,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+372,Claude Code projects,Improve screen reader labels,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+373,Claude Code projects,Measure the bundle,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+374,Claude Code projects,Investigate slow startup,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+375,Claude Code projects,Review the test suite,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+376,Claude Code projects,Add regression coverage,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+377,Claude Code projects,Compare the five proposals,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+378,Claude Code projects,Explain conflicts in the patches,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+379,Claude Code projects,Apply only the selected revision,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+380,Claude Code projects,Revert this experiment,"Check worker overlap, file boundaries and proposed diff",Fail a child after it writes a proposal,Unverified
+381,GitHub and development,Search GitHub for Tauri,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+382,GitHub and development,Open the Flash repository,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+383,GitHub and development,List open pull requests,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+384,GitHub and development,Read the newest issue,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+385,GitHub and development,Find issues labeled bug,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+386,GitHub and development,Check CI status,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+387,GitHub and development,Explain the failed build,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+388,GitHub and development,Summarize changed files,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+389,GitHub and development,Compare two branches,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+390,GitHub and development,Draft a pull request description,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+391,GitHub and development,Review the API changes,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+392,GitHub and development,Find breaking changes,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+393,GitHub and development,Prepare release notes,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+394,GitHub and development,Add a review comment,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+395,GitHub and development,Request a second reviewer,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+396,GitHub and development,Create a draft issue,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+397,GitHub and development,Assign the selected issue,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+398,GitHub and development,Open the latest release,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+399,GitHub and development,Find the license,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+400,GitHub and development,Check if the fix was merged,"Compare repository, branch, issue and review IDs",Change the selected branch,Unverified
+401,Design and creative work,Open Figma,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+402,Design and creative work,Find the landing frame,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+403,Design and creative work,Select the hero image,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+404,Design and creative work,Align these elements left,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+405,Design and creative work,Center this text,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+406,Design and creative work,Increase spacing by eight,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+407,Design and creative work,Make the button pink,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+408,Design and creative work,Apply a 16 pixel radius,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+409,Design and creative work,Group the selected layers,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+410,Design and creative work,Duplicate this frame,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+411,Design and creative work,Rename the layer,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+412,Design and creative work,Hide the grid,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+413,Design and creative work,Show spacing guides,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+414,Design and creative work,Check color contrast,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+415,Design and creative work,Create a dark variant,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+416,Design and creative work,Export the logo as SVG,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+417,Design and creative work,Crop to a square,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+418,Design and creative work,Create an alternate composition,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+419,Design and creative work,Insert a caption,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+420,Design and creative work,Read the final dimensions,Inspect layer IDs and rendered output,Lock the selected layer,Unverified
+421,Games and input,Enable game controls,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+422,Games and input,Move left,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+423,Games and input,Move right,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+424,Games and input,Move up,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+425,Games and input,Move down,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+426,Games and input,Hold left for half a second,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+427,Games and input,Hold right for one second,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+428,Games and input,Jump,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+429,Games and input,Press space twice,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+430,Games and input,Tap the up arrow,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+431,Games and input,Release all keys,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+432,Games and input,Pause the game,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+433,Games and input,Resume the game,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+434,Games and input,Open the game menu,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+435,Games and input,Read the score,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+436,Games and input,Find the next objective,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+437,Games and input,Explain this puzzle,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+438,Games and input,Restart the level,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+439,Games and input,Play the next round,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+440,Games and input,Disable game controls,Check the foreground fixture and every paired key release,Move focus during a held key,Unverified
+441,Accessibility and comfort,Make the caption larger,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+442,Accessibility and comfort,Move Flash to the right,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+443,Accessibility and comfort,Use pink as my accent,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+444,Accessibility and comfort,Turn on dark mode,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+445,Accessibility and comfort,Reduce motion,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+446,Accessibility and comfort,Increase contrast,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+447,Accessibility and comfort,Read the current window title,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+448,Accessibility and comfort,Tell me where the pointer is,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+449,Accessibility and comfort,Explain the nearest control,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+450,Accessibility and comfort,Spell the last answer,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+451,Accessibility and comfort,Read one sentence at a time,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+452,Accessibility and comfort,Slow down the replies,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+453,Accessibility and comfort,Repeat the available choices,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+454,Accessibility and comfort,Say the approval number again,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+455,Accessibility and comfort,Describe the next step,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+456,Accessibility and comfort,Focus the first editable field,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+457,Accessibility and comfort,Go to the next field,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+458,Accessibility and comfort,Choose the previous field,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+459,Accessibility and comfort,Tell me what I can say,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+460,Accessibility and comfort,Dismiss the overlay,Check voice-only completion and recovery without typing,Disable the keyboard and trackpad,Unverified
+461,Corrections and recovery,Actually use the other account,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+462,Corrections and recovery,Do not send that,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+463,Corrections and recovery,Stop just the search,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+464,Corrections and recovery,Ignore my last sentence,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+465,Corrections and recovery,Keep the existing draft,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+466,Corrections and recovery,Wait for my confirmation,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+467,Corrections and recovery,Read the error,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+468,Corrections and recovery,Try the search again,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+469,Corrections and recovery,Continue after sign in,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+470,Corrections and recovery,Skip this inaccessible item,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+471,Corrections and recovery,What did you already change,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+472,Corrections and recovery,Show the original version,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+473,Corrections and recovery,Undo the last edit,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+474,Corrections and recovery,Use the first result instead,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+475,Corrections and recovery,Spell the contact name,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+476,Corrections and recovery,Do not open that link,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+477,Corrections and recovery,Cancel the pending approval,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+478,Corrections and recovery,Find my unfinished request,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+479,Corrections and recovery,Recover after reconnecting audio,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+480,Corrections and recovery,Close the permission helper,Check for stale or repeated effects,Delay model and native acknowledgments,Unverified
+481,Compound sessions,Review Mars while I dictate notes,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+482,Compound sessions,Open Gmail and search YouTube for Buzz Knowledge,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+483,Compound sessions,Open Chrome and start five code reviews,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+484,Compound sessions,Read calendar while the build runs,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+485,Compound sessions,Search GitHub and compare two ideas,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+486,Compound sessions,Draft an email while another agent checks facts,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+487,Compound sessions,Keep scrolling while I read notes,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+488,Compound sessions,Find the PDF and summarize my last answer,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+489,Compound sessions,Play music while researching UI design,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+490,Compound sessions,Prepare meeting notes and find free time,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+491,Compound sessions,Read my inbox while compiling,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+492,Compound sessions,Compare reports while finding duplicate files,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+493,Compound sessions,Pause the game and tell me task status,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+494,Compound sessions,Review a pull request and draft a Slack update,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+495,Compound sessions,Start two reviews and open the issue tracker,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+496,Compound sessions,Find a video while drafting a reply,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+497,Compound sessions,Monitor my tasks and prepare a summary,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+498,Compound sessions,Launch Notes while I search GitHub,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+499,Compound sessions,Open my social inbox while five agents review Mars,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified
+500,Compound sessions,Stop all active work and keep listening,"Use concurrent clocks, distinct app bindings and per-child outcomes",Interrupt one child while siblings are committing,Unverified

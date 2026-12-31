@@ -54,6 +54,7 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("pane", 0, 0, true),
     ("run", 0, 0, true),
     ("change", 0, 0, true),
+    ("progress", 0, 0, true),
     ("say", 0, 0, true),
     ("talk", 0, 0, true),
     ("confirm", 0, 0, true),
@@ -63,6 +64,8 @@ const VERBS: &[(&str, usize, usize, bool)] = &[
     ("done", 0, 0, false),
     ("ignore", 0, 0, false),
     ("task", 0, 0, true),
+    ("item", 0, 0, true),
+    ("verified", 1, 1, true),
     ("steer", 1, 1, true),
     ("stop", 1, 1, false),
     ("answer", 0, 0, true),
@@ -122,6 +125,14 @@ impl Step {
         }
         if wants_text && rest.is_empty() && !matches!(verb, "point" | "gather" | "agents" | "shot" | "attach" | "chess" | "sudoku") {
             return Some(Err(format!("{line}: nothing to {verb}")));
+        }
+        if verb == "run" && rest.contains("<<") && (rest.contains('\n') || rest.split_whitespace().any(|word|word=="cat")) {
+            if line.len() > 16_000 {
+                return Some(Err("File block too large. Split it into smaller writes.".into()));
+            }
+            if !rest.contains('\n') && rest.contains(r"\n") {
+                return Some(Err("Use real line breaks for a heredoc, or write the file using python.".into()));
+            }
         }
         if verb == "code" && at.is_empty() { at.push(1.); }
         if verb == "draw" && at.len() % 2 != 0 {
@@ -229,5 +240,75 @@ mod tests {
         for line in ["The capital is Tokyo.", "done with that", "look at the page", "", "```", "Quit this step.", "Task 13 is already handling that.", "Open the page first, then read it.", "(the inbox is read)"] {
             assert!(Step::parse(line).is_none(), "{line}");
         }
+    }
+}
+
+/// Keep literal file bodies opaque, including lines that look like Flash commands.
+#[cfg(any(feature = "native", test))]
+#[derive(Default)]
+pub(crate) struct LiteralBlock {
+    open: Option<(String, String)>,
+}
+#[cfg(any(feature = "native", test))]
+impl LiteralBlock {
+    pub(crate) fn active(&self) -> bool { self.open.is_some() }
+
+    pub(crate) fn accept(&mut self, line: String) -> Option<String> {
+        let line = line.strip_suffix('\r').unwrap_or(&line);
+        if let Some((end, text)) = &mut self.open {
+            if text.len() <= 16_000 {
+                text.push('\n');
+                text.push_str(line);
+            }
+            if line == end {
+                return self.open.take().map(|(_, text)| text);
+            }
+            return None;
+        }
+        let raw = line.trim();
+        if let Some(header) = raw.strip_prefix("run ") {
+            if let Some((_, delimiter)) = header.rsplit_once("<<") {
+                if delimiter.starts_with('<') || header.split_once("<<").is_some_and(|(prefix,_)|prefix.ends_with('<')) { return Some(line.to_owned()); }
+                let token = delimiter.split_whitespace().next().unwrap_or("");
+                let end = ['\'', '"'].iter().find_map(|q| token.strip_prefix(*q)?.strip_suffix(*q)).unwrap_or(token);
+                if !end.is_empty() && end.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                    self.open = Some((end.to_string(), raw.to_string()));
+                    return None;
+                }
+            }
+        }
+        Some(line.to_string())
+    }
+}
+
+#[test]
+fn literal_file_is_one_command() {
+    let mut block = LiteralBlock::default();
+    for line in ["run cat > site.html <<'PAGE'", "  <p>", "done", "say Do not speak. ", "", "PAGE "] {
+        assert_eq!(block.accept(line.into()), None);
+    }
+    assert!(block.active());
+    let cmd = block.accept("PAGE".into()).unwrap();
+    assert_eq!(Step::parse(&cmd).unwrap().unwrap().text, "cat > site.html <<'PAGE'\n  <p>\ndone\nsay Do not speak. \n\nPAGE \nPAGE");
+    assert_eq!(block.accept("done".into()).as_deref(), Some("done"));
+}
+
+#[test]
+fn oversized_file_never_executes_a_prefix() {
+    let mut block = LiteralBlock::default();
+    assert!(block.accept("run cat <<'END' > file".into()).is_none());
+    assert!(block.accept("x".repeat(16_001)).is_none());
+    assert!(block.accept("done".into()).is_none());
+    assert!(Step::parse(&block.accept("END".into()).unwrap()).unwrap().is_err());
+    assert!(Step::parse(r"run cat > file <<'END'\nbody\nEND").unwrap().is_err());
+}
+
+#[test]
+fn shell_preamble_keeps_the_body_opaque() {
+    for command in ["run cd app && cat > main.js <<'EOF'", "run python3 - <<EOF", "run mkdir app; cat <<EOF > app/file"] {
+        let mut block = LiteralBlock::default();
+        assert!(block.accept(command.into()).is_none());
+        assert!(block.accept("open bad".into()).is_none());
+        assert_eq!(block.accept("EOF".into()).unwrap(),format!("{command}\nopen bad\nEOF"));
     }
 }

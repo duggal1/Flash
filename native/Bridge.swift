@@ -14,6 +14,13 @@ private final class Desktop: NSObject {
     static let shared = Desktop()
     var audio: Audio { speech }
     private lazy var beacon = Beacon()
+    private var activityRevision: UInt64 = 0
+    private func currentActivity(_ obj: Object) -> Bool {
+        guard let revision = (obj["revision"] as? NSNumber)?.uint64Value else { return true }
+        guard revision >= activityRevision else { return false }
+        activityRevision = revision
+        return true
+    }
     private let pill = Capsule()
     private let hints = NumberHints()
     private var watchers = [Any]()
@@ -90,6 +97,7 @@ private final class Desktop: NSObject {
             switch obj["only"] as? String {
             case "access": return ["access": AXIsProcessTrusted()]
             case "screen": return ["screen": Eyes.allowed]
+            case "disk": return ["disk": Permissions.disk]
             default: return nil
             }
         case "look":
@@ -175,7 +183,7 @@ private final class Desktop: NSObject {
         case "act":
             changes.actionStarted()
             let result = hands.act(obj["verb"] as? String ?? "", at, obj["text"] as? String ?? "", fresh: obj["fresh"] as? Bool ?? false,
-                                   mine: obj["mine"] as? String ?? "", add: obj["add"] as? Bool ?? false) {
+                                   mine: obj["mine"] as? String ?? "", add: obj["add"] as? Bool ?? false, expected: obj["expected"] as? [Int]) {
                 if let revision = obj["major"] as? Int, self.changes.marker()["major"] != revision { return false }
                 if let expected = obj["expected"] as? [Int] {
                     guard let (pid, window) = self.eyes.front(), expected == [pid, window] else { return false }
@@ -194,6 +202,7 @@ private final class Desktop: NSObject {
         case "halt":
             hands.halt()
             DispatchQueue.main.async { [self] in
+                guard currentActivity(obj) else { return }
                 beacon.holding = false
                 beacon.hide()
                 hints.clear()
@@ -202,8 +211,9 @@ private final class Desktop: NSObject {
             return true
         case "working":
             let on = obj["on"] as? Bool ?? false
-            keepWatching(on ? nil : 60)
-            mainThread {
+            DispatchQueue.main.async { [self] in
+                guard currentActivity(obj) else { return }
+                keepWatching(on ? nil : 60)
                 beacon.holding = on
                 if on {
                     // Flash's body appears where the work starts.
@@ -231,7 +241,7 @@ private final class Desktop: NSObject {
         case "settings": flash_open()
         case "close": flash_close()
         case "folder": if let path = obj["path"] as? String { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-        case "hide": pill.show(""); beacon.holding = false; beacon.hide()
+        case "hide": if currentActivity(obj) { pill.show(""); beacon.holding = false; beacon.hide() }
         case "record": return audio.record(obj["path"] as? String ?? "")
         case "speed":
             // Without a value it only answers how fast the voice is now.
@@ -246,11 +256,14 @@ private final class Desktop: NSObject {
             }
             room.stop()
         case "permissions":
-            return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "all": Permissions.rest,
+            return ["access": AXIsProcessTrusted(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "screen": Eyes.allowed, "missing": Permissions.missing, "disk": Permissions.disk,
                     "drag": Setup.drag, "placed": Setup.placed]
-        case "missing": Permissions.askMissing {}
+        case "disk":
+            guard Permissions.showDisk() else { return error("Open Privacy & Security, then Full Disk Access.") }
+            Setup.beside()
+            return ["disk": Permissions.disk]
         case "everything":
-            Permissions.askAll { Setup.beside() }
+            Permissions.askAll(includeDisk: obj["includeDisk"] as? Bool ?? true) { Setup.beside() }
         case "microphone": pane("Privacy_Microphone"); Setup.beside()
         case "access":
             guard !AXIsProcessTrusted() else { break }

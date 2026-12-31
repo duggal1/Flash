@@ -117,7 +117,7 @@ fn readable(kind: &str) -> bool {
 }
 
 /// "press Bookmark near Storm over the sea" as the control and the words beside it.
-fn target(text: &str) -> (String, Option<String>) {
+pub(super) fn target(text: &str) -> (String, Option<String>) {
     let lower = text.to_lowercase();
     // The list shows a field as Name = "value". Only the name is the control's own.
     // So are the states it adds after a name.
@@ -136,10 +136,15 @@ fn spotted(view: &Value, text: &str) -> Option<usize> {
     let mut parts = text.trim().rsplitn(3, ' ');
     let (y, x) = (parts.next()?.parse::<i64>().ok()?, parts.next()?.trim_end_matches(',').parse::<i64>().ok()?);
     let name = parts.next()?.trim();
-    let want = target(name.strip_suffix(" near").or(name.strip_suffix(" at")).unwrap_or(name)).0;
-    let off = |c: &Value| (c["x"].as_i64().unwrap_or(i64::MIN / 4) - x).abs() + (c["y"].as_i64().unwrap_or(i64::MIN / 4) - y).abs();
-    view["controls"].as_array()?.iter().enumerate().filter(|(_, c)| off(c) <= 30 && !want.is_empty() && named(c["label"].as_str().unwrap_or_default(), &want).is_some())
-        .min_by_key(|(_, c)| off(c)).map(|(n, _)| n)
+    let (want, anchor) = target(name.strip_suffix(" near").or(name.strip_suffix(" at")).unwrap_or(name));
+    if anchor.is_some() { return None; }
+    let off = |c: &Value| c["x"].as_i64().zip(c["y"].as_i64())
+        .map_or(u64::MAX, |(cx,cy)| cx.abs_diff(x).saturating_add(cy.abs_diff(y)));
+    let mut candidates = view["controls"].as_array()?.iter().enumerate().filter(|(_, c)| {
+        off(c) <= 30 && !want.is_empty() && control_label(c, &want).is_some()
+    });
+    let (n, _) = candidates.next()?;
+    candidates.next().is_none().then_some(n)
 }
 /// An address that fills something in for them, like a mail. Open is not sent.
 pub(super) fn draft(address: &str) -> bool {
@@ -161,6 +166,75 @@ fn named(label: &str, want: &str) -> Option<bool> {
     let label = plain(label);
     if label == want { return Some(true); }
     format!(" {label} ").contains(&format!(" {want} ")).then_some(false)
+}
+
+/// A button's action must match. A count may precede it ("12 replies. Reply"),
+/// but a different action containing the same noun is never interchangeable.
+fn action_label(label: &str, want: &str) -> Option<bool> {
+    if want.is_empty() { return None; }
+    if plain(label) == want { return Some(true); }
+    // AX can append a keyboard equivalent inside directional formatting marks.
+    // Strip only an actual shortcut, never descriptive or destructive words.
+    let clean = label.trim_end_matches(['\u{202c}', '\u{2069}']);
+    if let Some((action, key)) = clean.strip_suffix(')').and_then(|s| s.rsplit_once('(')) {
+        let modified = key.starts_with(['⌘','⌥','⇧','⌃']);
+        let key = key.trim_start_matches(['⌘','⌥','⇧','⌃']);
+        if modified && (matches!(key, "Enter" | "Return" | "↵" | "⏎") || key.chars().count() == 1)
+            && plain(action) == want { return Some(true); }
+    }
+    let (count, action) = label.rsplit_once(". ")?;
+    (count.trim_start().starts_with(|c: char| c.is_ascii_digit()) && plain(action) == want).then_some(false)
+}
+
+fn control_label(control: &Value, want: &str) -> Option<bool> {
+    let label = control["label"].as_str()?;
+    match control["role"].as_str() {
+        Some("AXButton" | "AXMenuItem" | "AXCheckBox" | "AXRadioButton") => action_label(label, want),
+        _ => named(label, want),
+    }
+}
+
+fn missing_submit(view: &Value, want: &str, words: &str) -> bool {
+    let Some(controls) = view["controls"].as_array().filter(|a| !a.is_empty()) else { return false };
+    !controls.iter().any(|c| control_label(c, want).is_some())
+        && rows(view).iter().any(|r| r.0 == "field" && r.1.split_once(" = \"").map_or(r.1, |(_, value)| value) == words)
+}
+
+/// Wait for the named action in this composer. An unrelated newly enabled
+/// control, a tie, or a missing action cannot authorize a submission.
+fn submit_control<'a>(before: &Value, view: &'a Value, want: &str, words: &str) -> Option<&'a Value> {
+    let draft = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    if draft.is_empty() { return None; }
+    let content = rows(view);
+    let mut fields = content.iter().filter(|r| {
+        if r.0 != "field" { return false; }
+        let value = r.1.split_once(" = \"").map_or(r.1, |(_, value)| value);
+        let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        value == draft || value.split_once(" … ").is_some_and(|(head, tail)|
+            !head.is_empty() && !tail.is_empty() && draft.len() > 110 &&
+            draft.starts_with(head) && draft.ends_with(tail))
+    });
+    let field = fields.next()?;
+    if fields.next().is_some() { return None; }
+    let matches = |c: &Value| c["field"] != true && c["role"] == "AXButton"
+        && action_label(c["label"].as_str().unwrap_or_default(), want).is_some();
+    let mut nearby = Vec::new();
+    for c in view["controls"].as_array()?.iter().filter(|c| matches(c)) {
+        let (x, y) = (c["x"].as_i64()?, c["y"].as_i64()?);
+        if x.abs_diff(field.2) > 800 || y.abs_diff(field.3) > 240 { continue; }
+        if content.iter().any(|r| matches!(r.0, "heading" | "field" | "row" | "cell")
+            && r.3 > field.3.min(y) + 12 && r.3 < field.3.max(y) - 12) { continue; }
+        nearby.push(c);
+    }
+    // A thread's Reply button may be closer than the composer's submit button.
+    // AX keys are regenerated on every read. Compare stable positions instead.
+    if nearby.len() > 1 {
+        let old = before["controls"].as_array()?;
+        nearby.retain(|c| !old.iter().any(|b| matches(b) && ["x", "y"].iter().all(|&axis| {
+            b[axis].as_i64().zip(c[axis].as_i64()).is_some_and(|(a, b)| a.abs_diff(b) < 8)
+        })));
+    }
+    match nearby.as_slice() { [only] => Some(*only), _ => None }
 }
 
 /// The words beside a control, written from two lines at once, like an author and half a title: the one
@@ -199,7 +273,7 @@ fn find(view: &Value, want: &str, near: Option<&str>, kind: &str) -> Found {
     let at = |c: &Value| (c["x"].as_i64().unwrap_or(0), c["y"].as_i64().unwrap_or(0));
     let label = |c: &Value| c["label"].as_str().unwrap_or_default().to_owned();
     let matches: Vec<(usize, bool)> = controls.iter().enumerate().filter(|(_, c)| match kind { "field" => c["field"] == true, "button" => c["role"] == "AXButton", _ => true })
-        .filter_map(|(n, c)| named(&label(c), want).map(|exact| (n, exact))).collect();
+        .filter_map(|(n, c)| control_label(c, want).map(|exact| (n, exact))).collect();
     // "Reply" is the button beside the box called "Add a reply", never the box.
     let matches: Vec<(usize, bool)> = matches.iter().filter(|m| kind == "field" || m.1 || controls[m.0]["field"] != true
         || !matches.iter().any(|b| b.1 && controls[b.0]["field"] != true && (at(&controls[b.0]).1 - at(&controls[m.0]).1).abs() < 200)).copied().collect();
@@ -212,26 +286,33 @@ fn find(view: &Value, want: &str, near: Option<&str>, kind: &str) -> Found {
                 let mut words = rows(view).into_iter().filter(|r| !matches!(kind, "field" | "button") && matches!(r.0, "text" | "heading" | "image" | "cell" | "row"))
                     .filter_map(|r| named(r.1, want).map(|exact| (!exact, r.1.len(), r.2, r.3))).collect::<Vec<_>>();
                 words.sort();
-                words.first().map_or(Found::Nothing, |w| Found::Words(w.2, w.3))
+                match words.as_slice() {
+                    [] => Found::Nothing,
+                    [one] => Found::Words(one.2, one.3),
+                    [one, two, ..] if !one.0 && two.0 => Found::Words(one.2, one.3),
+                    _ => Found::Several,
+                }
             }
-            // A picture and its title carry the same long name and open the same thing.
-            _ => {
-                // "Send (⌘Enter)" beside "More send options": the one that begins with the name.
-                let begins: Vec<usize> = matches.iter().filter(|m| plain(&label(&controls[m.0])).starts_with(want)).map(|m| m.0).collect();
-                if let (true, [one]) = (exact.is_empty(), begins.as_slice()) { return Found::Control(*one); }
-                let same: Vec<usize> = if exact.is_empty() { matches.iter().map(|m| m.0).collect() } else { exact.iter().map(|m| m.0).collect() };
-                let names: std::collections::HashSet<String> = same.iter().map(|n| plain(&label(&controls[*n]))).collect();
-                if want.len() >= 12 && (names.len() == 1 || exact.is_empty()) { Found::Control(same[0]) } else { Found::Several }
-            }
+            _ => Found::Several,
         };
     };
     let mut picked: Option<usize> = None;
-    for (_, words, _, y) in rows(view) {
+    let content = rows(view);
+    let mut origin: Option<i64> = None;
+    for &(_, words, left, y) in &content {
         let words = plain(words);
         if !(words.contains(near) || words.len() >= 16 && near.contains(&words)) { continue; }
-        // The first such control at or under those words belongs to them.
+        if origin.is_some_and(|at| at.abs_diff(y) > 12) { return Found::Several; }
+        origin = Some(y);
+        // Never borrow a matching action from the next record.
         let next = matches.iter().filter(|m| at(&controls[m.0]).1 >= y - 12)
             .min_by_key(|m| (at(&controls[m.0]).1, !m.1)).map(|m| m.0);
+        if let Some(n) = next {
+            let (row, exact) = (at(&controls[n]).1, named(&label(&controls[n]), want));
+            if matches.iter().any(|&(other, rank)| other != n && at(&controls[other]).1.abs_diff(row) <= 12 && Some(rank) == exact) {
+                return Found::Several;
+            }
+        }
         let limit = next.map_or(i64::MAX, |n| at(&controls[n]).1);
         // "Bookmarked" in between means this one is done and the next match is a different item's.
         if let Some(done) = controls.iter().filter(|c| c["role"] != "AXLink" && (y - 12..limit).contains(&at(c).1)
@@ -240,6 +321,12 @@ fn find(view: &Value, want: &str, near: Option<&str>, kind: &str) -> Found {
             return Found::Already(label(done));
         }
         let Some(n) = next else { continue };
+        let (cx, cy) = at(&controls[n]);
+        if cy.abs_diff(y) > 240 || cx.abs_diff(left) > 800 { return Found::Several; }
+        if content.iter().any(|&(role, text, x, line)| {
+            matches!(role, "heading" | "row" | "cell" | "text") && x.abs_diff(left) < 80
+                && line > y + 12 && line < cy - 12 && !plain(text).is_empty()
+        }) { return Found::Several; }
         if picked.is_some_and(|p| p != n) { return Found::Several; }
         picked = Some(n);
     }
@@ -258,6 +345,24 @@ fn namesake(view: &Value, want: &str, near: Option<&str>) -> Option<String> {
 fn boxes(view: &Value) -> Vec<(String, i64)> {
     view["controls"].as_array().into_iter().flatten().filter(|c| c["field"] == true).map(|c| (c["label"].as_str().unwrap_or_default().to_owned(), c["x"].as_i64().unwrap_or(0))).collect()
 }
+/// Count an identically labelled field as new only if its old counterpart
+/// is still present. A reflow alone must never select a field.
+fn new_field(view: &Value, was: &[(String, i64)]) -> Option<Value> {
+    let fields = view["controls"].as_array()?.iter().filter(|c| c["field"] == true);
+    let mut found = None;
+    for field in fields.clone() {
+        let label = field["label"].as_str()?;
+        let x = field["x"].as_i64()?;
+        let mut old = was.iter().filter(|(l, _)| l == label);
+        if old.clone().any(|(_, pos)| pos.abs_diff(x) < 12) { continue; }
+        if !old.all(|(_, pos)| fields.clone().any(|other| other["label"] == label
+            && other["x"].as_i64().is_some_and(|ox| ox.abs_diff(*pos) < 12))) { return None; }
+        if found.is_some() { return None; }
+        found = Some(field);
+    }
+    found.cloned()
+}
+
 /// The names of the boxes one can type in.
 fn fields(view: &Value) -> Vec<String> {
     view["controls"].as_array().into_iter().flatten().filter(|c| c["field"] == true).map(|c| c["label"].as_str().unwrap_or_default().to_owned()).collect()
@@ -345,7 +450,8 @@ impl Runtime {
         let mut full = false;
         while !cancelled() && started.elapsed() < Duration::from_millis(if full { 1000 } else { 2500 }) {
             if let Ok(view) = self.page(id, turn) {
-                full = rows(&view).len() >= 10;
+                let count = rows(&view).len();
+                full = count >= 10 || (count > 0 && view["complete"] == true && !on_web(&view));
                 match &last {
                     Some((then, since)) if !moved(then, &view) && rows(then).len() == rows(&view).len() => {
                         if since.elapsed() >= Duration::from_millis(if full { 120 } else { 900 }) { return; }
@@ -585,7 +691,13 @@ impl Runtime {
         let control = loop {
             if started.elapsed() > SEARCHES { return Err(format!("Could not locate {want} on a stable page")); }
             if cancelled() { return Err("Stopped".into()); }
-            match spotted(&view, text).map_or_else(|| find(&view, &want, near.as_deref(), kind), Found::Control) {
+            let hit = match spotted(&view, text) {
+                Some(n) if kind == "button" && view["controls"][n]["role"] != "AXButton"
+                    || kind == "field" && view["controls"][n]["field"] != true => Found::Several,
+                Some(n) => Found::Control(n),
+                None => find(&view, &want, near.as_deref(), kind),
+            };
+            match hit {
                 Found::Control(n) => {
                     let control = &view["controls"][n];
                     let name = control["label"].as_str().unwrap_or_default();
@@ -630,7 +742,7 @@ impl Runtime {
                 Found::Several => {
                     let names: Vec<String> = view["controls"].as_array().into_iter().flatten().filter_map(|c| c["label"].as_str().map(|l| (l, c))).filter(|(l, _)| named(l, &want).is_some()).take(8)
                         .map(|(l, c)| format!("{:?} at {} {}", l.chars().take(70).collect::<String>(), c["x"], c["y"])).collect();
-                    return Err(format!("several match: {}. Use one whole name, add near and words beside it, or click X Y of the right one", names.join(", ")));
+                    return Err(format!("several match: {}. Use one whole name, add near and words beside it, or gather a fresh view with a unique excerpt", names.join(", ")));
                 }
                 Found::Nothing if again => {
                     if started.elapsed() > Duration::from_millis(700) { return Ok("nothing asked for it a second time, the first one did it".into()); }
@@ -761,20 +873,14 @@ impl Runtime {
         if !field.is_empty() && !field.eq_ignore_ascii_case("focused") {
             // A box called Search and a button called Search: words go into the box.
             let (named, near) = target(field);
-            let same = namesake(&self.page(id, turn)?, &named, near.as_deref());
+            let mut view = self.page(id, turn)?;
+            let same = namesake(&view, &named, near.as_deref());
             let field = same.as_deref().unwrap_or(field);
             let name = same.clone().unwrap_or(named);
             let boxed = |v: &Value| matches!(find(v, &name, near.as_deref(), "field"), Found::Control(_));
             // What the press before this one opened, whatever the planner calls it: the one box that was not there.
             let was = turn.boxes.clone();
-            let fresh = |v: &Value| was.as_ref().and_then(|was| {
-                // A reply window has a box of the same name as the one on the page behind it.
-                let twins = find(v, &name, near.as_deref(), "field") == Found::Several;
-                let new: Vec<Value> = v["controls"].as_array().into_iter().flatten().filter(|c| c["field"] == true
-                    && !was.iter().any(|w| w.0 == c["label"].as_str().unwrap_or_default() && (!twins || (w.1 - c["x"].as_i64().unwrap_or(0)).abs() < 12))).cloned().collect();
-                <[Value; 1]>::try_from(new).ok().map(|[one]| one)
-            });
-            let mut view = self.page(id, turn)?;
+            let fresh = |v: &Value| was.as_ref().filter(|_| near.is_none()).and_then(|was| new_field(v, was));
             let since = Instant::now();
             while !boxed(&view) && fresh(&view).is_none() && !cancelled()
                 && (turn.opened && rows(&view).len() < 12 && since.elapsed() < Duration::from_millis(1200)
@@ -798,8 +904,8 @@ impl Runtime {
         turn.tick = None;
         let view = self.page(id, turn)?;
         let want = target(field).0;
+        let prefill = &view;
         if !turn.focused && !typing() { return Err("The field lost focus before typing".into()); }
-        let lit: Vec<(String, i64)> = view["controls"].as_array().into_iter().flatten().map(|c| (c["label"].as_str().unwrap_or_default().to_owned(), c["x"].as_i64().unwrap_or(0))).collect();
         let full = !want.is_empty() && rows(&view).iter().any(|r| r.0 == "field" && plain(r.1).starts_with(&want) && !r.1.ends_with("= "));
         if full { self.step(id, &step("key", "cmd+a"), turn, cancelled)?; }
         // Sent before: nothing was typed, so there is nothing to press Send on either.
@@ -814,35 +920,28 @@ impl Runtime {
             let since = Instant::now();
             // It only lights up once there are words. Of several with that name, the one beside the box.
             let mut retries = 0;
+            let mut snapshot = None;
+            let mut stable = Instant::now();
             loop {
                 if cancelled() { return Err("Stopped".into()); }
                 let view = self.page(id, turn)?;
-                let head: String = plain(words).chars().take(30).collect();
-                let place = rows(&view).iter().find(|r| r.0 == "field" && plain(r.1).contains(head.trim())).map(|r| (r.2, r.3));
-                let best = view["controls"].as_array().into_iter().flatten().filter(|c| c["field"] != true)
-                    .filter_map(|c| named(c["label"].as_str()?, &want).map(|exact| (c, exact)))
-                    .min_by_key(|(c, exact)| (lit.iter().any(|l| l.0 == c["label"].as_str().unwrap_or_default() && (l.1 - c["x"].as_i64().unwrap_or(0)).abs() < 8), !exact, place.map_or(0, |(x, y)| (c["x"].as_i64().unwrap_or(0) - x).abs() + 2 * (c["y"].as_i64().unwrap_or(0) - y).abs())));
-                if let Some((control, _)) = best {
+                if let Some(control) = submit_control(prefill, &view, &want, words) {
                     match self.press_control(id, control, cancelled) {
                         Err(e) if e == STALE && retries < 2 => { retries += 1; continue; }
                         result => result?,
                     }
                     break;
                 }
-                // A chat without such a button sends with return. One that is there but still grey is waited for.
-                // No such name, but one button came to life with the words: that is how this site calls it.
-                let woke = view["controls"].as_array().into_iter().flatten().filter(|c| c["role"] == "AXButton" && !lit.iter().any(|l| l.0 == c["label"].as_str().unwrap_or_default()
-                        && (l.1 - c["x"].as_i64().unwrap_or(0)).abs() < 8)).collect::<Vec<_>>();
-                if let ([one], true) = (woke.as_slice(), since.elapsed() > Duration::from_millis(300)) {
-                    self.press_control(id, one, cancelled)?;
-                    break;
+                // Once the exact draft is visible on a stable page without this
+                // action, let the planner inspect it. Never guess a key or a button.
+                if snapshot.as_ref() != Some(&view["items"]) {
+                    snapshot = Some(view["items"].clone());
+                    stable = Instant::now();
                 }
-                let grey = rows(&view).iter().any(|r| r.0 == "button" && named(r.1, &want).is_some());
-                if !grey && since.elapsed() > Duration::from_millis(500) && typing() {
-                    self.step(id, &step("key", "return"), turn, cancelled)?;
-                    break;
+                if stable.elapsed() >= Duration::from_millis(320) && missing_submit(&view, &want, words) {
+                    return Err(format!("typed, NOT sent: no {button} button. Inspect the draft and available controls"));
                 }
-                if since.elapsed() > Duration::from_millis(2500) { return Err(format!("typed, NOT sent: there is no button called {button} that can be pressed. Send it another way")); }
+                if since.elapsed() > Duration::from_millis(2500) { return Err(format!("typed, NOT sent: could not verify a unique {button} beside the draft. Read the composer again")); }
                 wait_for_feedback(Instant::now() + Duration::from_millis(40), cancelled);
             };
             turn.presses += 1;
@@ -1018,17 +1117,32 @@ impl Runtime {
         let window = turn.window;
         if taps.is_empty() { return Err("write tap X Y, X Y 5, X Y".into()); }
         if turn.opened { turn.look = true; return Ok("not run, that page was not seen yet. Use the numbers below".into()); }
+        if window.is_none() { return Err("Read the board window before tapping.".into()); }
         for (n, (x, y, then)) in taps.iter().enumerate() {
             if cancelled() { return Err(format!("stopped after {n} of {}", taps.len())); }
             self.grab(id)?;
             if self.moved(id) != turn.layout { self.free(id); return Err(format!("the window moved after {n} of {}. Read it again", taps.len())); }
-            let act = |verb: &str, at: Value, text: &str| self.host.native(json!({"cmd":"act","verb":verb,"at":at,"text":text,"expected":window}));
+            let act = |verb: &str, at: Value, text: &str| {
+                if cancelled() { return Err("Stopped".into()); }
+                self.host.native(json!({"cmd":"act","verb":verb,"at":at,"text":text,"expected":window,"major":turn.major}))
+            };
+            let began = Instant::now();
             let done = act("click", json!([x, y]), "").and_then(|_| if then.is_empty() { Ok(Value::Null) }
                 else if then.chars().count() > 1 && (then.contains('+') || matches!(then.as_str(), "return" | "enter" | "tab" | "esc" | "space" | "delete" | "backspace" | "up" | "down" | "left" | "right")) { act("key", json!([]), then) }
                 else { act("type", json!([]), then) });
             self.free(id);
             if let Err(why) = done { return Err(format!("{n} of {} done, then: {why}", taps.len())); }
-            wait_for_feedback(Instant::now() + Duration::from_millis(25), cancelled);
+            // Count native dispatch time toward pacing. Typed cells still need time to commit.
+            if n + 1 < taps.len() {
+                let next = if then.is_empty() {
+                    // Only independent grid cells with a revision guard can run at full speed.
+                    let guarded = turn.major.is_some() && taps[n+1].2.is_empty()
+                        && (taps[n+1].0 - x).hypot(taps[n+1].1 - y) >= 8.;
+                    began + Duration::from_millis(if guarded { 16 } else { 27 })
+                }
+                    else { Instant::now() + Duration::from_millis(25) };
+                wait_for_feedback(next, cancelled);
+            }
         }
         turn.controls.clear();
         turn.proofs.push(Proof::Never);
@@ -1402,8 +1516,186 @@ fn receipt(control: &Value, before: &Value, now: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
+#[path = "grid_browser_tests.rs"]
+mod grid_browser_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "paced click benchmark on a simulated Mac"]
+    fn timed_grid_dispatch() {
+        struct Surface(AtomicUsize);
+        impl Host for Surface {
+            fn emit(&self, _: Value) {}
+            fn pcm(&self, _: &[f32]) -> f64 { unreachable!() }
+            fn native(&self, event: Value) -> Result<Value> {
+                if event["cmd"] == "motion" { return Ok(json!({"major":1})); }
+                assert_eq!(event["cmd"], "act");
+                assert_eq!(event["verb"], "click");
+                assert_eq!(event["expected"], json!([12,34]));
+                let n = self.0.fetch_add(1, Ordering::Relaxed);
+                assert_eq!(event["at"], json!([(n%10*40+10) as f64,(n/10*40+10) as f64]));
+                // Same button-down interval as Hands.click. No live desktop input.
+                thread::sleep(Duration::from_millis(4));
+                Ok(Value::Null)
+            }
+        }
+        let surface = Arc::new(Surface(AtomicUsize::new(0)));
+        let app = Runtime::new(surface.clone(), std::env::temp_dir());
+        let taps = (0..100).map(|n| ((n%10*40+10) as f64,(n/10*40+10) as f64,String::new())).collect::<Vec<_>>();
+        for _ in 0..3 {
+            surface.0.store(0,Ordering::Relaxed);
+            let mut turn = Turn { window:Some((12,34)), major:Some(1), ..Turn::default() };
+            let start = Instant::now();
+            app.taps(1,&taps,&mut turn,&||false).unwrap();
+            assert_eq!(surface.0.load(Ordering::Relaxed),100);
+            println!("100 simulated clicks in {:?}, {:.0} per minute", start.elapsed(), 6000./start.elapsed().as_secs_f64());
+        }
+    }
+
+    #[test]
+    fn grid_batches_stop_at_the_first_cancel_or_changed_revision() {
+        struct Board {
+            calls: AtomicUsize,
+            cutoff: usize,
+            cancel: bool,
+        }
+        impl Host for Board {
+            fn emit(&self, _: Value) {}
+            fn pcm(&self, _: &[f32]) -> f64 { unreachable!() }
+            fn native(&self, event: Value) -> Result<Value> {
+                if event["cmd"] == "motion" { return Ok(json!({"major":7})); }
+                assert_eq!(event["cmd"], "act");
+                assert_eq!(event["expected"], json!([12,34]));
+                assert_eq!(event["major"], 7);
+                let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                assert!(n <= self.cutoff);
+                if n == self.cutoff {
+                    assert!(!self.cancel);
+                    return Err("Screen changed.".into());
+                }
+                Ok(Value::Null)
+            }
+        }
+        let cells = (0..10).map(|x| (20. * x as f64, 30., String::new())).collect::<Vec<_>>();
+        for i in 0..100 {
+            let cutoff = i % 10;
+            let cancel = (i / 10) % 2 == 0;
+            let board = Arc::new(Board { calls: AtomicUsize::new(0), cutoff, cancel });
+            let app = Runtime::new(board.clone(), std::env::temp_dir());
+            let mut turn = Turn { window:Some((12,34)), major:Some(7), ..Turn::default() };
+            let stop = || cancel && board.calls.load(Ordering::SeqCst) >= cutoff;
+            let reason = app.taps(1, &cells, &mut turn, &stop).unwrap_err();
+            assert!(reason.contains(if cancel { "stopped" } else { "Screen changed." }));
+            assert_eq!(board.calls.load(Ordering::SeqCst), cutoff + usize::from(!cancel));
+        }
+    }
+
+    #[test]
+    fn repeated_field_names_require_the_old_field_to_remain_in_place() {
+        let field = |x| json!({"field":true,"label":"Post text","x":x});
+        let before = boxes(&json!({"controls":[field(520)]}));
+        let after = |items| new_field(&json!({"controls":items}), &before);
+        assert_eq!(after(vec![field(640),field(520)]),Some(field(640)));
+        assert_eq!(after(vec![field(640)]),None);
+        assert_eq!(after(vec![field(520),field(640),field(760)]),None);
+        assert_eq!(after(vec![field(520),field(525)]),None);
+    }
+
+    #[test]
+    fn matching_a_shortcut_keeps_the_action_exact() {
+        assert_eq!(action_label("Send \u{202a}(⌘Enter)\u{202c}", "send"),Some(true));
+        assert_eq!(action_label("Delete reply (⌘Enter)", "reply"),None);
+        assert_eq!(action_label("Send (and delete)", "send"),None);
+        assert_eq!(action_label("Send (⌘Enter and delete)", "send"),None);
+    }
+
+    #[test]
+    fn composer_prefers_newly_enabled_submit_over_nearer_thread_reply() {
+        let reply = |x, y| json!({"role":"AXButton","label":"Reply","x":x,"y":y});
+        let before = json!({"controls":[reply(77,176),reply(77,349)]});
+        let mut view = json!({"items":["field \"Add a reply… = \"You’re welcome!\"\" 350 213"],
+            "controls":[reply(77,176),reply(77,349),reply(32,247)]});
+        assert_eq!(submit_control(&before,&view,"reply","You’re welcome!"), Some(&view["controls"][2]));
+        view["controls"][0] = reply(97,176);
+        assert!(submit_control(&before,&view,"reply","You’re welcome!").is_none());
+        view["controls"][0]["label"] = json!("Delete reply");
+        assert_eq!(submit_control(&before,&view,"reply","You’re welcome!"), Some(&view["controls"][2]));
+        view["controls"][2] = reply(32,580);
+        view["controls"][0] = reply(77,176);
+        assert!(submit_control(&before,&view,"reply","You’re welcome!").is_none());
+    }
+
+    #[test]
+    fn missing_action_only_shortens_wait_after_a_visible_draft() {
+        let mut view = json!({"items":["field \"Draft text\" 100 80"],
+            "controls":[{"role":"AXButton","label":"Delete"}]});
+        assert!(missing_submit(&view,"send","Draft text"));
+        assert!(!missing_submit(&view,"send","Draft"));
+        view["controls"][0]["label"] = json!("Send (⌘Return)");
+        assert!(!missing_submit(&view,"send","Draft text"));
+        view["controls"] = json!([]);
+        assert!(!missing_submit(&view,"send","Draft text"));
+    }
+
+    #[test]
+    fn submit_requires_a_named_action_beside_the_matching_draft() {
+        let button = |label, y| json!({"role":"AXButton","label":label,"x":150,"y":y});
+        let mut view = json!({"items":["field \"Draft text\" 100 80"],
+            "controls":[button("Delete reply",80),button("Reply",500)]});
+        assert_eq!(spotted(&view, "Reply 150 80"), None);
+        assert_eq!(find(&view, "reply", None, "button"), Found::Control(1));
+        assert!(submit_control(&Value::Null, &view, "reply", "Draft text").is_none());
+        view["controls"][1] = button("12 replies. Reply",90);
+        assert_eq!(submit_control(&Value::Null, &view, "reply", "Draft text"),Some(&view["controls"][1]));
+        assert!(submit_control(&Value::Null, &view, "reply", "Other text").is_none());
+        view["items"][0] = json!("field \"Reply = \"Draft text plus old words\"\" 100 80");
+        assert!(submit_control(&Value::Null, &view, "reply", "Draft text").is_none());
+        view["items"][0] = json!("field \"Reply = \"Draft text\"\" 100 80");
+        assert!(submit_control(&Value::Null, &view, "reply", "Draft text").is_some());
+        view["controls"][0] = button("Reply",91);
+        assert!(submit_control(&Value::Null, &view, "reply", "Draft text").is_none());
+        view["controls"] = json!([button("Delete reply",80)]);
+        assert_eq!(find(&view, "reply", None, "button"),Found::Nothing);
+        assert!(submit_control(&Value::Null, &view, "reply", "Draft text").is_none());
+    }
+
+    #[test]
+    fn anchored_actions_stay_with_their_record_under_reordering() {
+        for n in 0..2500 {
+            let y = n % 450 + 50;
+            let row = |s, dy| format!("text \"{s}\" 120 {}", y + dy);
+            let button = |s, dy| json!({"label":s,"role":"AXButton","x":170,"y":y+dy});
+            let mut view = json!({"items":[row("Original message",0),row("Unrelated message",120)],
+                "controls":[button("Delete",40),button("Reply",160),button("Reply",40)]});
+            let pick = |v:&Value| find(v,"reply",Some("original message"),"button");
+            let offset = n%3;
+            view["controls"].as_array_mut().unwrap().rotate_left(offset);
+            assert_eq!(pick(&view),Found::Control(2-offset));
+            view["controls"].as_array_mut().unwrap().remove(2-offset);
+            assert_eq!(pick(&view),Found::Several);
+            view["controls"] = json!([button("Reply",40),button("Reply",41+n%11)]);
+            assert_eq!(pick(&view),Found::Several);
+            view["controls"] = json!([button("Reply",40)]);
+            view["items"][1] = json!(row("Original message",120));
+            assert_eq!(pick(&view),Found::Several);
+        }
+    }
+
+    #[test]
+    fn duplicate_buttons_and_plain_text_require_disambiguation() {
+        let view = json!({"controls":[
+            {"label":"Approve payment","x":40,"y":80},
+            {"label":"Approve payment","x":100,"y":80}
+        ],"items":["heading \"Invoice\" 30 70","text \"Details\" 100 100","text \"Details\" 100 200"]});
+        assert_eq!(find(&view, "approve payment", None, ""), Found::Several);
+        assert_eq!(find(&view, "approve payment", Some("invoice"), ""), Found::Several);
+        assert_eq!(find(&view, "details", None, ""), Found::Several);
+        assert_eq!(spotted(&view, "Approve payment 70 80"), None);
+        assert_eq!(spotted(&view, "Approve payment 40 80"), Some(0));
+    }
+
     #[test]
     fn a_counter_or_a_side_column_is_not_movement() {
         let page = |rows: &[(&str, i64)]| json!({"items":rows.iter().map(|(w, y)| format!("text \"{w}\" 500 {y}")).collect::<Vec<_>>()});

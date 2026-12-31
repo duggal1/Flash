@@ -30,7 +30,29 @@ I built Flash for people who need to use a Mac without reaching for a mouse or k
 
 > Flash is a development build. Nearby voices can trigger commands. Flash can run any shell command and send messages. Only the planner decides when to ask first, no code blocks it. Keep credentials out of requests and supervise sensitive work.
 
+## Check a local build
+
+Open **General → Code folder → Review** to use voice or text with a test preview. Ask Flash to check an invoice export, a saved preference or an unsent draft. Inspect the result for the exact build, revise a requirement and repeat saved checks. Review uses a separate planner session and a hidden Chrome instance. The project supplies a `flash.review.json` file.
+
+[Try the three-build example and set up your own project](docs/review.md). The sample requires Chrome and Node 22 or newer. Use disposable data.
+
 ## Performance
+
+### Browser benchmarks
+
+Flash completed **279 of 300 tasks on the first attempt**. The suite starts with 50 everyday requests, then tests 50 business scenarios across five workflows. A multi-stage task might require choosing an eligible account, routing a signed document and reserving a private review slot. The test checks the records the browser saved and flags forbidden actions.
+
+![First attempts. Fundamentals passed 48 of 50 with a 3.46 second median. Multi-stage tasks passed 231 of 250 with a 17.21 second median. Overall success was 93%, median completion 16.66 seconds and p95 26.58 seconds.](docs/art/benchmarks.svg)
+
+The release engine used `gpt-6.1-terra` in hidden Chrome against local pages with simulated macOS accessibility controls. Timing starts at recognized text and includes failed tasks. The median first step took **2.60 seconds**. The longest gap between reported steps was **15.88 seconds**, almost entirely spent waiting for the planner. Live desktop and microphone performance remain unverified by this suite.
+
+**Two tasks incorrectly reported success.** Flash selected a date range without refreshing a dashboard and revoked simulated licenses while preparing a proposal. No live accounts were affected.
+
+The original reminder fixture lacked a privacy control. After adding one, all 50 reminder cases passed on rerun. Using those runs with the other 250 original results gives 287/300. The chart preserves the original score.
+
+[Full report](docs/reports/acceptance-300.md) · [First attempts](docs/reports/acceptance-300-first.csv) · [Run the suite](tests/acceptance/README.md) · [Regenerate the SVG with Python](scripts/benchmarks.py)
+
+### Voice response time
 
 In two headless conversations with live Haiku and local Phonon, the first non-silent audio reached the test sink in **2.07–2.41 seconds** for the first question and **1.05–1.18 seconds** for the follow-up. These are [typed-input measurements](docs/reports/reaction.md#model-directed-conversation) on one Mac. Microphone and speaker latency are excluded.
 

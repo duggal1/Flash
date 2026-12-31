@@ -3,8 +3,14 @@ use super::*;
 
 /// Speakers and room keep Flash's last words audible for a moment after they finish.
 const OWN_VOICE: Duration = Duration::from_millis(350);
-/// Answers buffer 250 ms at 24 kHz. Short task announcements start at 100 ms.
+/// Keep the long-answer buffer for cold starts and CPU contention.
 const CUSHION_SAMPLES: usize = 6_000;
+pub(super) const COMPLETION: &str = "Done.";
+pub(super) const OPENING: &str = "I'm opening the page.";
+pub(super) const LOCATING: &str = "I'm locating the matching item.";
+pub(super) const READING: &str = "I'm reading through the page.";
+pub(super) const FILLING: &str = "I'm filling in the text.";
+pub(super) const RUNNING: &str = "I'm running the command.";
 /// Seconds without a new word that end a sentence when the room is not quiet. Words arrive every 320 ms.
 const SETTLED: f64 = 1.1;
 /// Going on within this long of a pause continues the same sentence.
@@ -59,7 +65,11 @@ impl Floor {
     /// `sounding` is true while the last words are still heard. `None` when nobody can speak any more.
     fn next(&mut self, rx: &Receiver<Phrase>, sounding: impl Fn() -> bool) -> Option<Phrase> {
         loop {
-            self.line.extend(rx.try_iter());
+            // A final report supersedes progress that has not started playing.
+            for incoming in rx.try_iter() {
+                self.line.retain(|p| !p.progress || p.task != incoming.task);
+                self.line.push_back(incoming);
+            }
             if let Some(n) = self.line.iter().position(|p| Some(p.task) == self.holder) { return self.line.remove(n); }
             if self.line.is_empty() {
                 self.line.push_back(rx.recv().ok()?);
@@ -78,28 +88,25 @@ impl Floor {
 impl Runtime {
     /// Says `text` after whatever is already queued.
     pub fn speak(&self, task: u64, text: &str) {
-        self.enqueue(task, text, false)
+        self.enqueue(task, text, false);
     }
-    pub(super) fn enqueue(&self, task: u64, text: &str, progress: bool) {
+    pub(super) fn enqueue(&self, task: u64, text: &str, progress: bool) -> bool {
         let words = speech::spoken(text);
-        if words.is_empty() { return; }
-        let unsaid = |why: &str| crate::trace::note_for(task, "unsaid", json!({"words":words,"progress":progress,"why":why}));
-        if !self.spoken.load(Ordering::Acquire) { return unsaid("spoken replies are off"); }
-        if !progress && task != 0 {
-            let mut told = self.told.lock().unwrap();
-            // Two tasks that end with the same sentence sound like one of them stuttering.
-            if told.iter().any(|t| t.0 != task && t.1 == words && t.2.elapsed() < Duration::from_secs(8)) { return unsaid("another task just said it"); }
-            told.push_back((task, words.clone(), Instant::now()));
-            while told.len() > 6 { told.pop_front(); }
-        }
+        if words.is_empty() { return false; }
         let epoch = self.epoch.load(Ordering::Acquire);
-        if let Some(tx) = self.speaker.lock().unwrap().as_ref() {
-            let cancelled = self.jobs.lock().unwrap().get(&task).cloned();
-            if tx.try_send(Phrase { cancelled, queued: Instant::now(), progress, task, epoch, words: words.clone(), preview: None }).is_err() {
-                unsaid("the voice is too far behind");
-                self.emit(task, "audio", "Voice output could not be queued.");
-            }
+        let failed = |why: &str| {
+            crate::trace::note_for(task, "unsaid", json!({"words":words,"progress":progress,"why":why}));
+            false
+        };
+        if !self.spoken.load(Ordering::Acquire) { return failed("spoken replies are off"); }
+        let speaker = self.speaker.lock().unwrap().clone();
+        let Some(tx) = speaker else { return failed("speaker unavailable"); };
+        let cancelled = self.jobs.lock().unwrap().get(&task).cloned();
+        if tx.try_send(Phrase { cancelled, queued: Instant::now(), progress, task, epoch, words: words.clone(), preview: None }).is_err() {
+            self.emit(task, "audio", "Voice output could not be queued.");
+            return failed("the voice is too far behind");
         }
+        true
     }
     /// Stream a short sample, even with spoken replies off. Nothing is saved.
     pub fn preview(&self, name: &str) -> Result<()> {
@@ -132,13 +139,12 @@ impl Runtime {
     pub(super) fn speaking(&self, after: Duration) -> bool {
         self.playback.lock().unwrap().is_some_and(|end| Instant::now() < end + after)
     }
-    fn play(&self, task: u64, data: &[f32]) -> bool {
+    fn play(&self, data: &[f32]) -> bool {
         if data.is_empty() {
             return true;
         }
         let left = self.host.pcm(data);
-        if left < 0. {
-            self.emit(task, "audio", "The speaker stopped working.");
+        if !left.is_finite() || left < 0. {
             return false;
         }
         *self.playback.lock().unwrap() = Some(Instant::now() + Duration::from_secs_f64(left));
@@ -151,18 +157,59 @@ impl Runtime {
         })?;
         self.emit(0, "speak", json!({"loading":true}));
         let mut voice = Voice::open(&folder)?;
+        // Initialize the lazy synthesis kernels before advertising readiness. Never
+        // route the warmup buffer to the device or the echo transcript.
+        // Keep the standard completion in the selected voice. A CPU spike
+        // at the end of a task should not delay this acknowledgement.
+        let warm_voice = self.voice.load(Ordering::Acquire);
+        let mut completion = Vec::new();
+        voice.run(COMPLETION, warm_voice, &mut |pcm| {
+            completion.extend_from_slice(pcm);
+            true
+        })?;
+        let audible_completion = completion.iter().any(|s| s.abs() > 0.0001);
         // Only short, fully synthesized announcements are reused. Never cache answers,
         // previews, a cancelled stream, or another voice's rendition under the same key.
         let mut announcements: VecDeque<(usize, String, Vec<f32>)> = VecDeque::new();
         self.emit(0, "speak", json!({"ready":true}));
-        let mut line = Floor::default();
-        while let Some(phrase) = line.next(&rx, || self.speaking(TURN)) {
+        let mut floor = Floor::default();
+        // Use idle time after readiness for the five fixed action descriptions.
+        // Yield on the next chunk if real speech arrives. Never play a partial render.
+        for words in [OPENING, LOCATING, READING, FILLING, RUNNING] {
+            if !self.spoken.load(Ordering::Acquire) || self.voice.load(Ordering::Acquire) != warm_voice { break; }
+            let mut pcm = Vec::new();
+            let mut interrupted = false;
+            let result = voice.run(words, warm_voice, &mut |chunk| {
+                match rx.try_recv() {
+                    Ok(request) => floor.line.push_back(request),
+                    Err(mpsc::TryRecvError::Disconnected) => (),
+                    Err(mpsc::TryRecvError::Empty) => {
+                        pcm.extend_from_slice(chunk);
+                        return true;
+                    }
+                }
+                interrupted = true;
+                false
+            });
+            if interrupted || result.is_err() { break; }
+            if pcm.iter().any(|s| s.abs() > 0.0001) {
+                announcements.push_back((warm_voice, words.into(), pcm));
+            }
+        }
+        while let Some(phrase) = floor.next(&rx, || self.speaking(TURN)) {
             let unsaid = |why: &str| crate::trace::note_for(phrase.task, "unsaid", json!({"words":phrase.words,"progress":phrase.progress,"why":why,"waited_ms":phrase.queued.elapsed().as_millis() as u64}));
-            if phrase.progress && phrase.queued.elapsed() > Duration::from_millis(1200) { unsaid("it came too late to matter"); continue; }
-            let valid = || self.epoch.load(Ordering::Acquire) == phrase.epoch
-                && !phrase.cancelled.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire));
+            // A task can finish during synthesis or while a device reopens.
+            // Discard stale progress up to the first accepted buffer. After that,
+            // let the sentence finish unless the person interrupts it.
+            let begun = std::cell::Cell::new(false);
+            let valid = || (phrase.preview.is_some() || self.spoken.load(Ordering::Acquire))
+                && self.epoch.load(Ordering::Acquire) == phrase.epoch
+                && !phrase.cancelled.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire))
+                && (!phrase.progress || begun.get()
+                    || (phrase.queued.elapsed() <= Duration::from_millis(1200)
+                        && self.jobs.lock().unwrap().contains_key(&phrase.task)));
             if !valid() {
-                unsaid("they spoke, or it was stopped");
+                unsaid("interrupted or no longer current");
                 continue;
             }
             if let Some(n) = phrase.preview {
@@ -177,9 +224,11 @@ impl Runtime {
             // If the first 250 ms takes over half its playback time to generate,
             // collect 750 ms before starting so a slow batch cannot drain the queue.
             let started = Instant::now();
+            // A live queue already cushions the next sentence. Do not wait
+            // for an extra 750 ms of audio while the preceding one runs dry.
+            let continuing = self.speaking(Duration::ZERO);
             let mut held = Vec::with_capacity(CUSHION_SAMPLES);
             // Remember only phrases that actually reach playback, including previews.
-            let mut first = true;
             let mut reported = false;
             let mut failed = false;
             let mut audible = None;
@@ -188,7 +237,20 @@ impl Runtime {
                 "words":phrase.words, "voice":VOICES[speaker], "progress":phrase.progress, "queued_ms":crate::trace::clock(phrase.queued), "started_ms":crate::trace::clock(started),
                 "audible_ms":audible, "made_ms":started.elapsed().as_millis() as u64, "seconds":samples as f64 / 24_000., "cached":cached, "cut":cut, "failed":failed}));
             let mut play = |pcm: &[f32]| {
-                if first {
+                if !valid() { return false; }
+                // It is heard once everything already queued has played out.
+                let turn = self.playback.lock().unwrap().map_or(Instant::now(), |end| end.max(Instant::now()));
+                let mut accepted = self.play(pcm);
+                if !accepted && !begun.get() {
+                    if !valid() { return false; }
+                    // A device can reopen during the first buffer. Only a rejected
+                    // buffer is safe to retry. Never replay audio accepted earlier.
+                    thread::sleep(Duration::from_millis(20));
+                    if !valid() { return false; }
+                    accepted = self.play(pcm);
+                }
+                if !accepted { self.emit(phrase.task, "audio", "The speaker stopped working."); }
+                if accepted && !begun.replace(true) && valid() {
                     let continuous = self.speaking(OWN_VOICE);
                     let mut recent = self.uttered.lock().unwrap();
                     if !continuous { recent.clear(); }
@@ -198,18 +260,18 @@ impl Runtime {
                     if let Some((cut, _)) = recent.char_indices().find(|(i, _)| *i >= extra) {
                         recent.drain(..cut);
                     }
-                    first = false;
                 }
-                if !valid() { return false; }
-                // It is heard once everything already queued has played out.
-                let turn = self.playback.lock().unwrap().map_or(Instant::now(), |end| end.max(Instant::now()));
-                let accepted = self.play(phrase.task, pcm);
                 failed |= !accepted;
                 if accepted { samples_played += pcm.len(); }
                 if accepted && !reported && pcm.iter().any(|s| s.abs() > 0.0001) {
                     reported = true;
+                    if !phrase.progress && phrase.task != 0 && valid() {
+                        let mut told = self.told.lock().unwrap();
+                        told.push_back((phrase.task, phrase.words.clone(), Instant::now()));
+                        while told.len() > 6 { told.pop_front(); }
+                    }
                     audible = crate::trace::clock(turn);
-                    self.emit(phrase.task, "timing", json!({"first_pcm_ms":phrase.queued.elapsed().as_millis()}));
+                    self.emit(phrase.task, "timing", json!({"first_pcm_ms":phrase.queued.elapsed().as_millis(),"progress":phrase.progress}));
                 }
                 // A stop can land inside the host call while the device opens.
                 // This is the sole producer, so the next phrase cannot be playing yet.
@@ -220,16 +282,24 @@ impl Runtime {
                 }
                 accepted
             };
-            let cushion = if phrase.progress { 2400 } else { CUSHION_SAMPLES };
-            if phrase.progress {
-                if let Some((_, _, samples)) = announcements.iter().find(|(v, words, _)| *v == speaker && *words == phrase.words) {
-                    for block in samples.chunks(4800) {
-                        if !play(block) { break; }
-                    }
-                    self.emit(phrase.task, "timing", json!({"synthesis_ms":0, "cached":true}));
-                    spoken(audible, samples_played, true, !valid(), None);
-                    continue;
+            let cushion = if phrase.progress { 1440 } else { CUSHION_SAMPLES };
+            let ready = if phrase.progress {
+                announcements.iter().find(|(v, words, _)| *v == speaker && *words == phrase.words)
+                    .map(|(_, _, samples)| samples)
+            } else if phrase.preview.is_none() && speaker == warm_voice && audible_completion && phrase.words == COMPLETION {
+                Some(&completion)
+            } else {
+                None
+            };
+            if let Some(samples) = ready {
+                for block in samples.chunks(4800) {
+                    if !play(block) { break; }
                 }
+                if reported && !failed && valid() {
+                    self.emit(phrase.task, "timing", json!({"synthesis_ms":0, "cached":true}));
+                }
+                spoken(audible, samples_played, true, !valid(), failed.then_some("the speaker did not take the sound"));
+                continue;
             }
             let mut cached = phrase.progress.then(Vec::new);
             let mut flowing = false;
@@ -246,9 +316,10 @@ impl Runtime {
                 }
                 if !flowing {
                     held.extend_from_slice(data);
-                    if held.len() < cushion
-                        || (held.len() < 3 * cushion
-                            && started.elapsed() > Duration::from_micros(cushion as u64 * 1000000 / 48000))
+                    let fast = held.len() >= 1920 && started.elapsed().as_secs_f64() * 96_000. < held.len() as f64;
+                    if !fast && (held.len() < cushion
+                        || (!continuing && held.len() < 3 * cushion
+                            && started.elapsed() > Duration::from_micros(cushion as u64 * 1000000 / 48000)))
                     {
                         return true;
                     }
@@ -269,6 +340,8 @@ impl Runtime {
             spoken(audible, samples_played, false, !valid(), result.as_ref().err().map(String::as_str).or(failed.then_some("the speaker did not take the sound")));
             if let Err(e) = result {
                 self.emit(phrase.task, "audio", e)
+            } else if valid() && !failed && !reported {
+                self.emit(phrase.task, "audio", "The voice produced no audible samples.")
             }
             if valid() && reported {
                 self.emit(phrase.task, "timing", json!({"synthesis_ms":started.elapsed().as_millis()}));
@@ -342,7 +415,8 @@ impl Runtime {
                 if edge != Edge::Start {
                     continue;
                 }
-                ear.boundary(self.question.lock().unwrap().is_some());
+                let pending = self.question.lock().unwrap().is_some();
+                ear.boundary(self, pending);
                 // Include the entire pre-roll. A late decoder must never let old words
                 // answer a newer question.
                 let started = frame
@@ -365,7 +439,9 @@ impl Runtime {
             };
             // A noisy room never goes quiet. A sentence also ends when its words have stopped, and
             // a sound without any words is let go, so nobody ever waits for silence.
-            utterance.still += input.len();
+            // Pre-roll is decoder context. It predates this onset, so it cannot
+            // be charged against the time the recognizer has to hear a word.
+            utterance.still += data.len();
             if edge != Edge::Start { utterance.loudest = utterance.loudest.max(level); }
             let limit = if utterance.words.is_empty() { WORDLESS } else { SETTLED };
             let settled = utterance.still as f64 / rate as f64 >= limit;
@@ -375,13 +451,16 @@ impl Runtime {
             let hushed = frame.at.checked_sub(Duration::from_secs_f64(hushed as f64 / rate as f64)).unwrap_or(frame.at);
             if settled { detector.settle(); }
             let flush = Instant::now();
-            let text = ear.push(self, input, rate, end)?;
+            let eligible = !utterance.damaged && !utterance.echo && !utterance.processed
+                && !self.dictating.load(Ordering::Acquire) && self.question.lock().unwrap().is_none();
+            let text = utterance.endpoint.feed(input, rate, detector.silent, end, eligible,
+                |audio, finish| ear.push(self, audio, rate, finish))?;
             ring.clear();
             if self.mic_gen.load(Ordering::Acquire) != last {
                 continue;
             }
             if !end {
-                if !utterance.previewed && utterance.prepared > 0 && detector.silent >= rate as u32 * 150 / 1000
+                if !utterance.previewed && utterance.prepared > 0 && !self.reviewing() && detector.silent >= rate as u32 * 150 / 1000
                     && !speaking && !self.dictating.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire) && self.hearing()
                     && self.question.lock().unwrap().is_none() && self.live.lock().unwrap().is_empty() {
                     utterance.previewed = true;
@@ -404,6 +483,10 @@ impl Runtime {
                 continue;
             }
             self.emit(0, "timing", json!({"asr_flush_ms":flush.elapsed().as_millis(),
+                "asr_overlap_ms":utterance.endpoint.work.as_millis(),
+                "asr_replayed":utterance.endpoint.replayed,
+                "asr_ready_ms":flush.elapsed().as_millis() + flush.saturating_duration_since(frame.at).as_millis(),
+                "boundary":if edge==Edge::End {"quiet"} else if utterance.words.is_empty() {"wordless"} else {"settled"},
                 "endpoint_queue_ms":flush.saturating_duration_since(frame.at).as_millis()}));
             if crate::trace::on() {
                 let clock = |at: Instant| crate::trace::clock(at);
@@ -412,7 +495,9 @@ impl Runtime {
                     "ended_by":if edge == Edge::End { "quiet" } else { "no new words" }, "loudest":utterance.loudest, "rate":rate,
                     "over_flash":utterance.echo || utterance.processed, "interrupted_flash":utterance.barged, "damaged":utterance.damaged, "joined_to":utterance.before}));
             }
-            self.finish(text, &mut utterance);
+            if !ear.failed {
+                self.finish(text, &mut utterance);
+            }
             *self.partial_at.lock().unwrap() = None;
             utterance = Utterance::default();
         }
@@ -431,6 +516,17 @@ impl Runtime {
         }
         if utterance.heard && !self.dictating.load(Ordering::Acquire) {
             *self.partial_at.lock().unwrap() = Some(Instant::now());
+        }
+        if self.reviewing() {
+            if utterance.heard && utterance.hold.is_none() {
+                utterance.hold = self.reviews.lock().unwrap().as_ref().map(|r|r.speaking());
+            }
+            if speaking && !utterance.barged && another_voice(t,&self.uttered.lock().unwrap()) {
+                utterance.barged = true;
+                self.hush();
+            }
+            self.emit(0,"partial",t);
+            return;
         }
         // They only paused. The part that was sent comes back, and runs once with the rest.
         if !utterance.joined {
@@ -496,6 +592,11 @@ impl Runtime {
     /// The sentence ended. It runs, or the card says why it did not. Never silence.
     fn finish(self: &Arc<Self>, text: Option<String>, utterance: &mut Utterance) {
         let before = std::mem::take(&mut utterance.before);
+        if utterance.damaged && text.as_deref().is_none_or(|t| t.trim().is_empty()) {
+            self.emit(0, "partial", "");
+            self.emit(0, "missed", "Incomplete command. Please repeat.");
+            return;
+        }
         let Some(t) = text.filter(|t| !t.trim().is_empty()) else {
             if !before.is_empty() {
                 let _ = self.heard(&before, utterance.started, utterance.stops);
@@ -522,8 +623,11 @@ impl Runtime {
             self.emit(0, "ignored", json!({"text": t, "why": "Flash's own voice"}));
             return;
         }
-        let t = format!("{before} {t}").trim().to_owned();
-        self.emit(0, "transcript", &t);
+        // One transcript per decoder final. Only the pill and planner need
+        // the request assembled across pauses.
+        let request = format!("{before} {t}").trim().to_owned();
+        self.host.emit(json!({"id":0, "kind":"transcript", "value":t, "request":request}));
+        let t = request;
         if utterance.damaged {
             self.emit(0, "missed", "Incomplete command. Please repeat.");
             return;
@@ -531,7 +635,7 @@ impl Runtime {
         if !self.hearing() {
             return;
         }
-        if let Some(task) = utterance.onto.filter(|_| !self.dictating.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire) && self.question.lock().unwrap().is_none()) {
+        if let Some(task) = utterance.onto.filter(|_| !self.reviewing() && !self.dictating.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire) && self.question.lock().unwrap().is_none()) {
             if self.steer(task, &t).is_ok() {
                 if let Some(last) = self.last_said.lock().unwrap().as_mut() { last.at = Instant::now(); }
                 return;
@@ -543,8 +647,56 @@ impl Runtime {
     }
 }
 
+const EARLY_QUIET_MS: u32 = 200;
+
+// Finish the decoder during the existing quiet window. No speculative text leaves
+// this object. If the pause was internal, rebuild the stream once from exact PCM.
+#[derive(Default)]
+struct Endpoint {
+    prefix: Vec<f32>,
+    candidate: Option<Option<String>>,
+    disabled: bool,
+    replayed: bool,
+    work: Duration,
+}
+impl Endpoint {
+    fn feed(&mut self, x: &[f32], rate: i32, silence: u32, end: bool, eligible: bool,
+            mut decode: impl FnMut(&[f32], bool) -> Result<Option<String>>) -> Result<Option<String>> {
+        if self.disabled { return decode(x, end); }
+        if self.candidate.is_some() {
+            if !eligible || silence == 0 {
+                self.disabled = true;
+                self.replayed = true;
+                self.candidate = None;
+                self.prefix.extend_from_slice(x);
+                return decode(&std::mem::take(&mut self.prefix), end);
+            }
+            if end { return Ok(self.candidate.take().flatten()); }
+            self.prefix.extend_from_slice(x);
+            return Ok(None);
+        }
+        if !eligible || end || self.prefix.len() + x.len() > 6 * rate as usize {
+            self.disabled = true;
+            self.prefix = Vec::new();
+            return decode(x, end);
+        }
+        self.prefix.extend_from_slice(x);
+        if silence < rate as u32 * EARLY_QUIET_MS / 1000 { return decode(x, false); }
+        let started = Instant::now();
+        self.candidate = Some(decode(x, true)?);
+        self.work = started.elapsed();
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+#[path = "endpoint_tests.rs"]
+mod endpoint_tests;
+
 /// One sentence being heard.
 struct Utterance {
+    endpoint: Endpoint,
+    hold: Option<reviews::ReviewSpeech>,
     active: bool,
     started: Instant,
     stops: u64,
@@ -572,7 +724,7 @@ struct Utterance {
 }
 impl Default for Utterance {
     fn default() -> Self {
-        Self { active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, first_word: None, loudest: 0., before: String::new(), onto: None, joined: false, prepared: 0, previewed: false }
+        Self { endpoint: Endpoint::default(), hold: None, active: false, started: Instant::now(), stops: 0, echo: false, processed: false, barged: false, heard: false, damaged: false, words: String::new(), still: 0, first_word: None, loudest: 0., before: String::new(), onto: None, joined: false, prepared: 0, previewed: false }
     }
 }
 
@@ -593,6 +745,45 @@ mod tests {
             order.push(next.words);
         }
         assert_eq!(order, ["a1", "a2", "a3", "b1", "b2"]);
+    }
+    #[test]
+    #[ignore = "requires pinned Phonon and a silent output sink"]
+    fn finished_progress_never_retries_on_a_reopening_speaker() {
+        struct Reopening(mpsc::Sender<Value>, Mutex<Receiver<()>>, AtomicBool);
+        impl Host for Reopening {
+            fn emit(&self, event: Value) { let _ = self.0.send(event); }
+            fn native(&self, _: Value) -> Result<Value> { Ok(json!(true)) }
+            fn pcm(&self, _: &[f32]) -> f64 {
+                if self.2.swap(false, Ordering::AcqRel) {
+                    self.emit(json!({"kind":"reopening"}));
+                    self.1.lock().unwrap().recv_timeout(Duration::from_secs(10)).unwrap();
+                    return -1.;
+                }
+                0.
+            }
+        }
+        let (tx, rx) = mpsc::channel();
+        let (resume, suspended) = mpsc::channel();
+        let host = Arc::new(Reopening(tx, Mutex::new(suspended), AtomicBool::new(true)));
+        let app = Runtime::new(host, std::env::var_os("FLASH_MODELS").unwrap().into());
+        app.settings("zoey", 70, true).unwrap();
+        app.start_voice("speak".into());
+        let next = || rx.recv_timeout(Duration::from_secs(30)).unwrap();
+        while next()["value"]["ready"] != true {}
+        app.jobs.lock().unwrap().insert(1, Arc::new(AtomicBool::new(false)));
+        assert!(app.enqueue(1, "Checking the page.", true));
+        while next()["kind"] != "reopening" {}
+        app.jobs.lock().unwrap().remove(&1);
+        app.speak(1, COMPLETION);
+        resume.send(()).unwrap();
+        loop {
+            let event = next();
+            assert_ne!(event["kind"], "audio", "{event}");
+            if event["value"]["first_pcm_ms"].is_number() {
+                assert_eq!(event["value"]["progress"], false);
+                break;
+            }
+        }
     }
     #[test]
     #[ignore = "requires pinned Phonon and Nemotron models"]
@@ -746,6 +937,20 @@ mod tests {
         assert_eq!(events.iter().filter(|e| e["kind"] == "missed").count(), 1);
         assert!(!events.iter().any(|e| e["kind"] == "begin"));
 
+        // A lost second fragment must never dispatch the earlier half.
+        app.dictate(true);
+        for text in [None, Some(" ".to_owned()), Some("partial".to_owned())] {
+            let mut damaged = Utterance {
+                before: "incomplete request".into(), damaged: true,
+                stops: app.stops.load(Ordering::Acquire), ..Utterance::default()
+            };
+            app.finish(text, &mut damaged);
+            let events: Vec<_> = rx.try_iter().collect();
+            assert!(events.iter().any(|e| e["kind"] == "missed"));
+            assert!(!events.iter().any(|e| e["cmd"] == "act" || e["kind"] == "begin"));
+        }
+        app.dictate(false);
+
         // Three fragments with two long pauses preserve the whole request until it acts.
         let mut words = String::from("could you");
         for next in ["open", "Notes"] {
@@ -774,6 +979,25 @@ mod tests {
         let events: Vec<_> = rx.try_iter().collect();
         assert!(events.iter().any(|e| e["kind"] == "ignored"));
         assert!(!events.iter().any(|e| e["cmd"] == "act"));
+    }
+
+    #[test]
+    fn transcript_counts_each_fragment_once_and_preserves_the_joined_request() {
+        struct Desk(mpsc::Sender<Value>);
+        impl Host for Desk {
+            fn emit(&self, event: Value) { let _ = self.0.send(event); }
+            fn native(&self, _: Value) -> Result<Value> { Ok(json!(true)) }
+            fn pcm(&self, _: &[f32]) -> f64 { unreachable!() }
+        }
+        let (tx, rx) = mpsc::channel();
+        let app = Runtime::new(Arc::new(Desk(tx)), std::env::temp_dir());
+        let mut utterance = Utterance { before: "show me".into(), ..Utterance::default() };
+        app.finish(Some("that report".into()), &mut utterance);
+        let events: Vec<_> = rx.try_iter().filter(|e| e["kind"] == "transcript").collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["value"], "that report");
+        assert_eq!(events[0]["request"], "show me that report");
+        assert!(utterance.before.is_empty());
     }
 
     #[test]

@@ -112,6 +112,18 @@ import CoreGraphics
         let woken = monitor.frame(for: window, waitMS: 1000)!
         precondition(woken.captured == last && woken.sequence == drained.sequence + 1, "Encoded while idle")
         print("PASS idle encodes nothing, first picture after ms", Int((ScreenChanges.now - asked) * 1000))
+        var waits = [Double]()
+        for _ in 0..<200 {
+            monitor.actionStarted()
+            let onset = ScreenChanges.now
+            monitor.inject(pixels, at: onset, window: window)
+            guard let frame = monitor.frame(for: window, waitMS: 500), frame.captured == onset else {
+                preconditionFailure("Stale or missing post-action frame")
+            }
+            waits.append(1000 * (ScreenChanges.now - onset))
+        }
+        waits.sort()
+        print("Post-action frame ms, median", waits[99], "p95", waits[189], "max", waits[199])
         monitor.watch(nil)
         precondition(monitor.frame(for: window, waitMS: 0) == nil)
         print("PASS window identity, deadline, action barrier, revision and shutdown")

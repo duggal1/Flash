@@ -22,8 +22,37 @@ enum Permissions {
     static var reminders: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
     static var contacts: Bool { CNContactStore.authorizationStatus(for: .contacts) == .authorized }
     static var photos: Bool { PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized }
-    /// Everything past microphone, app control and screen.
-    static var rest: Bool { automation && input && calendars && reminders && contacts && photos }
+    static var missing: [String] {
+        let checks = [("Input Monitoring", input), ("Post events", CGPreflightPostEventAccess()),
+                      ("System Events", automation), ("Calendars", calendars), ("Reminders", reminders),
+                      ("Contacts", contacts), ("Photos", photos)]
+        return checks.compactMap { name, permitted in permitted ? nil : name }
+    }
+
+    // macOS has no public Full Disk Access status API. Probe the running app's
+    // ability to open protected directories. Never enumerate or read their contents.
+    static var disk: String {
+        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
+        return diskStatus(["Safari", "Mail", "Messages"].map { library.appendingPathComponent($0) })
+    }
+    static func diskStatus(_ folders: [URL]) -> String {
+        var opened = 0
+        for folder in folders {
+            let fd = Darwin.open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+            if fd < 0 {
+                if errno == EPERM || errno == EACCES { return "denied" }
+                continue
+            }
+            Darwin.close(fd)
+            opened += 1
+        }
+        return opened >= 2 ? "detected" : "unknown"
+    }
+
+    @discardableResult static func showDisk() -> Bool {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else { return false }
+        return NSWorkspace.shared.open(url)
+    }
 
     private static func allowed(_ bundle: String, ask: Bool) -> Bool {
         var target = AEAddressDesc()
@@ -34,17 +63,11 @@ enum Permissions {
         return AEDeterminePermissionToAutomateTarget(&target, typeWildCard, typeWildCard, ask) == noErr
     }
 
-    /// Asks for everything not yet allowed, one prompt after another, off the main thread.
-    static var files: Bool { FileManager.default.isReadableFile(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist").path) }
-    /// What is still missing is asked for at launch, once for each build, after the first setup.
-    static func askMissing(done: @escaping () -> Void) {
-        let build = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.executablePath ?? "")[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        guard AXIsProcessTrusted(), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, !rest || !files,
-              UserDefaults.standard.double(forKey: "askedBuild") != build else { return }
-        UserDefaults.standard.set(build, forKey: "askedBuild")
-        askAll(done: done)
-    }
-    static func askAll(done: @escaping () -> Void) {
+    private static var requesting = false
+    static func askAll(includeDisk: Bool, done: @escaping () -> Void) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !requesting else { return }
+        requesting = true
         DispatchQueue.global(qos: .userInitiated).async {
             let wait = DispatchSemaphore(value: 0)
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
@@ -83,12 +106,12 @@ enum Permissions {
             for folder in ["Desktop", "Documents", "Downloads"] {
                 _ = try? FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(folder).path)
             }
-            // Full Disk Access has no prompt. Its page is opened once, last.
-            if !FileManager.default.isReadableFile(atPath: home.appendingPathComponent("Library/Safari/Bookmarks.plist").path),
-               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+            let needsDisk = includeDisk && disk != "detected"
+            DispatchQueue.main.async {
+                requesting = false
+                if needsDisk { showDisk() }
+                done()
             }
-            DispatchQueue.main.async(execute: done)
         }
     }
 }

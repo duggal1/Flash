@@ -31,10 +31,10 @@ CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path speech-worker
 cp speech-worker/target/release/flash-voice "$FLASH_SDK/FlashVoice.new"
 mv "$FLASH_SDK/FlashVoice.new" "$FLASH_SDK/FlashVoice"
 if [[ "${1:-}" == "sdk" ]]; then exit 0; fi
-if [[ ! -x node_modules/.bin/tauri ]]; then npm ci --no-audit --no-fund; fi
+if [[ ! -x node_modules/.bin/tauri || ! -d node_modules/playwright-core || ! -d node_modules/csv-parse || ! -d node_modules/zod ]]; then npm ci --no-audit --no-fund; fi
 node scripts/paths.mjs
 cargo test --manifest-path engine/Cargo.toml --locked
-if [[ "${1:-}" == "dev" ]]; then exec npm run tauri -- dev; fi
+if [[ "${1:-}" == "dev" ]]; then npm run review:build; exec npm run tauri -- dev; fi
 npm run tauri -- build --no-bundle ${FLASH_FEATURES:+--features "$FLASH_FEATURES"}
 # Sign the complete release off to the side. Preserve the last verified
 # bundle if a helper, dylib or the final signature fails.
@@ -43,6 +43,7 @@ bundle="$release_dir/Flash.app/Contents"
 mkdir -p "$bundle"/{MacOS,Resources,Frameworks}
 cp "$FLASH_SDK/FlashASR" "$FLASH_SDK/FlashVoice" "$bundle/MacOS/"
 cp src-tauri/target/release/flash "$bundle/MacOS/Flash"
+node scripts/package-review.mjs "$bundle/Resources/review"
 mkdir -p "$bundle/Resources/Licenses"
 cp -R docs/licenses/* "$bundle/Resources/Licenses/"
 cp src-tauri/icons/icon.icns "$bundle/Resources/"

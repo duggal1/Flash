@@ -4,6 +4,7 @@ All of these run headless unless noted.
 
 | Check | Command |
 |---|---|
+| [Local review](review/README.md) | `npm run review:test` on macOS with Chrome. The isolated live planner, voice and performance runs are separate. |
 | Contracts | `npm test` |
 | Settings window build | `npm run build` |
 | Settings window render | `node scripts/preview.mjs && python3 tests/ui.py` (Playwright Chromium) |
@@ -57,7 +58,7 @@ bash tests/cases/run.sh engine/target/release/examples/cases /tmp/cases-2 161-18
 The real engine and planner run against a pretend Mac. The score checks recorded actions, words and visible fields against
 `expect.txt`. Some cases only check for an action or response. It cannot establish full task completion, real app state,
 account changes, microphone input or voice playback. The Mac result column of
-`docs/use-cases.csv` stays Unverified. It uses the selected planner’s allowance, about 700 planner replies for a full run, and it stops a lane when
+`docs/history/use-cases.csv` stays Unverified. It uses the selected planner’s allowance, about 700 planner replies for a full run, and it stops a lane when
 the plan's limit is reached. First planner text measures the first reply from the model, including any retry. First result measures the first observed action or feedback. Missing times are excluded from medians.
 
 `worlds.py` is what is on screen, `expect.txt` what must be seen for each case, `before.txt` what was said just before,
@@ -96,7 +97,7 @@ The long-horizon suite spaces jobs by default (`FLASH_CASE_INTERVAL_MS=12000` pe
 Set it to 0 to run back to back. Time spent waiting for the planner within a job counts in full.
 
 These checks cover a decision or action from each scenario. They do not exercise the entire workflow, follow-up
-conversation, fault variant or external outcome in `docs/use-cases-long-horizon.csv`. Leave Mac results unverified.
+conversation, fault variant or external outcome in `docs/history/use-cases-long-horizon.csv`. Leave Mac results unverified.
 Run the live suites sequentially since they share the signed-in account's rate and usage limits.
 
 ### Seven things at once

@@ -100,7 +100,27 @@ async function act(c) { const w = front(), [x, y, dy] = c.at ?? []; tick++
     case 'key': if (/^(playpause|next|previous|mute|volume|brightness)/.test(c.text)) return { note: 'sent' }; await key(w, c.text); break
     case 'menu': throw Error('there is no such item there. It has: File, Edit, View'); case 'quit': return { note: 'closed' } }
   return { note: '', pid: 7, window: front().id } }
+// The scheduler benchmark reads actual DOM receipts. No synthetic success from act().
+const grid = () => {
+  const board = document.createElement('div')
+  board.style.cssText = 'position:fixed;inset:0;display:grid;grid-template-columns:repeat(10,40px);grid-auto-rows:40px'
+  for (let i = 0; i < 100; i++) {
+    const cell = document.createElement('button')
+    cell.style.cssText = 'width:40px;height:40px;padding:0'
+    cell.textContent = cell.dataset.cell = String(i)
+    board.append(cell)
+  }
+  document.body.replaceChildren(board)
+  window.receipts = []
+  document.addEventListener('click', event => {
+    window.receipts.push(event.isTrusted ? Number(event.target.dataset.cell) : -1)
+    event.target.style.background = event.target.style.background ? '' : 'skyblue'
+  }, true)
+  return [...board.children].filter((node, i) => document.elementFromPoint(i % 10 * 40 + 20, Math.floor(i / 10) * 40 + 20) === node).length
+}
 const DO = {
+  grid_start: () => js(front(), '(' + grid.toString() + ')()'),
+  grid_receipts: () => js(front(), 'window.receipts'),
   read: () => read(front()), read_window: c => wins.has(c.window) ? read(wins.get(c.window)) : null, front_window: () => [7, front().id], front: c => { if (!wins.has(c.window)) throw Error('that window has closed'); stack = stack.filter(i => i != c.window); stack.push(c.window); return { note: '' } },
   look: async c => process.env.FLASH_AX_ONLY ? {} : ({ image: (await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 55 }, front().sessionId)).data, width: 1280, height: 800, hash: String(++held), sequence: held, major: 0, age_ms: 5 }),
   motion: () => ({ major: 0, tick }), reaction: async c => { await sleep(Math.min(c.timeout_ms, 60)); return { changed: true } },
@@ -120,7 +140,7 @@ const DO = {
   },
   state: async () => { const all = []; for (const w of wins.values()) all.push(await js(w, '({url:location.href,title:document.title})')); const saved = await js(front(), 'window.saved')
     const records = await js(front(), 'location.hostname==="workspace.test" ? JSON.parse(localStorage.records||"[]") : []')
-    return { records, all, layout, tabsLeft, tabs: tabs().length, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: (await Promise.all([...wins.values()].map(jot)), [...wrote.values()]) } },
+    return { scrollStats: await js(front(), 'window.scrollStats ?? null'), records, all, layout, tabsLeft, tabs: tabs().length, savedVisible: !!saved && mark?.posts.includes(saved.handle), resumed: !!saved && mark?.top > 0 && await js(front(), 'scrollY') > saved.top, logs: (await Promise.all([...wins.values()].map(jot)), [...wrote.values()]) } },
   start: async c => { tabsLeft=c.tabs; await go(front(), c.url); await js(front(), 'localStorage.clear()'); wrote.clear(); for (const id of stack.slice(0, -1)) { await cdp('Target.closeTarget', { targetId: wins.get(id).targetId }).catch(() => {}); wins.delete(id) } stack = stack.slice(-1); layout = []
     if (c.workspace) await js(front(), 'load(' + JSON.stringify(c.workspace) + ')')
     else await go(front(), c.url)

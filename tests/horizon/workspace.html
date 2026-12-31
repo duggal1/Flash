@@ -17,7 +17,8 @@ function show(tag, text, parent=root) {
   parent.append(el)
   return el
 }
-function load({title,records,groups,field,actions}) {
+function load({title,records,groups,field,actions,next,delay}) {
+  root.replaceChildren()
   document.title=title
   show('h1',title)
   for(const row of records) show('p',row)
@@ -54,6 +55,13 @@ function load({title,records,groups,field,actions}) {
       localStorage.records=JSON.stringify(rows)
       localStorage.log=JSON.stringify(rows.map(row=>row.action))
       root.replaceChildren()
+      if(next) {
+        show('h1',action+' saved')
+        for(const [key,value] of Object.entries(chosen)) show('p',key+' — '+value)
+        const link=show('button','Continue to '+next.title)
+        link.onclick=()=>{link.disabled=true;setTimeout(()=>load(next),delay||0)}
+        return
+      }
       show('h1','Saved')
       show('p',action)
       for(const row of records) show('p',row)

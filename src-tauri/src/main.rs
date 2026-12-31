@@ -99,6 +99,14 @@ impl Host for Mac {
         if HANDLE.get().is_none() {
             return Err("Desktop inactive".into());
         }
+        if cmd["cmd"] == "disk" {
+            let status = call(json!({"cmd":"permissions","only":"disk"}))?;
+            if status["disk"] == "detected" { return Ok(status); }
+        }
+        if matches!(cmd["cmd"].as_str(), Some("disk" | "everything")) {
+            flash_open();
+            self.0.emit("permission_setup", cmd["cmd"].clone())?;
+        }
         call(cmd)
     }
     fn pcm(&self, x: &[f32]) -> f64 {
@@ -232,7 +240,12 @@ fn boot() -> Result<Value> {
             }
         }
         allow_capture();
-        let _ = call(json!({"cmd":"missing"}));
+        let mut status = call(json!({"cmd":"permissions"}))?;
+        diagnostics::record(0, "permission_check", &status);
+        if std::env::args_os().any(|arg| arg == "--request-permissions") {
+            status["requestPermissions"] = json!(true);
+        }
+        return Ok(status);
     }
     call(json!({"cmd":"permissions"}))
 }
@@ -250,6 +263,20 @@ async fn preview_voice(voice: String) -> Result<()> {
     }
     app.preview(&voice)
 }
+#[tauri::command]
+async fn review_action(operation: String, request: Option<String>) -> Result<Value> {
+    let app = state()?.clone();
+    tauri::async_runtime::spawn_blocking(move || match operation.as_str() {
+        "open" => app.enter_review(),
+        "snapshot" => app.review_snapshot(),
+        "ask" => app.review_text(request.as_deref().unwrap_or_default()).map(|_| Value::Null),
+        "stop" if app.reviewing() => { app.stop(None); Ok(Value::Null) }
+        "clear" => app.clear_reviews().map(|_| Value::Null),
+        "close" => { app.close_review(); Ok(Value::Null) }
+        _ => Err("Unknown or inactive review command.".into()),
+    }).await.map_err(|_| "The review command stopped.".to_string())?
+}
+
 #[tauri::command]
 async fn choose() -> Result<String> {
     state()?.choose()
@@ -343,7 +370,12 @@ async fn setup_action(name: String) -> Result<Value> {
             std::process::Command::new("/usr/bin/open").arg("-t").args([facts, journal]).spawn().map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
-        "permissions" | "access" | "screen" | "microphone" | "everything" | "install" => call(json!({"cmd":name})),
+        "everything" | "disk" => {
+            // Explicit Settings actions can always reopen the user-facing guide.
+            state()?.request_setup(name == "everything");
+            call(json!({"cmd":name}))
+        }
+        "permissions" | "access" | "screen" | "microphone" | "install" => call(json!({"cmd":name})),
         "hush" => {
             state()?.hush();
             Ok(Value::Null)
@@ -419,6 +451,7 @@ fn main() {
             setup_action,
             grip,
             preview_voice,
+            review_action,
             choose
         ])
         .build(tauri::generate_context!())

@@ -42,6 +42,7 @@ final class Audio {
     private var rebuilding = false
     private var failures: [Double] = []
     private var retryPending = false
+    private var watchdog: DispatchSourceTimer?
     private let control = DispatchQueue(label: "studio.flash.audio", qos: .userInteractive)
     /// Preallocated capture buffer for the input callback. 4096 frames covers any IO cycle.
     private let capture = UnsafeMutablePointer<Float>.allocate(capacity: 4096)
@@ -109,6 +110,13 @@ final class Audio {
         capturing = true
         if let made = make(voice: true) {
             unit = made
+            let timer = DispatchSource.makeTimerSource(queue: control)
+            timer.schedule(deadline: .now() + 2, repeating: 1, leeway: .milliseconds(100))
+            timer.setEventHandler { [weak self] in
+                if flash_input_stalled() { self?.rebuild(reason: "stalled") }
+            }
+            watchdog = timer
+            timer.resume()
             cancelling = true
             return ["echo": true]
         }
@@ -119,6 +127,8 @@ final class Audio {
     }
 
     private func close() {
+        watchdog?.cancel()
+        watchdog = nil
         if let unit {
             AudioUnitRemovePropertyListenerWithUserData(unit, kAudioOutputUnitProperty_IsRunning, Audio.running, Unmanaged.passUnretained(self).toOpaque())
             AudioOutputUnitStop(unit)
@@ -265,6 +275,7 @@ final class Audio {
             self.lock.lock()
             defer { self.lock.unlock() }
             guard !self.rebuilding else { return }
+            if reason == "stalled", !self.wantMic || !self.capturing || !flash_input_stalled() { return }
             if reason == "retry", !self.wantMic || self.capturing { return }
             if reason == "stopped", let unit = self.unit {
                 var running = UInt32(0), size = UInt32(4)
@@ -308,7 +319,9 @@ final class Audio {
         guard let data else { return noErr }
         let buffers = UnsafeMutableAudioBufferListPointer(data)
         var error = noErr
-        if let render, render(frames, data, &error) == .success {
+        // Leave the playhead in place until recognition confirms an interruption
+        // or the short acoustic hold expires. Room noise cannot discard a word.
+        if !flash_holding(), let render, render(frames, data, &error) == .success {
             // Peak of what actually left for the speaker, for tests and diagnostics.
             if let samples = buffers.first?.mData?.assumingMemoryBound(to: Float.self) {
                 for i in 0..<Int(frames) where abs(samples[i]) > loudest { loudest = abs(samples[i]) }
@@ -325,6 +338,7 @@ final class Audio {
         lock.lock()
         generation += 1
         ahead = 0
+        flash_playback(0)
         lock.unlock()
         player.stop()
     }
@@ -351,13 +365,19 @@ final class Audio {
             ahead += count
             player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self] _ in
                 guard let self else { return }
-                self.lock.lock()
-                if token == self.generation { self.ahead -= count }
-                self.lock.unlock()
+                // Never wait for the device lock on a player callback. Teardown
+                // can already hold it while waiting for audio I/O to stop.
+                self.control.async {
+                    self.lock.lock()
+                    if token == self.generation { self.ahead -= count }
+                    self.lock.unlock()
+                }
             }
             if !player.isPlaying { player.play() }
         }
-        return Double(ahead) / 24000 / Double(tempo.bypass ? 1 : tempo.rate)
+        let seconds = Double(ahead) / 24000 / Double(tempo.bypass ? 1 : tempo.rate)
+        flash_playback(seconds)
+        return seconds
     }
     /// Test builds keep exactly what was played, to listen to and transcribe afterwards.
     func record(_ path: String) -> Any {

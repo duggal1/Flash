@@ -16,6 +16,9 @@ extern "C" {
     fn flash_input_open(rate: i32) -> bool;
     fn flash_input_push(samples: *const f32, n: u32, stride: u32);
     fn flash_input_close();
+    fn flash_input_stalled() -> bool;
+    fn flash_playback(seconds: f64);
+    fn flash_holding() -> bool;
 }
 #[no_mangle]
 extern "C" fn flash_mic_allowed() {
@@ -53,6 +56,39 @@ fn main() {
             flash_input_close();
         }
         println!("1000 alternating ring lifecycles");
+        assert!(flash_input_open(16000));
+        // Silence is valid audio, render errors are not. No hardware involved.
+        for _ in 0..24 {
+            flash_input_push([0.; 1600].as_ptr(), 1600, 1);
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!flash_input_stalled());
+        }
+        for _ in 0..22 {
+            flash_input_push([0.].as_ptr(), 1, 0);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(flash_input_stalled());
+        flash_input_push([0.; 1600].as_ptr(), 1600, 1);
+        assert!(!flash_input_stalled());
+        std::thread::sleep(Duration::from_millis(2100));
+        assert!(flash_input_stalled());
+        flash_input_close();
+        assert!(!flash_input_stalled());
+        println!("silent buffers, repeated render failures, resumed audio, missing callbacks and close passed");
+        let recording = std::fs::read(std::env::var_os("FLASH_STOP_PCM").unwrap()).unwrap();
+        let speech: Vec<f32> = recording.chunks_exact(4)
+            .map(|x| f32::from_le_bytes(x.try_into().unwrap())).collect();
+        for playing in [false, true, true] {
+            assert!(flash_input_open(16000));
+            flash_playback(if playing { 3. } else { 0. });
+            flash_input_push(speech.as_ptr(), speech.len() as u32, 1);
+            std::thread::sleep(Duration::from_millis(220));
+            assert_eq!(flash_holding(), playing);
+            flash_playback(0.);
+            assert!(!flash_holding());
+            flash_input_close();
+        }
+        println!("sustained voice holds playback only while active, hush clears it");
         let (tx, rx) = mpsc::channel();
         let app = APP.get_or_init(|| {
             Runtime::new(
